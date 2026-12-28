@@ -20,7 +20,8 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { ConfiguredIoAdapter } from '../src/websocket/configured-io.adapter';
 
-const TEST_JWT_SECRET = 'test-e2e-jwt-secret-minimum-32-characters-long';
+const TEST_JWT_SECRET =
+  process.env.JWT_ACCESS_SECRET || 'test-e2e-jwt-secret-minimum-32-characters-long';
 
 describe('Bui & Help API & WebSocket MVP (e2e)', () => {
   let app: INestApplication;
@@ -243,9 +244,12 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
         reconnection: false,
       }),
     );
-    const nsStatus = await new Promise<{ namespace: string; active: boolean }>((resolve) => {
-      authPrivate.once(WS_EVENTS.NAMESPACE_STATUS, resolve);
-    });
+    const nsStatus = await new Promise<{ namespace: string; active: boolean }>(
+      (resolve, reject) => {
+        authPrivate.once(WS_EVENTS.NAMESPACE_STATUS, resolve);
+        authPrivate.once('connect_error', reject);
+      },
+    );
     expect(nsStatus.namespace).toBe(WS_NAMESPACES.ACCOUNT);
     expect(nsStatus.active).toBe(false);
   });
