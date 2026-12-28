@@ -1,0 +1,576 @@
+import {
+  CandleQueryMeta,
+  ConnectionState,
+  MarketCandleEvent,
+  MarketQuoteEvent,
+  MarketStatus,
+  MarketStatusDto,
+  MarketStatusEvent,
+  OhlcCandle,
+  QuoteSnapshotDto,
+  SymbolSpecDto,
+  Timeframe,
+} from '@bui-help/shared-types';
+import {
+  DEFAULT_XAUUSD_SESSION,
+  NormalizedTick,
+  RawTickInput,
+  TickNormalizer,
+  getMarketStatus,
+} from '@bui-help/trading-core';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import {
+  MARKET_DATA_PROVIDER,
+  MarketDataProvider,
+  ProviderConnectionEvent,
+} from '../broker/interfaces/market-data-provider.interface';
+import { CandlesService } from '../candles/candles.service';
+import { MetricsService } from '../common/metrics/metrics.service';
+import { AppConfigService } from '../config/app-config.service';
+import { CACHE_EVENT_BUS, CacheAndEventBus } from '../redis/event-bus.interface';
+import { SymbolsService } from '../symbols/symbols.service';
+
+export const MARKET_CHANNELS = {
+  quote: (symbol: string) => `market:quote:${symbol.toUpperCase()}`,
+  candle: (symbol: string, timeframe: Timeframe) =>
+    `market:candle:${symbol.toUpperCase()}:${timeframe}`,
+  status: 'market:status',
+};
+
+interface CachedQuoteEntry {
+  quote: QuoteSnapshotDto;
+  receivedAtMsc: number;
+}
+
+@Injectable()
+export class MarketDataService implements OnModuleInit, OnModuleDestroy {
+  public readonly serverEpoch = randomUUID();
+  private readonly logger = new Logger(MarketDataService.name);
+
+  private normalizer: TickNormalizer;
+  private readonly symbolSpecs = new Map<string, SymbolSpecDto>();
+  private readonly latestQuotes = new Map<string, CachedQuoteEntry>();
+  private readonly sequences = new Map<string, number>();
+  private readonly quoteSequences = new Map<string, number>();
+  private readonly replayBuffers = new Map<string, MarketCandleEvent[]>();
+
+  private providerConnected = false;
+  private currentConnectionState: ConnectionState = ConnectionState.DISCONNECTED;
+  private currentMarketStatus: MarketStatus = MarketStatus.CLOSED;
+  private lastAcceptedMsc: number | null = null;
+  private reconnectCount = 0;
+
+  private unsubscribeTick?: () => void;
+  private unsubscribeConn?: () => void;
+  private monitorTimer: NodeJS.Timeout | null = null;
+
+  constructor(
+    private readonly config: AppConfigService,
+    @Inject(MARKET_DATA_PROVIDER) private readonly provider: MarketDataProvider,
+    private readonly symbolsService: SymbolsService,
+    private readonly candlesService: CandlesService,
+    @Inject(CACHE_EVENT_BUS) private readonly bus: CacheAndEventBus,
+    private readonly metrics: MetricsService,
+  ) {
+    this.normalizer = new TickNormalizer({
+      defaultSession: DEFAULT_XAUUSD_SESSION,
+      duplicateWindowSize: config.duplicateWindowSize,
+      outOfOrderWindowMs: config.outOfOrderWindowMs,
+      ignoreMarketHours: config.mockIgnoreMarketHours && provider.isSimulated,
+    });
+  }
+
+  public async onModuleInit(): Promise<void> {
+    this.unsubscribeConn = this.provider.onConnectionChange((evt) => {
+      void this.handleConnectionChange(evt);
+    });
+    this.unsubscribeTick = this.provider.onTick((raw) => {
+      void this.handleIncomingTick(raw);
+    });
+
+    try {
+      await this.provider.connect();
+      this.providerConnected = this.provider.getHealth().connected;
+
+      const specs = await this.symbolsService.listSymbols({ enabled: true });
+      const sessionMap = new Map<string, SymbolSpecDto['tradingSessions']>();
+      for (const spec of specs) {
+        this.symbolSpecs.set(spec.canonicalSymbol, spec);
+        sessionMap.set(spec.canonicalSymbol, spec.tradingSessions);
+      }
+
+      this.normalizer = new TickNormalizer({
+        defaultSession: DEFAULT_XAUUSD_SESSION,
+        sessionBySymbol: sessionMap,
+        duplicateWindowSize: this.config.duplicateWindowSize,
+        outOfOrderWindowMs: this.config.outOfOrderWindowMs,
+        ignoreMarketHours: this.config.mockIgnoreMarketHours && this.provider.isSimulated,
+      });
+
+      await this.candlesService.initializeSeries(specs);
+
+      // Seed initial quote cache from provider snapshot
+      for (const spec of specs) {
+        const latest = await this.provider.getLatestQuote(spec.canonicalSymbol);
+        if (latest) {
+          await this.handleIncomingTick(latest);
+        }
+      }
+
+      await this.provider.subscribeTicks(specs.map((s) => s.canonicalSymbol));
+      this.refreshConnectionState();
+      this.startMonitorLoop();
+    } catch (error) {
+      this.providerConnected = false;
+      this.currentConnectionState = ConnectionState.DISCONNECTED;
+      this.logger.warn(
+        { provider: this.provider.providerType, err: error instanceof Error ? error.message : error },
+        'Market data provider did not connect; feed truthfully reported as DISCONNECTED.',
+      );
+      this.syncMetrics();
+    }
+  }
+
+  public async onModuleDestroy(): Promise<void> {
+    if (this.monitorTimer) {
+      clearInterval(this.monitorTimer);
+      this.monitorTimer = null;
+    }
+    this.unsubscribeTick?.();
+    this.unsubscribeConn?.();
+    await this.provider.disconnect();
+  }
+
+  public async handleIncomingTick(raw: RawTickInput): Promise<void> {
+    const normalized = this.normalizer.normalize(raw);
+    if (!normalized.accepted) {
+      this.syncMetrics();
+      return;
+    }
+
+    const tick: NormalizedTick = normalized.tick;
+    const spec = this.symbolSpecs.get(tick.symbol);
+    if (!spec) {
+      return;
+    }
+
+    this.lastAcceptedMsc = tick.receivedAtMsc;
+    this.currentMarketStatus = tick.marketStatus;
+    this.refreshConnectionState(false);
+
+    // 1. Update quote sequence & Redis/Memory live quote cache (NO per-tick DB writes!)
+    const qSeq = (this.quoteSequences.get(tick.symbol) ?? 0) + 1;
+    this.quoteSequences.set(tick.symbol, qSeq);
+
+    const quoteSnapshot: QuoteSnapshotDto = {
+      ...tick.quote,
+      brokerSymbol: spec.brokerSymbol,
+      brokerServer: this.provider.brokerServer,
+      digits: spec.digits,
+      connectionState: this.currentConnectionState,
+      isSimulated: this.provider.isSimulated,
+      ageMs: Math.max(0, Date.now() - tick.time_msc),
+      sequence: qSeq,
+      ...(tick.last ? { last: Number(tick.last.toFixed(spec.digits)) } : {}),
+    };
+
+    this.latestQuotes.set(tick.symbol, {
+      quote: quoteSnapshot,
+      receivedAtMsc: tick.receivedAtMsc,
+    });
+
+    await this.bus.set(
+      `quote:${this.provider.providerType}:${tick.symbol}`,
+      JSON.stringify(quoteSnapshot),
+      60,
+    );
+
+    const quoteEvent: MarketQuoteEvent = {
+      ...tick.quote,
+      brokerSymbol: spec.brokerSymbol,
+      brokerServer: this.provider.brokerServer,
+      digits: spec.digits,
+      connectionState: this.currentConnectionState,
+      isSimulated: this.provider.isSimulated,
+      sequence: qSeq,
+    };
+    await this.bus.publish(MARKET_CHANNELS.quote(tick.symbol), JSON.stringify(quoteEvent));
+
+    // 2. Aggregate OHLC bars deterministically across timeframes
+    const aggResult = this.candlesService.processTick(tick);
+
+    for (const update of aggResult.updates) {
+      const seriesKey = this.seriesKey(update.symbol, update.timeframe);
+      const seq = (this.sequences.get(seriesKey) ?? 0) + 1;
+      this.sequences.set(seriesKey, seq);
+
+      const candleEvent: MarketCandleEvent = {
+        symbol: update.symbol,
+        timeframe: update.timeframe,
+        sequence: seq,
+        isClosed: update.isClosed,
+        source: this.provider.providerType,
+        marketStatus: tick.marketStatus,
+        connectionState: this.currentConnectionState,
+        isSimulated: this.provider.isSimulated,
+        priceBasis: this.candlesService.getPriceBasis(),
+        candle: update.candle,
+      };
+
+      this.appendReplayEvent(seriesKey, candleEvent);
+      await this.bus.publish(
+        MARKET_CHANNELS.candle(update.symbol, update.timeframe),
+        JSON.stringify(candleEvent),
+      );
+    }
+
+    // 3. Persist ONLY finalized candles asynchronously to PostgreSQL / MemoryRepository
+    for (const finalized of aggResult.finalizedCandles) {
+      void this.candlesService.persistFinalizedCandle(
+        finalized.symbol,
+        finalized.timeframe,
+        finalized.candle,
+        tick.time_msc,
+      );
+    }
+
+    this.syncMetrics();
+  }
+
+  public async getCandlesWithMeta(params: {
+    symbol: string;
+    timeframe: Timeframe;
+    limit?: number;
+    fromSec?: number;
+    toSec?: number;
+  }): Promise<{ candles: OhlcCandle[]; meta: CandleQueryMeta }> {
+    const snapshot = await this.candlesService.getHistoricalSnapshot(params);
+    const key = this.seriesKey(snapshot.spec.canonicalSymbol, snapshot.timeframe);
+    return {
+      candles: snapshot.candles,
+      meta: {
+        symbol: snapshot.spec.canonicalSymbol,
+        brokerSymbol: snapshot.spec.brokerSymbol,
+        brokerServer: snapshot.spec.brokerServer,
+        timeframe: snapshot.timeframe,
+        priceBasis: snapshot.priceBasis,
+        source: snapshot.source,
+        isSimulated: snapshot.isSimulated,
+        connectionState: this.currentConnectionState,
+        marketStatus: this.currentMarketStatus,
+        count: snapshot.candles.length,
+        cacheHit: snapshot.cacheHit,
+        serverTimeMsc: Date.now(),
+        lastUpdatedMsc: this.lastAcceptedMsc,
+        latestSequence: this.sequences.get(key) ?? 0,
+      },
+    };
+  }
+
+  public async getQuotes(symbols?: string[]): Promise<QuoteSnapshotDto[]> {
+    const targetSymbols =
+      symbols && symbols.length > 0
+        ? symbols.map((s) => s.trim().toUpperCase()).filter(Boolean)
+        : Array.from(this.symbolSpecs.keys());
+
+    const results: QuoteSnapshotDto[] = [];
+    const nowMsc = Date.now();
+    for (const sym of targetSymbols) {
+      const spec = await this.symbolsService.getSymbolOrThrow(sym);
+      const cached = this.latestQuotes.get(spec.canonicalSymbol);
+      if (cached) {
+        results.push({
+          ...cached.quote,
+          connectionState: this.currentConnectionState,
+          ageMs: Math.max(0, nowMsc - cached.quote.time_msc),
+        });
+        continue;
+      }
+      const redisRaw = await this.bus.get(`quote:${this.provider.providerType}:${spec.canonicalSymbol}`);
+      if (redisRaw) {
+        const parsed = JSON.parse(redisRaw) as QuoteSnapshotDto;
+        results.push({
+          ...parsed,
+          connectionState: this.currentConnectionState,
+          ageMs: Math.max(0, nowMsc - parsed.time_msc),
+        });
+      }
+    }
+    return results;
+  }
+
+  public getLatestQuoteSync(symbol: string): QuoteSnapshotDto | null {
+    const entry = this.latestQuotes.get(symbol.toUpperCase());
+    if (!entry) {
+      return null;
+    }
+    return {
+      ...entry.quote,
+      connectionState: this.currentConnectionState,
+      ageMs: Math.max(0, Date.now() - entry.quote.time_msc),
+    };
+  }
+
+  public getReplaySince(
+    symbol: string,
+    timeframe: Timeframe,
+    sinceSequence?: number,
+    sinceCandleTime?: number,
+  ): {
+    latestSequence: number;
+    snapshotRequired: boolean;
+    events: MarketCandleEvent[];
+    missedCandles: OhlcCandle[];
+    latestCandle: OhlcCandle | null;
+  } {
+    const normalizedSymbol = symbol.toUpperCase();
+    const key = this.seriesKey(normalizedSymbol, timeframe);
+    const buffer = this.replayBuffers.get(key) ?? [];
+    const latestSequence = this.sequences.get(key) ?? 0;
+    const latestCandle = this.candlesService.getActiveCandle(normalizedSymbol, timeframe);
+
+    if (sinceSequence === undefined) {
+      return {
+        latestSequence,
+        snapshotRequired: false,
+        events: [],
+        missedCandles: [],
+        latestCandle,
+      };
+    }
+
+    if (sinceSequence > latestSequence) {
+      // Client cursor is from a different epoch/restart
+      return {
+        latestSequence,
+        snapshotRequired: true,
+        events: [],
+        missedCandles: [],
+        latestCandle,
+      };
+    }
+
+    if (sinceSequence === latestSequence) {
+      return {
+        latestSequence,
+        snapshotRequired: false,
+        events: [],
+        missedCandles: [],
+        latestCandle,
+      };
+    }
+
+    const earliest = buffer[0]?.sequence;
+    if (earliest === undefined || sinceSequence < earliest - 1) {
+      return {
+        latestSequence,
+        snapshotRequired: true,
+        events: [],
+        missedCandles: [],
+        latestCandle,
+      };
+    }
+
+    const events = buffer.filter((e) => e.sequence > sinceSequence);
+    const missedByTime = new Map<number, OhlcCandle>();
+    for (const evt of events) {
+      if (sinceCandleTime === undefined || evt.candle.time >= sinceCandleTime) {
+        missedByTime.set(evt.candle.time, evt.candle);
+      }
+    }
+
+    return {
+      latestSequence,
+      snapshotRequired: false,
+      events,
+      missedCandles: Array.from(missedByTime.values()).sort((a, b) => a.time - b.time),
+      latestCandle,
+    };
+  }
+
+  public getStatus(): MarketStatusDto {
+    const stats = this.normalizer.getStats();
+    const wsStats = this.metrics.getWsStats();
+    const quoteAgeMs =
+      this.lastAcceptedMsc === null ? null : Math.max(0, Date.now() - this.lastAcceptedMsc);
+    const health = this.provider.getHealth();
+
+    return {
+      provider: this.provider.providerType,
+      brokerServer: this.provider.brokerServer,
+      connectionState: this.currentConnectionState,
+      marketStatus: this.currentMarketStatus,
+      isSimulated: this.provider.isSimulated,
+      priceBasis: this.candlesService.getPriceBasis(),
+      quoteAgeMs,
+      avgFeedLatencyMs: stats.avgLatencyMs,
+      lastFeedLatencyMs: stats.lastLatencyMs,
+      p95FeedLatencyMs: stats.p95LatencyMs,
+      acceptedTicks: stats.acceptedTicks,
+      duplicateTicks: stats.duplicateTicks,
+      outOfOrderAcceptedTicks: stats.outOfOrderAcceptedTicks,
+      droppedOutOfOrderTicks: stats.droppedOutOfOrderTicks,
+      invalidTicks: stats.invalidTicks,
+      lateClosedBarTicks: this.candlesService.getLateClosedBarTicks(),
+      reconnectCount: this.reconnectCount,
+      activeSubscriptions: wsStats.activeSubscriptions,
+      connectedClients: wsStats.connectedClients,
+      serverEpoch: this.serverEpoch,
+      capabilities: health.capabilities,
+      dataWarning: this.provider.isSimulated
+        ? 'SIMULATED MOCK DATA — NOT REAL BROKER MARKET PRICES.'
+        : this.currentConnectionState !== ConnectionState.LIVE
+          ? `Feed state is ${this.currentConnectionState}. Do not treat cached data as LIVE.`
+          : null,
+      serverTimeMsc: Date.now(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  public getStatusEvent(): MarketStatusEvent {
+    const status = this.getStatus();
+    return {
+      provider: status.provider,
+      brokerServer: status.brokerServer,
+      connectionState: status.connectionState,
+      marketStatus: status.marketStatus,
+      isSimulated: status.isSimulated,
+      quoteAgeMs: status.quoteAgeMs,
+      feedLatencyMs: status.lastFeedLatencyMs,
+      serverEpoch: status.serverEpoch,
+      updatedAt: status.updatedAt,
+      message: status.dataWarning ?? this.provider.getHealth().message,
+    };
+  }
+
+  public getSeriesSequence(symbol: string, timeframe: Timeframe): number {
+    return this.sequences.get(this.seriesKey(symbol.toUpperCase(), timeframe)) ?? 0;
+  }
+
+  private async handleConnectionChange(event: ProviderConnectionEvent): Promise<void> {
+    this.providerConnected = event.connected;
+    if (event.reconnected) {
+      this.reconnectCount += 1;
+      for (const spec of this.symbolSpecs.values()) {
+        try {
+          await this.candlesService.reconcileSymbolSeries(spec);
+        } catch (err) {
+          this.logger.warn(
+            { symbol: spec.canonicalSymbol, err: err instanceof Error ? err.message : err },
+            'Failed reconciling historical bars after reconnect.',
+          );
+        }
+      }
+    }
+    this.refreshConnectionState(true);
+    this.syncMetrics();
+  }
+
+  private startMonitorLoop(): void {
+    if (this.monitorTimer) {
+      clearInterval(this.monitorTimer);
+    }
+    this.monitorTimer = setInterval(() => {
+      const nowMsc = Date.now();
+      // Finalize expired bars even if no tick arrives right on the boundary.
+      const flushed = this.candlesService.flushExpired(nowMsc);
+      for (const item of flushed) {
+        const key = this.seriesKey(item.symbol, item.timeframe);
+        const seq = (this.sequences.get(key) ?? 0) + 1;
+        this.sequences.set(key, seq);
+        const evt: MarketCandleEvent = {
+          symbol: item.symbol,
+          timeframe: item.timeframe,
+          sequence: seq,
+          isClosed: true,
+          source: this.provider.providerType,
+          marketStatus: this.currentMarketStatus,
+          connectionState: this.currentConnectionState,
+          isSimulated: this.provider.isSimulated,
+          priceBasis: this.candlesService.getPriceBasis(),
+          candle: item.candle,
+        };
+        this.appendReplayEvent(key, evt);
+        void this.bus.publish(MARKET_CHANNELS.candle(item.symbol, item.timeframe), JSON.stringify(evt));
+        void this.candlesService.persistFinalizedCandle(item.symbol, item.timeframe, item.candle, nowMsc);
+      }
+
+      this.refreshConnectionState(true);
+      this.syncMetrics();
+    }, 1000);
+    this.monitorTimer.unref?.();
+  }
+
+  private refreshConnectionState(broadcastIfChanged = false): void {
+    const prev = this.currentConnectionState;
+    const nowMsc = Date.now();
+
+    if (!this.providerConnected) {
+      this.currentConnectionState = ConnectionState.DISCONNECTED;
+    } else {
+      const ignoreHours = this.config.mockIgnoreMarketHours && this.provider.isSimulated;
+      const marketStatus = getMarketStatus(nowMsc, DEFAULT_XAUUSD_SESSION, ignoreHours);
+      this.currentMarketStatus = marketStatus;
+
+      if (marketStatus === MarketStatus.CLOSED) {
+        this.currentConnectionState = ConnectionState.MARKET_CLOSED;
+      } else {
+        const ageMs =
+          this.lastAcceptedMsc === null ? Number.POSITIVE_INFINITY : nowMsc - this.lastAcceptedMsc;
+
+        if (ageMs > this.config.quoteStaleMs) {
+          this.currentConnectionState = ConnectionState.STALE;
+        } else if (this.provider.isSimulated) {
+          // Rule: Simulated data must NEVER be advertised as LIVE.
+          this.currentConnectionState = ConnectionState.MOCK;
+        } else if (ageMs > this.config.quoteDelayedMs) {
+          this.currentConnectionState = ConnectionState.DELAYED;
+        } else {
+          this.currentConnectionState = ConnectionState.LIVE;
+        }
+      }
+    }
+
+    if (broadcastIfChanged && prev !== this.currentConnectionState) {
+      this.logger.log(`Market feed state transition: ${prev} -> ${this.currentConnectionState}`);
+      void this.bus.publish(MARKET_CHANNELS.status, JSON.stringify(this.getStatusEvent()));
+    }
+  }
+
+  private appendReplayEvent(seriesKey: string, event: MarketCandleEvent): void {
+    let buffer = this.replayBuffers.get(seriesKey);
+    if (!buffer) {
+      buffer = [];
+      this.replayBuffers.set(seriesKey, buffer);
+    }
+    buffer.push(event);
+    const maxLen = this.config.replayBufferSize;
+    if (buffer.length > maxLen) {
+      buffer.splice(0, buffer.length - maxLen);
+    }
+  }
+
+  private syncMetrics(): void {
+    const stats = this.normalizer.getStats();
+    this.metrics.updateMarketMetrics({
+      quoteAgeMs:
+        this.lastAcceptedMsc === null ? null : Math.max(0, Date.now() - this.lastAcceptedMsc),
+      lastFeedLatencyMs: stats.lastLatencyMs,
+      avgFeedLatencyMs: stats.avgLatencyMs,
+      p95FeedLatencyMs: stats.p95LatencyMs,
+      acceptedTicks: stats.acceptedTicks,
+      duplicateTicks: stats.duplicateTicks,
+      outOfOrderAcceptedTicks: stats.outOfOrderAcceptedTicks,
+      droppedOutOfOrderTicks: stats.droppedOutOfOrderTicks,
+      invalidTicks: stats.invalidTicks,
+      lateClosedBarTicks: this.candlesService.getLateClosedBarTicks(),
+      reconnectCount: this.reconnectCount,
+      connected: this.providerConnected,
+    });
+  }
+
+  private seriesKey(symbol: string, timeframe: Timeframe): string {
+    return `${symbol}:${timeframe}`;
+  }
+}

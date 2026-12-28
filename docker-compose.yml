@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: buihelp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-buihelp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-buihelp_local_dev_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-buihelp_trading}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-buihelp} -d ${POSTGRES_DB:-buihelp_trading}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - buihelp_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: buihelp-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - buihelp_net
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: dev
+    container_name: buihelp-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-buihelp}:${POSTGRES_PASSWORD:-buihelp_local_dev_change_me}@postgres:5432/${POSTGRES_DB:-buihelp_trading}?schema=public
+      REDIS_URL: redis://redis:6379
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MARKET_STORE_DRIVER: prisma
+      CACHE_DRIVER: redis
+      MARKET_DATA_PROVIDER: MOCK
+    ports:
+      - "${APP_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 15s
+    networks:
+      - buihelp_net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  buihelp_net:
+    driver: bridge

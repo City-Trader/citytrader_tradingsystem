@@ -1,0 +1,43 @@
+{
+  "name": "bui-help-trading",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend monorepo for Bui & Help Trading WebApp (NestJS modular monolith)",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @bui-help/shared-types build && pnpm --filter @bui-help/trading-core build && pnpm --filter @bui-help/database build && pnpm --filter @bui-help/api build",
+    "dev": "pnpm --filter @bui-help/api dev",
+    "start": "pnpm --filter @bui-help/api start:prod",
+    "lint": "eslint \"apps/*/src/**/*.ts\" \"packages/*/src/**/*.ts\" \"apps/*/test/**/*.ts\"",
+    "format": "prettier --write \"apps/*/src/**/*.ts\" \"packages/*/src/**/*.ts\" \"apps/*/test/**/*.ts\"",
+    "typecheck": "pnpm -r exec tsc --noEmit",
+    "test": "pnpm --filter @bui-help/trading-core test && pnpm --filter @bui-help/api test",
+    "test:e2e": "pnpm --filter @bui-help/api test:e2e",
+    "db:generate": "pnpm --filter @bui-help/database db:generate",
+    "db:validate": "pnpm --filter @bui-help/database db:validate",
+    "db:migrate": "pnpm --filter @bui-help/database db:migrate",
+    "db:migrate:dev": "pnpm --filter @bui-help/database db:migrate:dev",
+    "db:seed": "pnpm --filter @bui-help/database db:seed",
+    "openapi:export": "pnpm --filter @bui-help/api openapi:export"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "24.19.5",
+    "eslint": "9.39.5",
+    "prettier": "3.5.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  }
+}

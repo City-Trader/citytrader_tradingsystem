@@ -1,0 +1,144 @@
+export enum RoleName {
+  USER = 'USER',
+  IB_VERIFIED_MEMBER = 'IB_VERIFIED_MEMBER',
+  ADMIN = 'ADMIN',
+  SUPER_ADMIN = 'SUPER_ADMIN',
+}
+
+export enum Timeframe {
+  M1 = 'M1',
+  M5 = 'M5',
+  M15 = 'M15',
+  M30 = 'M30',
+  H1 = 'H1',
+  H4 = 'H4',
+  D1 = 'D1',
+}
+
+export const ALL_TIMEFRAMES: readonly Timeframe[] = [
+  Timeframe.M1,
+  Timeframe.M5,
+  Timeframe.M15,
+  Timeframe.M30,
+  Timeframe.H1,
+  Timeframe.H4,
+  Timeframe.D1,
+] as const;
+
+export enum PriceBasis {
+  BID = 'BID',
+  ASK = 'ASK',
+  LAST = 'LAST',
+}
+
+export enum MarketDataProviderType {
+  MOCK = 'MOCK',
+  LIRUNEX_OFFICIAL = 'LIRUNEX_OFFICIAL',
+  METAAPI = 'METAAPI',
+  MT5_BRIDGE = 'MT5_BRIDGE',
+}
+
+export enum ConnectionState {
+  MOCK = 'MOCK',
+  LIVE = 'LIVE',
+  DELAYED = 'DELAYED',
+  STALE = 'STALE',
+  DISCONNECTED = 'DISCONNECTED',
+  MARKET_CLOSED = 'MARKET_CLOSED',
+}
+
+export enum MarketStatus {
+  OPEN = 'OPEN',
+  CLOSED = 'CLOSED',
+}
+
+export enum SymbolCategory {
+  METALS = 'METALS',
+  FOREX = 'FOREX',
+  INDICES = 'INDICES',
+  CRYPTO = 'CRYPTO',
+}
+
+export enum EntitlementTier {
+  PUBLIC_MOCK = 'PUBLIC_MOCK',
+  AUTHENTICATED = 'AUTHENTICATED',
+  IB_VERIFIED = 'IB_VERIFIED',
+  ADMIN = 'ADMIN',
+}
+
+export enum IBVerificationStatus {
+  PENDING = 'PENDING',
+  VERIFIED = 'VERIFIED',
+  REJECTED = 'REJECTED',
+  REVOKED = 'REVOKED',
+}
+
+export enum AccountType {
+  DEMO = 'DEMO',
+  LIVE = 'LIVE',
+  CENT_DEMO = 'CENT_DEMO',
+  CENT_LIVE = 'CENT_LIVE',
+}
+
+export enum SignalStatus {
+  PENDING = 'PENDING',
+  ACTIVE = 'ACTIVE',
+  TP1_HIT = 'TP1_HIT',
+  TP2_HIT = 'TP2_HIT',
+  SL_HIT = 'SL_HIT',
+  EXPIRED = 'EXPIRED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum TradeActionType {
+  SET_ALL_BUY_TPSL = 'SET_ALL_BUY_TPSL',
+  SET_ALL_SELL_TPSL = 'SET_ALL_SELL_TPSL',
+  MODIFY_SELECTED = 'MODIFY_SELECTED',
+  CLOSE_SELECTED = 'CLOSE_SELECTED',
+  CLOSE_PROFIT_ONLY = 'CLOSE_PROFIT_ONLY',
+  CLOSE_ALL = 'CLOSE_ALL',
+  AUTO_BREAKEVEN_TP1 = 'AUTO_BREAKEVEN_TP1',
+}
+
+export enum TradeActionStatus {
+  PREVIEWED = 'PREVIEWED',
+  CONFIRMED = 'CONFIRMED',
+  EXECUTING = 'EXECUTING',
+  COMPLETED = 'COMPLETED',
+  PARTIAL_FAILURE = 'PARTIAL_FAILURE',
+  FAILED = 'FAILED',
+  EXPIRED = 'EXPIRED',
+  CANCELLED = 'CANCELLED',
+  NEEDS_RECONCILIATION = 'NEEDS_RECONCILIATION',
+}
+
+export enum EconomicImpact {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
+}
+
+export enum NotificationChannel {
+  IN_APP = 'IN_APP',
+  TELEGRAM = 'TELEGRAM',
+  EMAIL = 'EMAIL',
+}
+
+export enum ErrorCode {
+  VALIDATION_ERROR = 'VALIDATION_ERROR',
+  UNAUTHORIZED = 'UNAUTHORIZED',
+  FORBIDDEN = 'FORBIDDEN',
+  NOT_FOUND = 'NOT_FOUND',
+  RATE_LIMITED = 'RATE_LIMITED',
+  INTERNAL_ERROR = 'INTERNAL_ERROR',
+  FEED_STALE = 'FEED_STALE',
+  FEED_DISCONNECTED = 'FEED_DISCONNECTED',
+  MARKET_CLOSED = 'MARKET_CLOSED',
+  INVALID_SYMBOL = 'INVALID_SYMBOL',
+  INVALID_TIMEFRAME = 'INVALID_TIMEFRAME',
+  INVALID_VOLUME = 'INVALID_VOLUME',
+  BROKER_UNAVAILABLE = 'BROKER_UNAVAILABLE',
+  PROVIDER_NOT_CONFIGURED = 'PROVIDER_NOT_CONFIGURED',
+  SUBSCRIPTION_LIMIT_EXCEEDED = 'SUBSCRIPTION_LIMIT_EXCEEDED',
+  NOT_IMPLEMENTED_YET = 'NOT_IMPLEMENTED_YET',
+}

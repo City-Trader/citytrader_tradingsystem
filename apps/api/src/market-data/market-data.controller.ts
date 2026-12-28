@@ -1,0 +1,67 @@
+import { ErrorCode, Timeframe } from '@bui-help/shared-types';
+import { Controller, Get, HttpStatus, Query } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { GetCandlesQueryDto } from '../candles/dto/get-candles-query.dto';
+import { AppException } from '../common/exceptions/app.exception';
+import { withMeta } from '../common/interceptors/response-envelope.interceptor';
+import { GetQuotesQueryDto } from './dto/get-quotes-query.dto';
+import { MarketDataService } from './market-data.service';
+
+@ApiTags('Market Data')
+@Controller()
+export class MarketDataController {
+  constructor(private readonly marketDataService: MarketDataService) {}
+
+  @Get('candles')
+  @ApiOperation({
+    summary: 'Get historical OHLC candles sorted oldest-first (Lightweight Charts format)',
+  })
+  @ApiResponse({ status: 200, description: 'Historical candles with source metadata.' })
+  @ApiResponse({ status: 400, description: 'Invalid symbol or timeframe.' })
+  public async getCandles(@Query() query: GetCandlesQueryDto) {
+    const tf = query.tf ?? query.timeframe;
+    if (!tf || !Object.values(Timeframe).includes(tf)) {
+      throw new AppException(
+        ErrorCode.INVALID_TIMEFRAME,
+        'Query parameter `tf` (or `timeframe`) is required and must be one of M1, M5, M15, M30, H1, H4, D1.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const { candles, meta } = await this.marketDataService.getCandlesWithMeta({
+      symbol: query.symbol,
+      timeframe: tf,
+      limit: query.limit,
+      fromSec: query.from,
+      toSec: query.to,
+    });
+
+    return withMeta(candles, meta as unknown as Record<string, unknown>);
+  }
+
+  @Get('quotes')
+  @ApiOperation({ summary: 'Get latest normalized Bid/Ask quote snapshot(s)' })
+  public async getQuotes(@Query() query: GetQuotesQueryDto) {
+    if (!query.symbol) {
+      const all = await this.marketDataService.getQuotes();
+      return withMeta(all, { count: all.length });
+    }
+    const requested = query.symbol
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const quotes = await this.marketDataService.getQuotes(requested);
+    if (requested.length === 1) {
+      return quotes[0] ?? null;
+    }
+    return withMeta(quotes, { count: quotes.length });
+  }
+
+  @Get('market/status')
+  @ApiOperation({
+    summary: 'Get live market feed status, capabilities, latency metrics, and mock indicator',
+  })
+  public getMarketStatus() {
+    return this.marketDataService.getStatus();
+  }
+}

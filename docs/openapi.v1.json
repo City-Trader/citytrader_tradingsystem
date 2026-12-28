@@ -1,0 +1,286 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/symbols": {
+      "get": {
+        "operationId": "SymbolsController_listSymbols",
+        "parameters": [
+          {
+            "name": "enabled",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "METALS",
+                "FOREX",
+                "INDICES",
+                "CRYPTO"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "List supported symbols and broker-aware specifications",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/symbols/{symbol}": {
+      "get": {
+        "operationId": "SymbolsController_getSymbol",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get specification for a single canonical symbol",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/candles": {
+      "get": {
+        "operationId": "MarketDataController_getCandles",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "query",
+            "description": "Canonical symbol name",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tf",
+            "required": false,
+            "in": "query",
+            "description": "Candle timeframe (alias for `timeframe`)",
+            "schema": {
+              "example": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "description": "Candle timeframe",
+            "schema": {
+              "example": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 500,
+              "example": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive start openTime in Unix seconds (UTC)",
+            "schema": {
+              "example": 1760000100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Exclusive end openTime in Unix seconds (UTC)",
+            "schema": {
+              "example": 1760086500,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historical candles with source metadata."
+          },
+          "400": {
+            "description": "Invalid symbol or timeframe."
+          }
+        },
+        "summary": "Get historical OHLC candles sorted oldest-first (Lightweight Charts format)",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/quotes": {
+      "get": {
+        "operationId": "MarketDataController_getQuotes",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "description": "Single symbol or comma-separated symbols. Omit to return all enabled symbols.",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get latest normalized Bid/Ask quote snapshot(s)",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/market/status": {
+      "get": {
+        "operationId": "MarketDataController_getMarketStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get live market feed status, capabilities, latency metrics, and mock indicator",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "operationId": "HealthController_getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Process is running."
+          }
+        },
+        "summary": "Liveness probe",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/ready": {
+      "get": {
+        "operationId": "HealthController_getReady",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service is ready."
+          },
+          "503": {
+            "description": "One or more dependencies are unavailable."
+          }
+        },
+        "summary": "Readiness probe checking database and cache dependencies",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/metrics": {
+      "get": {
+        "operationId": "HealthController_getMetrics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Prometheus text metrics endpoint",
+        "tags": [
+          "System"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Bui & Help Trading WebApp API",
+    "description": "Versioned REST API contract for the separate `bui-help-frontend` Next.js/Vercel repository (Phase 1 Foundation & Phase 2 Real-Time Chart MVP). Default local market data source is SIMULATED MOCK data — never presented as live broker quotes.",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "description": "Local Development"
+    },
+    {
+      "url": "https://staging-api.example.com",
+      "description": "Staging (placeholder domain)"
+    },
+    {
+      "url": "https://api.example.com",
+      "description": "Production (placeholder domain)"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {}
+  }
+}
