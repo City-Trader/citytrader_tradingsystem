@@ -12,6 +12,8 @@
 | `/signals` | **Mandatory JWT** (even in dev) | Auth gate live; signal streams planned (Phase 4) |
 | `/notifications` | **Mandatory JWT** (even in dev) | Auth gate live; alert streams planned (Phase 6) |
 
+> **Auth Rejection Contract:** Invalid or missing tokens are rejected during the Socket.IO handshake middleware and delivered as a client `connect_error` event with `err.data.code === "UNAUTHORIZED"`.
+
 ## Connection States
 
 ```text

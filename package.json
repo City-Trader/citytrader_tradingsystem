@@ -33,6 +33,10 @@
     "typescript-eslint": "8.77.0"
   },
   "pnpm": {
+    "overrides": {
+      "deepmerge-ts": "8.0.3",
+      "effect": "3.22.6"
+    },
     "onlyBuiltDependencies": [
       "@prisma/client",
       "@prisma/engines",

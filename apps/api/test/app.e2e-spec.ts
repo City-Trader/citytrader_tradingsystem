@@ -215,10 +215,10 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
         reconnection: false,
       }),
     );
-    const badMarketErr = await new Promise<{ code: string }>((resolve) => {
-      badMarket.once(WS_EVENTS.MARKET_ERROR, resolve);
+    const badMarketErr = await new Promise<Error & { data?: { code?: string } }>((resolve) => {
+      badMarket.once('connect_error', resolve);
     });
-    expect(badMarketErr.code).toBe(ErrorCode.UNAUTHORIZED);
+    expect(badMarketErr.data?.code).toBe(ErrorCode.UNAUTHORIZED);
 
     const unauthPrivate = trackSocket(
       io(`${baseUrl}${WS_NAMESPACES.ACCOUNT}`, {
@@ -226,10 +226,10 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
         reconnection: false,
       }),
     );
-    const unauthErr = await new Promise<{ code: string }>((resolve) => {
-      unauthPrivate.once(WS_EVENTS.MARKET_ERROR, resolve);
+    const unauthErr = await new Promise<Error & { data?: { code?: string } }>((resolve) => {
+      unauthPrivate.once('connect_error', resolve);
     });
-    expect(unauthErr.code).toBe(ErrorCode.UNAUTHORIZED);
+    expect(unauthErr.data?.code).toBe(ErrorCode.UNAUTHORIZED);
 
     const validToken = jwt.sign(
       { sub: 'user-e2e-1', roles: ['USER'], email: 'trader@example.com' },

@@ -18,6 +18,7 @@ import {
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -34,7 +35,7 @@ import { WsAuthService } from './ws-auth.service';
 @Injectable()
 @WebSocketGateway({ namespace: WS_NAMESPACES.MARKET })
 export class MarketGateway
-  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy
 {
   @WebSocketServer()
   public server!: Namespace;
@@ -58,6 +59,27 @@ export class MarketGateway
     };
   }
 
+  public afterInit(server: Namespace): void {
+    // Authenticate at handshake level so rejections deliver `connect_error` deterministically
+    // across both single-node and Socket.IO Redis adapter deployments.
+    server.use((socket, next) => {
+      const auth = this.wsAuth.authenticateMarketSocket(socket);
+      if (!auth.ok) {
+        const err = new Error(auth.message ?? 'Unauthorized connection.') as Error & {
+          data?: { code: string; message: string };
+        };
+        err.data = {
+          code: auth.errorCode ?? ErrorCode.UNAUTHORIZED,
+          message: auth.message ?? 'Unauthorized connection.',
+        };
+        next(err);
+        return;
+      }
+      socket.data.auth = auth.context;
+      next();
+    });
+  }
+
   public async onModuleInit(): Promise<void> {
     await this.ensureBusSubscription(MARKET_CHANNELS.status);
   }
@@ -70,22 +92,20 @@ export class MarketGateway
   }
 
   public handleConnection(client: Socket): void {
-    const auth = this.wsAuth.authenticateMarketSocket(client);
-    if (!auth.ok) {
-      client.emit(WS_EVENTS.MARKET_ERROR, {
-        code: auth.errorCode ?? ErrorCode.UNAUTHORIZED,
-        message: auth.message ?? 'Unauthorized connection.',
-      });
-      client.disconnect(true);
-      return;
+    if (!client.data.auth) {
+      const auth = this.wsAuth.authenticateMarketSocket(client);
+      if (!auth.ok) {
+        client.disconnect(true);
+        return;
+      }
+      client.data.auth = auth.context;
     }
 
-    client.data.auth = auth.context;
     this.clientSubscriptions.set(client.id, new Set());
     client.emit(WS_EVENTS.MARKET_STATUS, this.marketData.getStatusEvent());
     this.updateGauges();
     this.logger.debug(
-      { socketId: client.id, anonymousMock: auth.context?.isAnonymousMock },
+      { socketId: client.id, anonymousMock: client.data.auth?.isAnonymousMock },
       'Client connected to /market',
     );
   }
