@@ -403,3 +403,22 @@ function renderSignal(signal: SignalDto) {
 - **Empty analytics contract:** When `totalTrades === 0`, return `completeness: "EMPTY"`, `winRate: null`, `profitFactor: null`, `expectancy: null`, `trueEquityDrawdown: null`, and zeroed monetary totals. Never mix `isSimulated: true` and `isSimulated: false` records.
 - **Provider availability states:** `UNCONFIGURED`, `CONNECTING`, `LIVE` (only fresh validated non-simulated feed), `DELAYED`, `STALE`, `MOCK` (always simulated — never labeled `LIVE`), `DISCONNECTED`, `MARKET_CLOSED`.
 - **Real vs simulated labeling:** Always inspect `isSimulated` and `provider` on every candle, quote, symbol spec, account, journal entry, and analytics response (`METARPC` uses `isSimulated: false`; `MOCK` uses `isSimulated: true`).
+
+### Phase 6.1 Final Verified Account, Journal & Analytics Handoff (`OpenAPI v0.5.2`)
+
+- **Important Demo vs Real-Money Clarification:**
+  - `isSimulated: false` means **actual broker-supplied data** (not synthetic City Trader `MOCK` data). The connected `MetaQuotes-Demo` account remains a **`DEMO`** account (`accountType: "DEMO"`).
+  - Demo profit (e.g. `51.8000 USD` across the 12 tested `XAUUSD BUY 0.05` demo trades) is **NOT** real-money profit.
+  - Any observed `100.00%` win rate applies strictly to that 12-trade sample and does **NOT** imply future trading performance.
+  - Frontend must always display both `accountType` (`DEMO` vs `CENT_DEMO`) and `isSimulated` alongside `provider` (`METARPC` vs `MOCK`).
+- **Verified REST Flows (email-verified `USER`, `TRADING_ACCOUNT_PROVIDER=METARPC`):**
+  - `GET /api/v1/accounts/providers/status` → inspect `activeTradingAccountProvider`, `metarpc.configured`, `metarpc.isSimulated: false`, `metarpc.supportsLiveTrading: false`, `globalTradingEnabled: false`, `liveTradingEnabled: false`.
+  - `POST /api/v1/accounts/connect` → `{ provider: "METARPC", brokerServerCode: "MetaQuotes-Demo", accountLogin, accountType: "DEMO", currency: "USD" }`; rejects `LIVE` with `403 LIVE_TRADING_BLOCKED` and mismatched login with `403 FORBIDDEN` (zero orphan rows created).
+  - `POST /api/v1/accounts/:id/sync` → refreshes `lastBalance`, `lastEquity`, `lastMargin`, `lastFreeMargin`, `lastMarginLevel`, `lastPendingOrderCount`, and open/closed positions (`404` for other users).
+  - `GET /api/v1/accounts/:id/positions` & `GET /api/v1/accounts/:id/exposure` → read-only DTOs with truthful `dataWarning`/`note` referencing upstream terminal-level read-only status (`NOT_VERIFIED` on existing terminal).
+  - `POST /api/v1/accounts/:id/bulk-actions/preview` → strictly blocked on read-only `METARPC` accounts (`403 LIVE_TRADING_BLOCKED`).
+  - `POST /api/v1/journal/import/broker-history` → `{ brokerAccountId }` imports closed positions only (`source: "AUTHORIZED_BROKER_HISTORY"`, `isSimulated: false`), excludes balance/deposit deals (`skippedBalanceDeals`), and deduplicates repeat imports (`importedCount: 0`, `deduplicatedCount: N`).
+  - `GET /api/v1/journal/entries?limit=50` → returns owned imported entries (cross-tenant access returns empty list / `404`).
+  - `GET /api/v1/analytics/{overview|pnl-curve|drawdown|daily|weekly|monthly|symbols}` → supports `?accountId=<uuid>&startingBalance=<decimal>` with ownership enforcement (`404` cross-tenant); returns `profitFactor: null` with `profitFactorReason: "ZERO_LOSS_TRADES"` when losing trades are zero, and `trueEquityDrawdown: null`.
+- **Safety Guarantees Preserved:** `EmailVerifiedGuard`, JWT session validation, ownership checks / `404` cross-tenant isolation, read-only MetaRPC API facade, `LIVE` account rejection, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`.
+- **External Standalone Demo UI (Outside This Repository):** A separate local developer dashboard (`city-trader-demo-ui/index.html`, **not** included in this backend repository or PR) includes a Tab 4 (`4. Account & Journal (P6.1)`) wired to the `METARPC` endpoints above for manual local inspection. Interactive browser click-through testing against a running port `4000` API was **not** performed during automated verification (backend checks ran against compiled `AppModule` over HTTP with port `4000` stopped afterward).

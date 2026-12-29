@@ -8,11 +8,13 @@ import {
 import { calculateClosedTradeAnalytics } from '@bui-help/trading-core';
 import { AccountsService } from './accounts.service';
 import { MemoryBrokerAccountRepository } from './memory-broker-account.repository';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { MetaRpcReadOnlyClient } from '../broker/metarpc/metarpc-client.interface';
 import { MetaRpcRestReadOnlyAdapter } from '../broker/metarpc/metarpc-rest-readonly.adapter';
 import { MetaRpcTradingAccountProvider } from '../broker/providers/metarpc-trading-account.provider';
 import { JournalService } from '../journal/journal.service';
 import { MemoryJournalRepository } from '../journal/memory-journal.repository';
+import { PositionsService } from '../positions/positions.service';
 
 function makeMetaRpcConfig() {
   return {
@@ -203,7 +205,19 @@ describe('Phase 6.1 Account Sync, Broker History Import, Analytics & Pagination 
       audit as never,
       provider,
     );
-    return { client, provider, accounts, journal, journalRepo };
+    const positions = new PositionsService(
+      accounts,
+      acctRepo,
+      provider,
+      { getSymbolOrThrow: jest.fn() } as never,
+    );
+    const analytics = new AnalyticsService(
+      cfg as never,
+      journal,
+      accounts,
+      bus as never,
+    );
+    return { client, provider, accounts, acctRepo, journal, journalRepo, positions, analytics };
   }
 
   it('syncs METARPC DEMO account with marginLevel, pendingOrderCount, source labels, ownership 404, and rejects LIVE', async () => {
@@ -261,6 +275,120 @@ describe('Phase 6.1 Account Sync, Broker History Import, Analytics & Pagination 
     await expect(accounts.getOwned(linked.id, userB.userId)).rejects.toMatchObject({
       response: { code: ErrorCode.ACCOUNT_NOT_FOUND },
     });
+  });
+
+  it('rejects mismatched METARPC login before persisting (zero orphan rows) and blocks mismatch during sync', async () => {
+    const { client, accounts, acctRepo } = setup();
+
+    // Pre-create guard: mismatched requested login rejects with 403 and leaves 0 orphan rows.
+    await expect(
+      accounts.connect(
+        userA as never,
+        {
+          provider: MarketDataProviderType.METARPC,
+          brokerServerCode: 'MetaQuotes-Demo',
+          accountLogin: '99999999',
+          accountType: AccountType.DEMO,
+        },
+        'corr-mismatch-connect',
+      ),
+    ).rejects.toMatchObject({ response: { code: ErrorCode.FORBIDDEN } });
+    expect(await acctRepo.listByUser(userA.userId)).toHaveLength(0);
+
+    // Sync guard: link authorized account, then simulate upstream returning a different login on sync.
+    const linked = await accounts.connect(
+      userA as never,
+      {
+        provider: MarketDataProviderType.METARPC,
+        brokerServerCode: 'MetaQuotes-Demo',
+        accountLogin: '50012345',
+        accountType: AccountType.DEMO,
+      },
+      'corr-valid-connect',
+    );
+    (client.getAccountSummary as jest.Mock).mockResolvedValueOnce({
+      login: 88888888,
+      currency: 'USD',
+      balance: 10000,
+      equity: 10000,
+      credit: 0,
+      margin: 0,
+      freeMargin: 10000,
+      marginLevel: 0,
+      leverage: 100,
+      name: 'Other Trader',
+      server: 'MetaQuotes-Demo',
+      company: 'MetaQuotes Ltd.',
+      tradeMode: 'DEMO' as const,
+      tradeModeCode: 0,
+      serverTime: Math.floor(Date.now() / 1000) + 7200,
+      serverTimeUtc: Math.floor(Date.now() / 1000),
+      utcServerShiftMinutes: 120,
+    });
+    await expect(
+      accounts.syncAccount(userA as never, linked.id, 'corr-mismatch-sync'),
+    ).rejects.toMatchObject({ response: { code: ErrorCode.FORBIDDEN } });
+  });
+
+  it('reports truthful NOT_VERIFIED upstream read-only warnings on positions & exposure and isolates analytics by account ownership', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const { accounts, journal, positions, analytics } = setup({
+      getPositionsHistory: jest.fn(async () => [
+        {
+          ticket: '901',
+          symbol: 'XAUUSD',
+          type: 0,
+          volume: 0.05,
+          openTime: nowSec - 120,
+          closeTime: nowSec - 60,
+          openTimeUtc: nowSec - 120,
+          closeTimeUtc: nowSec - 60,
+          openPrice: 3587.78,
+          closePrice: 3588.69,
+          stopLoss: 0,
+          takeProfit: 0,
+          profit: 4.55,
+          commission: 0,
+          swap: 0,
+          fee: 0,
+          magic: '0',
+          comment: 'demo trade',
+        },
+      ]),
+    });
+
+    const linked = await accounts.connect(
+      userA as never,
+      {
+        provider: MarketDataProviderType.METARPC,
+        brokerServerCode: 'MetaQuotes-Demo',
+        accountLogin: '50012345',
+        accountType: AccountType.DEMO,
+      },
+      'corr-pos-acc',
+    );
+    await journal.importBrokerHistory(userA as never, { brokerAccountId: linked.id }, 'corr-imp-iso');
+
+    const posRes = await positions.getPositions(userA as never, linked.id, 'corr-pos');
+    expect(posRes.isSimulated).toBe(false);
+    expect(posRes.dataWarning).toContain('MetaRPC');
+    expect(posRes.dataWarning).toContain('NOT_VERIFIED');
+    expect(posRes.dataWarning).not.toContain('not yet configured');
+
+    const expRes = await positions.getExposure(userA as never, linked.id, 'corr-exp');
+    expect(expRes.isSimulated).toBe(false);
+    expect(expRes.note).toContain('MetaRPC');
+    expect(expRes.note).not.toContain('requires authorized provider connectivity');
+
+    // User A sees only their account's closed trade; User B is blocked with 404.
+    const aOv = await analytics.computeForUser({ userId: userA.userId, accountId: linked.id });
+    expect(aOv.overview.totalClosedTrades).toBe(1);
+    expect(aOv.overview.isSimulated).toBe(false);
+    expect(aOv.overview.totalNetProfit).toBe('4.5500');
+
+    await expect(
+      analytics.computeForUser({ userId: userB.userId, accountId: linked.id }),
+    ).rejects.toMatchObject({ response: { code: ErrorCode.ACCOUNT_NOT_FOUND } });
   });
 
   it('handles empty broker history honestly (skipping deposit deals) and returns empty analytics', async () => {

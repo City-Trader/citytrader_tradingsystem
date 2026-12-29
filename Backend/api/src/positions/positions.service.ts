@@ -125,7 +125,9 @@ export class PositionsService {
       },
       dataWarning: acc.isSimulated
         ? 'SIMULATED MOCK demo positions — NOT live Lirunex MT5 account data.'
-        : 'Real broker synchronization is not yet configured.',
+        : acc.provider === 'METARPC' && acc.lastSyncedAt
+          ? 'Read-only DEMO data synchronized from MetaRPC (trading disabled; upstream terminal-level read-only status NOT_VERIFIED).'
+          : 'Real broker synchronization is not yet configured.',
     };
   }
 
@@ -310,7 +312,9 @@ export class PositionsService {
       lastSyncedAt: posData.lastSyncedAt,
       note: posData.isSimulated
         ? 'SIMULATED exposure metrics derived from MOCK positions and symbol specs. Account margin/equity are in account currency (USD or USC).'
-        : 'Real broker exposure requires authorized provider connectivity.',
+        : posData.dataWarning?.includes('MetaRPC')
+          ? 'Read-only DEMO exposure synchronized from MetaRPC (trading disabled). Account margin/equity are in account currency (USD or USC).'
+          : 'Real broker exposure requires authorized provider connectivity.',
     };
   }
 }
