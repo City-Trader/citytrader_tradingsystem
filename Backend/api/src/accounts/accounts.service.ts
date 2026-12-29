@@ -157,6 +157,18 @@ export class AccountsService {
         { provider: requestedProvider },
       );
     }
+    if (
+      isMetaRpcReadOnlyAllowed &&
+      this.config.metarpcLogin.trim() &&
+      dto.accountLogin.trim() !== this.config.metarpcLogin.trim()
+    ) {
+      throw new AppException(
+        ErrorCode.FORBIDDEN,
+        'Requested account login does not match the configured authorized read-only MetaRPC DEMO login.',
+        HttpStatus.FORBIDDEN,
+        { provider: requestedProvider },
+      );
+    }
     const isCent =
       accountType === AccountType.CENT_DEMO ||
       accountType === AccountType.CENT_LIVE ||
@@ -334,6 +346,15 @@ export class AccountsService {
       this.provider.getPendingOrders(credRef),
       this.provider.getTradeHistory(credRef),
     ]);
+
+    if (isMetaRpcDemo && summary.accountLogin !== acc.accountLogin) {
+      throw new AppException(
+        ErrorCode.FORBIDDEN,
+        'Connected MetaRPC account login does not match the requested broker account login.',
+        HttpStatus.FORBIDDEN,
+        { provider: acc.provider },
+      );
+    }
 
     this.lastMarginLevels.set(acc.id, summary.marginLevel ?? null);
     this.lastPendingCounts.set(acc.id, pendingOrders.length);

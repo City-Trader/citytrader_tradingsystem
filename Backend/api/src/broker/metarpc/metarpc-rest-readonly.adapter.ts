@@ -850,7 +850,7 @@ export class MetaRpcRestReadOnlyAdapter implements MetaRpcReadOnlyClient {
           ticket: String(item.ticket ?? ''),
           symbol: String(item.symbol ?? ''),
           type: mapDealTypeCode(item.type),
-          entry: Number(item.entryType === 'OUT' ? 1 : 0),
+          entry: String(item.entryType ?? '').toUpperCase().includes('OUT') ? 1 : 0,
           volume: Number(item.volume ?? 0),
           price: Number(item.price ?? 0),
           profit: Number(item.profit ?? 0),
