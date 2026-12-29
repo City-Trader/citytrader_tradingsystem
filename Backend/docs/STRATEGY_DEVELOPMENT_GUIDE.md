@@ -30,6 +30,7 @@ DRAFT ──(SUPER_ADMIN /approve)──→ APPROVED ──(ADMIN/SUPER_ADMIN /a
 ```
 
 Activation checks enforced by `StrategyRegistryService`:
+
 1. `requiresOwnerRules` must be `false` (except non-prod test fixtures).
 2. `status === APPROVED` and `approvedAt !== null`.
 3. Non-simulation strategies cannot activate while `MARKET_DATA_PROVIDER=MOCK`.

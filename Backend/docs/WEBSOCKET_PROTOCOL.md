@@ -36,9 +36,11 @@ MOCK | LIVE | DELAYED | STALE | DISCONNECTED | MARKET_CLOSED
 ### Client → Server
 
 #### `market:subscribe`
+
 Subscribes the client to room `market:{SYMBOL}:{TIMEFRAME}` (quotes + candle updates).
 
 Request:
+
 ```json
 {
   "symbol": "XAUUSD",
@@ -46,7 +48,9 @@ Request:
   "lastSequence": 10
 }
 ```
+
 Acknowledgement:
+
 ```json
 {
   "ok": true,
@@ -81,17 +85,21 @@ Acknowledgement:
   "replayedEvents": []
 }
 ```
+
 - If `lastSequence` is older than the replay buffer (or from a prior server epoch), `snapshotRequired: true` is returned so the client reloads via `GET /api/v1/candles`.
 - Subscription limit (`WS_MAX_SUBSCRIPTIONS_PER_CLIENT`, default `10`) is enforced; exceeding returns `{ ok: false, error: { code: "SUBSCRIPTION_LIMIT_EXCEEDED", message: "..." } }`.
 
 #### `market:unsubscribe`
+
 Request: `{ "symbol": "XAUUSD", "timeframe": "M5" }`  
 Ack: `{ "ok": true, "subscriptionKey": "XAUUSD:M5" }`
 
 #### `market:sync`
+
 Explicit recovery request after reconnect or tab wake.
 
 Request:
+
 ```json
 {
   "symbol": "XAUUSD",
@@ -100,7 +108,9 @@ Request:
   "sinceCandleTime": 1760000100
 }
 ```
+
 Ack:
+
 ```json
 {
   "ok": true,
@@ -127,6 +137,7 @@ Ack:
 ```
 
 #### `market:heartbeat`
+
 Request: `{ "clientTimeMsc": 1760000100000 }`  
 Ack: `{ "ok": true, "serverTimeMsc": 1760000100005, "connectionState": "MOCK", "marketStatus": "OPEN", "source": "MOCK", "activeSubscriptions": 1 }`
 
@@ -135,6 +146,7 @@ Ack: `{ "ok": true, "serverTimeMsc": 1760000100005, "connectionState": "MOCK", "
 ### Server → Client
 
 #### `market:quote`
+
 ```json
 {
   "symbol": "XAUUSD",
@@ -154,6 +166,7 @@ Ack: `{ "ok": true, "serverTimeMsc": 1760000100005, "connectionState": "MOCK", "
 ```
 
 #### `market:candle`
+
 ```json
 {
   "symbol": "XAUUSD",
@@ -178,7 +191,9 @@ Ack: `{ "ok": true, "serverTimeMsc": 1760000100005, "connectionState": "MOCK", "
 ```
 
 #### `market:status`
+
 Broadcast on connection state changes (and sent immediately upon connection).
+
 ```json
 {
   "provider": "MOCK",
@@ -195,6 +210,7 @@ Broadcast on connection state changes (and sent immediately upon connection).
 ```
 
 #### `market:error`
+
 ```json
 {
   "code": "INVALID_SYMBOL",
@@ -205,6 +221,7 @@ Broadcast on connection state changes (and sent immediately upon connection).
 ## `/market` Key Levels Event (`market:key-levels`)
 
 Emitted to the symbol room `market:quote:{SYMBOL}` **only** when a key-level fingerprint changes (`SESSION_ROLLOVER`, `NEW_HIGH`, `NEW_LOW`, `RECONCILIATION`, or `STATUS_CHANGE`):
+
 ```json
 {
   "reason": "NEW_HIGH",

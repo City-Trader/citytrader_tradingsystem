@@ -57,6 +57,7 @@ flowchart LR
 ```
 
 ### Key Architectural Principles
+
 1. **Never write per-tick to PostgreSQL.** Live quotes stay in Redis (or explicit dev-only in-memory cache); only finalized OHLC bars (and controlled periodic reconciliation batches) are persisted to PostgreSQL.
 2. **Single upstream feed fan-out.** One authorized provider feed serves eligible subscribers through Redis Pub/Sub and Socket.IO rooms (`market:{SYMBOL}:{TIMEFRAME}`), subject to licensing and data entitlements.
 3. **Truthful feed states.** Disconnected, stale, delayed, closed-market, and mock feeds are explicitly labeled (`MOCK`, `LIVE`, `DELAYED`, `STALE`, `DISCONNECTED`, `MARKET_CLOSED`). A disconnected or simulated feed is never advertised as `LIVE`.

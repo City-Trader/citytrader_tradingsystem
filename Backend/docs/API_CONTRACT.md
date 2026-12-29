@@ -3,6 +3,7 @@
 **Base URL:** `/api/v1`  
 **Content-Type:** `application/json` (except `/api/v1/metrics` which defaults to Prometheus `text/plain; version=0.0.4`)  
 **Timestamps:**
+
 - Candle `time`: Unix epoch **seconds** (UTC) — compatible directly with TradingView Lightweight Charts.
 - Tick/quote `time_msc`: Unix epoch **milliseconds** (UTC).
 - Audit/API metadata timestamps: ISO-8601 UTC strings.
@@ -10,6 +11,7 @@
 ## Response Envelopes
 
 ### Success Envelope
+
 ```json
 {
   "success": true,
@@ -20,6 +22,7 @@
 ```
 
 ### Error Envelope
+
 ```json
 {
   "success": false,
@@ -33,6 +36,7 @@
 ```
 
 ### Stable Error Codes
+
 `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`, `FEED_STALE`, `FEED_DISCONNECTED`, `MARKET_CLOSED`, `INVALID_SYMBOL`, `INVALID_TIMEFRAME`, `INVALID_VOLUME`, `BROKER_UNAVAILABLE`, `PROVIDER_NOT_CONFIGURED`, `SUBSCRIPTION_LIMIT_EXCEEDED`, `NOT_IMPLEMENTED_YET`, `EMAIL_VERIFICATION_REQUIRED`, `VERIFICATION_TOKEN_INVALID`, `VERIFICATION_TOKEN_EXPIRED`, `VERIFICATION_COOLDOWN_ACTIVE`, `VERIFICATION_ATTEMPTS_EXCEEDED`, `ACCOUNT_DISABLED`, `SESSION_REVOKED`, `INVALID_CREDENTIALS`, `EMAIL_ALREADY_REGISTERED`, `IB_VERIFICATION_REQUIRED`, `IB_ALREADY_PENDING`, `INVALID_IB_TRANSITION`, `IB_ACCOUNT_CONFLICT`, `CSRF_ORIGIN_REJECTED`.
 
 ---
@@ -103,9 +107,11 @@ All endpoints require `ADMIN` or `SUPER_ADMIN` role + explicit permission.
 ### Market Data
 
 #### `GET /api/v1/symbols`
+
 Query params: `enabled` (`true|false`), `category` (`METALS|FOREX|INDICES|CRYPTO`).
 
 Returns array of broker-aware symbol specifications:
+
 ```json
 {
   "success": true,
@@ -153,10 +159,13 @@ Returns array of broker-aware symbol specifications:
 ```
 
 #### `GET /api/v1/symbols/:symbol`
+
 Returns single symbol spec or `404` with `INVALID_SYMBOL`.
 
 #### `GET /api/v1/candles`
+
 Query params:
+
 - `symbol` (required, e.g., `XAUUSD`)
 - `tf` or `timeframe` (required, one of `M1`, `M5`, `M15`, `M30`, `H1`, `H4`, `D1`)
 - `limit` (optional, default `500`, min `1`, max `1000`)
@@ -164,6 +173,7 @@ Query params:
 - `to` (optional, Unix seconds UTC exclusive)
 
 Returns candles sorted **oldest-first** for Lightweight Charts `series.setData()`:
+
 ```json
 {
   "success": true,
@@ -197,10 +207,13 @@ Returns candles sorted **oldest-first** for Lightweight Charts `series.setData()
   "requestId": "..."
 }
 ```
+
 Returns `400 INVALID_SYMBOL` / `INVALID_TIMEFRAME` on invalid inputs. Returns `503 FEED_DISCONNECTED` if upstream is unavailable and no cached/persisted snapshot exists.
 
 #### `GET /api/v1/quotes`
+
 Query params:
+
 - `symbol` (optional; single symbol like `XAUUSD` or comma-separated list `XAUUSD`; if omitted returns all enabled symbols)
 
 ```json
@@ -225,9 +238,11 @@ Query params:
   "requestId": "..."
 }
 ```
+
 *(When multiple symbols or no `symbol` param is passed, `data` is an array of quote objects.)*
 
 #### `GET /api/v1/market/status`
+
 Returns real-time market feed health, capability flags, latency metrics, session state, and honesty flag (`isSimulated`).
 
 ```json
@@ -270,6 +285,7 @@ Returns real-time market feed health, capability flags, latency metrics, session
 ## Phase 4 Endpoints (Key Levels, Indicators, Strategies, Signals & Risk)
 
 ### Key Levels & Indicators (`/api/v1/key-levels`, `/api/v1/indicators`)
+
 | Method | Path | Auth / Permission | Description |
 | --- | --- | --- | --- |
 | `GET` | `/key-levels` | JWT + `key-levels:read` | PDH/PDL/MLP/Daily Open/Current Day H/L/PWH/PWL for enabled symbols |
@@ -278,7 +294,9 @@ Returns real-time market feed health, capability flags, latency metrics, session
 | `GET` | `/indicators/:symbol` | JWT + `key-levels:read` | Closed-bar indicators for one symbol with configurable periods & warm-up status |
 
 ### Signals (`/api/v1/signals`)
+
 All endpoints require JWT + verified email + `IB_VERIFIED_MEMBER` (or `ADMIN`/`SUPER_ADMIN`). Static paths precede `:id`.
+
 | Method | Path | Permission | Description |
 | --- | --- | --- | --- |
 | `GET` | `/signals` | `signals:read` | Paginated signals (`symbol`, `timeframe`, `status`, `strategyCode`, `from`, `to`) |
@@ -288,6 +306,7 @@ All endpoints require JWT + verified email + `IB_VERIFIED_MEMBER` (or `ADMIN`/`S
 | `GET` | `/signals/:id/events` | `signals:history:read` | Immutable ordered `SignalLifecycleEvent` audit history |
 
 ### Risk Calculator (`/api/v1/risk`)
+
 | Method | Path | Permission | Description |
 | --- | --- | --- | --- |
 | `POST` | `/risk/estimate` | `risk:estimate` | Pure Decimal USD/USC sizing (`RISK_PERCENTAGE`, `FIXED_RISK_AMOUNT`, `LOT_SIZE_ESTIMATE`), downward lot-step grid |
@@ -295,6 +314,7 @@ All endpoints require JWT + verified email + `IB_VERIFIED_MEMBER` (or `ADMIN`/`S
 | `GET` | `/risk/symbol-specs/:symbol` | `risk:estimate` | Broker symbol risk specs (`isMockSpec`, `specFreshness`, tick/lot/commission) |
 
 ### Admin Strategy Registry (`/api/v1/admin/strategies`)
+
 | Method | Path | Role / Permission | Description |
 | --- | --- | --- | --- |
 | `GET` | `/admin/strategies` | `ADMIN`/`SUPER_ADMIN`, `strategies:read` | List versioned strategies & approval states |

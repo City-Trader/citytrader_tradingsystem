@@ -3,6 +3,7 @@
 **Branch:** `feature/phase-4-signal-risk-engine` (branched from updated `develop` @ `1d48da7`)  
 **Status:** Planning Complete — **No unconfirmed trading strategy rules implemented**  
 **Safety Baseline (Preserved):**
+
 - `GLOBAL_TRADING_ENABLED=false`
 - `LIVE_TRADING_ENABLED=false`
 - `entitlements.tradeExecution=false`
@@ -13,6 +14,7 @@
 ## 1. Phase 4 Objectives & Scope Boundaries
 
 ### In Scope (Ready to Build Without Waiting on External Rules)
+
 1. **Broker-Session-Aware Key Levels Engine (`indicators` + `trading-core`)**
    - Compute **Previous Day High (PDH)**, **Previous Day Low (PDL)**, and **Mid-Level Price (MLP = `(PDH + PDL) / 2`)** strictly using `BrokerServer.timezone` and `tradingSessionsJson` rollover boundaries (reusing `packages/trading-core/src/trading-session.ts`).
    - Support Decimal-safe precision (`decimal.js`) with zero unsafe floating-point arithmetic.
@@ -23,11 +25,13 @@
    - Strategy versioning backed by existing `SignalStrategyVersion` model (`requiresOwnerRules: true`, `isActive: false` by default).
    - Deterministic fixture strategy **for automated tests and dev preview only** (explicitly labeled `SIMULATED` / `TEST_FIXTURE`; forbidden in `NODE_ENV=production`).
    - Controlled signal lifecycle state machine:
+
      ```text
      PENDING → ACTIVE → TP1_HIT → TP2_HIT
                     └──→ SL_HIT
      PENDING / ACTIVE → EXPIRED | CANCELLED
      ```
+
    - Immutable `statusHistoryJson`, unique `dedupeKey` (preventing duplicate signals & notifications), `expiresAt` enforcement, and **zero silent repainting**.
 3. **Broker-Aware Risk Management Calculator (`risk`)**
    - Pure Decimal calculation engine in `packages/trading-core` + `POST /api/v1/risk/estimate`.
@@ -45,6 +49,7 @@
    - Update `docs/Frontend/openapi.v1.json` (`v0.3.0`), `docs/Frontend/postman_collection.json`, `docs/Frontend/FRONTEND_INTEGRATION.md`, `docs/Backend/API_CONTRACT.md`, and `docs/Backend/WEBSOCKET_PROTOCOL.md`.
 
 ### Explicitly Out of Scope / Blocked (Do NOT Implement Yet)
+
 - **Owner's Proprietary Buy/Sell Strategy Rules:** Blocked until project owner provides formal, testable entry/SL/TP1/TP2/invalidation rules and signs off on `SignalStrategyVersion.approvedAt`.
 - **Verified Lirunex Symbol Specs & `USC` Cent Conversion Conventions:** Blocked until official Lirunex specs are supplied (mock specs remain explicitly flagged `isMockSpec: true`).
 - **Live Broker Timezone / DST Schedule Parity:** Configurable via `BrokerServer.timezone`; awaiting official Lirunex server clock confirmation.

@@ -8,6 +8,7 @@
 Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026).
 
 ### Confirmed Decisions
+
 - Backend: NestJS + TypeScript (strict mode) on Node.js LTS, Modular Monolith.
 - Monorepo: `pnpm` workspaces (`apps/api`, `packages/database`, `packages/shared-types`, `packages/trading-core`).
 - Database: PostgreSQL + Prisma ORM (all 19 required models designed up front; `Decimal` for financials, `BigInt` for MT5 ticket IDs, UTC timestamps, composite unique candle constraint).
@@ -17,6 +18,7 @@ Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026)
 - Default local market data provider: `MOCK` (explicitly labeled simulated data; never presented as live).
 
 ### Missing Requirements & External Dependencies
+
 | Dependency / Open Question | Impact | Phase Blocked / Constrained | Mitigation |
 | --- | --- | --- | --- |
 | Official Lirunex API docs, auth & redistribution approval | Cannot fetch live Lirunex market data or auto-verify IB | Phase 2 live feed, Phase 3 auto-IB, Phase 5 live/demo MT5 | Build provider interfaces + `MOCK` feed + manual IB admin review |
@@ -32,6 +34,7 @@ Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026)
 ## Phased Delivery Checklist
 
 ### Phase 1: Backend Foundation *(Current)*
+
 - [x] Inspect workspace and toolchain environment.
 - [x] Analyze `Bui_Help_WebApp_Technical_Specification.docx`.
 - [ ] Scaffold `pnpm` monorepo (`apps/api`, `packages/shared-types`, `packages/database`, `packages/trading-core`).
@@ -46,6 +49,7 @@ Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026)
 - [ ] Provide `docker-compose.yml`, dev/prod `Dockerfile`, `nginx/nginx.conf`, `.env.example`, and backup/recovery documentation.
 
 ### Phase 2: Real-Time Chart MVP *(Current)*
+
 - [ ] Implement `packages/trading-core`:
   - Timeframe math (`M1`, `M5`, `M15`, `M30`, `H1`, `H4`, `D1`) and broker session/timezone utilities.
   - Tick normalization, duplicate detection, and out-of-order handling.
@@ -66,6 +70,7 @@ Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026)
 - [ ] Complete frontend integration documentation (`docs/Backend/API_CONTRACT.md`, `docs/Backend/WEBSOCKET_PROTOCOL.md`, `docs/Frontend/FRONTEND_INTEGRATION.md`, `docs/Backend/phases/TEST_REPORT.md`, `README.md`).
 
 ### Phase 3: Authentication & IB Verification *(Planned)*
+
 - [ ] Argon2id registration/login, email verification token flow, password reset flow.
 - [ ] Short-lived JWT access tokens + rotating opaque refresh tokens with SHA-256 hashing and reuse-detection family revocation.
 - [ ] RBAC (`USER`, `IB_VERIFIED_MEMBER`, `ADMIN`, `SUPER_ADMIN`) + strict separation between IB membership and trading account permission.
@@ -74,12 +79,14 @@ Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026)
 - [ ] Immutable `AuditLog` writer for auth, role, and verification events.
 
 ### Phase 4: Custom Signal Engine & Risk Management *(Planned)*
+
 - [ ] `Strategy` interface, owner-approved rule loader, and inactive strategy versioning.
 - [ ] Broker-session-aware PDH, PDL, and MLP calculator (`(PDH + PDL) / 2`).
 - [ ] Signal lifecycle engine (`PENDING` → `ACTIVE` → `TP1_HIT` / `TP2_HIT` / `SL_HIT` / `EXPIRED` / `CANCELLED`) with deduplication and zero silent repainting.
 - [ ] Broker-aware Risk Calculator (`POST /api/v1/risk/estimate`) supporting `USD` & `USC`, tick size/value, contract size, min/max/step lot, spread, commission, invalid/stale guards.
 
 ### Phase 5: MT5 Integration & Bulk Trade Manager *(Planned)*
+
 - [ ] Authorized `TradingAccountProvider` integration (demo-only first) + envelope-encrypted credential storage (`AES-256-GCM` / KMS).
 - [ ] Account connect/list/get/delete, positions, orders, history, average entry price.
 - [ ] Mandatory Bulk Trade workflow: request → ownership check → fresh broker state → constraint check → expiring preview → explicit confirmation → idempotent per-ticket execution → reconciliation → audit record.
@@ -87,12 +94,14 @@ Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026)
 - [ ] Automated cross-tenant isolation tests (User A cannot read/modify User B).
 
 ### Phase 6: Community Ecosystem *(Planned)*
+
 - [ ] `EconomicCalendarProvider` adapter (Trading Economics or licensed feed).
 - [ ] BullMQ scheduled alerts (30m before, 5m before, on release/update) running independent of browser sessions.
 - [ ] `grammY` Telegram bot linking, preferences, VIP group checks, deduplicated notification delivery log.
 - [ ] Trading Journal CRUD (`GET/POST /api/v1/journal` + update/soft-delete) and Admin management APIs.
 
 ### Phase 7: Production Readiness *(Planned)*
+
 - [ ] Full PostgreSQL + Redis + Docker Compose integration suite in CI/staging.
 - [ ] Security audit, dependency audit, penetration/tenant-isolation verification.
 - [ ] Sustained load test & broker-to-browser latency measurement against authorized live feed.

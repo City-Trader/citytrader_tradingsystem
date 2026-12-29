@@ -30,6 +30,7 @@ npx openapi-typescript ./openapi.v1.json -o ./src/types/api-schema.d.ts
 ### Vercel Preview & Production CORS
 
 The backend allows **only** explicitly configured origins:
+
 - `CORS_ORIGINS`: comma-separated Development / Staging / Production domains (no `*` in production).
 - `CORS_PREVIEW_ORIGIN_REGEX`: optional strictly anchored regex (`^...$`) matching only preview URLs for `bui-help-frontend` (e.g. `^https://bui-help-frontend(-[a-z0-9-]+)?\.vercel\.app$`).
 
@@ -38,15 +39,18 @@ Share your exact Vercel project slug/domains with the backend developer so previ
 ## 2. Authentication, Cookies & Cross-Origin Vercel Architecture (Phase 3)
 
 Recommended production domain layout (placeholders):
+
 - Frontend (Vercel): `https://app.example.com`
 - Backend (VPS / Railway / Render): `https://api.example.com`
 
 ### Token Storage Rules
+
 - **Access token (`15m` default):** Store in **application memory only** (React state/store/module ref) — never `localStorage`.
 - **Refresh token (`7d` default):** Stored by backend in an **`HttpOnly`, `SameSite`, `Secure` cookie** (`buihelp_refresh_token`, path `/api/v1/auth`). Send `credentials: 'include'` on `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/logout-all`, `/auth/reset-password`, and `/auth/change-password`.
 - **Cross-site Vercel Preview Deployments:** Browsers block or restrict third-party cookies across unrelated domains (`*.vercel.app` ↔ `api.example.com`). Prefer **same-site custom subdomains** (`app.example.com` + `api.example.com`, `SameSite=Lax`) or a **Next.js BFF proxy route** (`/api/proxy/*`) for preview environments — never weaken cookie or CORS security.
 
 ### Single-Flight Refresh Coordinator (Prevents Concurrent Refresh Races)
+
 Because the backend enforces **atomic refresh token rotation with reuse detection**, two parallel tabs/requests calling `/auth/refresh` with the same cookie will revoke the session family. Deduplicate refreshes in the frontend API client:
 
 ```ts
@@ -72,6 +76,7 @@ export async function refreshAccessToken(): Promise<string | null> {
 ```
 
 ### Phase 3 REST Flow Summary
+
 1. `POST /auth/register` `{ fullName, email, password }` → creates `USER` account + sends verification email.
 2. `POST /auth/email/verify` `{ token }` → single-use verification (required before IB submission).
 3. `POST /auth/login` `{ email, password }` → sets HttpOnly refresh cookie, returns `{ accessToken, expiresIn, user }`.
@@ -82,6 +87,7 @@ export async function refreshAccessToken(): Promise<string | null> {
 8. Socket.IO auth: pass `auth: { token: accessToken }` on `/market` (when `MARKET_ACCESS_POLICY !== 'PUBLIC_MOCK'`) and ALWAYS on `/account`, `/signals`, `/notifications`. On `connect_error` with `err.data.code === 'UNAUTHORIZED'`, run `refreshAccessToken()`, update `socket.auth = { token }`, and call `socket.connect()`.
 
 ### Live vs Mock vs Not Yet Implemented
+
 - **LIVE (Phases 1–4):** Auth, Email verification (`DEV`/`TEST` locally; `SMTP` required in prod), Sessions & refresh rotation, Password reset/change, RBAC, User profile, IB manual submission/review/revocation, Entitlements, Audit logs, Health/Metrics/OpenAPI `v0.3.0`, Strategy registry/approval gates, Signal lifecycle + transactional outbox + `/signals` WebSocket.
 - **MOCK_ONLY:** Market data feed (`XAUUSD`), historical candles, quotes, key levels, indicators, mock risk specs (`isMockSpec: true`), optional `TEST_FIXTURE_DETERMINISTIC` strategy (dev/test only — forbidden in production).
 - **BLOCKED:** Official Lirunex Partner/Market Data API, production SMTP credentials, and owner-approved proprietary Buy/Sell trading strategy rules.
@@ -210,6 +216,7 @@ socket.on(WS_EVENTS.MARKET_CANDLE, (evt: MarketCandleEvent) => {
 ## 7. Error Handling & UI States
 
 Always map REST failures using `error.code`:
+
 - `INVALID_SYMBOL`, `INVALID_TIMEFRAME`: Show user-friendly selector error.
 - `FEED_STALE`, `FEED_DISCONNECTED`: Display warning banner; disable any trade submission controls.
 - `MARKET_CLOSED`: Display closed-session indicator; do not expect live tick updates.
@@ -255,5 +262,6 @@ function renderSignal(signal: SignalDto) {
   // Marker: place BUY belowBar / SELL aboveBar at sourceCandleTime (Unix seconds) using setMarkers().
 }
 ```
+
 - **Always display a `SIMULATED / MOCK` badge** whenever `signal.isSimulated === true` or `keyLevels.isSimulated === true`.
 - **Never** treat a `PENDING`/`ACTIVE` signal as an executed MT5 trade, and always show the Risk Calculator disclaimer (`estimatedRisk` is not a guaranteed maximum loss).

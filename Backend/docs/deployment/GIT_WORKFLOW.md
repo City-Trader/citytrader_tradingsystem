@@ -33,6 +33,7 @@ chore: configure GitHub Actions CI workflow
 ## 4. Recommended GitHub Branch Protection Settings
 
 For `main` (and baseline checks on `develop`):
+
 - Require a pull request before merging (at least 1 review; dismiss stale approvals on new commits).
 - Require status checks to pass before merging:
   - `Lint, Typecheck, Prisma, Unit Tests & Build`
@@ -48,6 +49,7 @@ For `main` (and baseline checks on `develop`):
 ## 5. Secret Hygiene
 
 Never commit:
+
 - `.env`, `.env.local`, `.env.staging`, `.env.production`
 - Database passwords, Redis passwords, JWT secrets, encryption keys
 - Lirunex / MetaApi / Trading Economics / Telegram tokens

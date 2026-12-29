@@ -14,10 +14,12 @@ Uses `BrokerServer.timezone` and `tradingSessionsJson` rollover boundaries via `
 - **Configured Session Levels** = computed only for explicitly provided `{ name, startHourUtc, endHourUtc }` windows.
 
 ### Completeness Rules
+
 - Empty history → `dataStatus: "UNAVAILABLE"`, `levels: []`.
 - Fewer bars than `minPreviousSessionBars` (or < 50% of `expectedBarsPerSession`) → `dataStatus: "INCOMPLETE"`, PDH/PDL/MLP withheld (never fabricated!).
 
 ### Streaming (`market:key-levels`)
+
 `KeyLevelsService` caches snapshots keyed by `(provider, brokerServer, symbol, timeframe, priceBasis)` and emits `market:key-levels` **only** when a fingerprint changes (`SESSION_ROLLOVER`, `NEW_HIGH`, `NEW_LOW`, `RECONCILIATION`, or `STATUS_CHANGE`).
 
 ## 2. Indicator Engine (`packages/trading-core/src/indicators.ts`)

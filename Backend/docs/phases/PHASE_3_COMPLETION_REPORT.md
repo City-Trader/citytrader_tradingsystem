@@ -8,6 +8,7 @@
 ---
 
 ## 1. Initial Repository State
+
 - Clean working tree on `develop` (`577c429`), tracking `origin/develop`.
 - Baseline verified before Phase 3 changes:
   - `@bui-help/trading-core` unit: `4/4` suites, `13/13` tests PASS
@@ -16,6 +17,7 @@
 - Existing local Node.js server (PID `18976`) was running on port `4000` (later verified and stopped cleanly during final Windows Prisma engine regeneration, then restarted and health-checked). Docker CLI v29.10.2 present, but `docker info` hung on daemon response, so live PostgreSQL 16, Redis 7, and Docker image verification ran in GitHub Actions CI.
 
 ## 2. Architecture Decisions
+
 - Reused existing Prisma models (`User`, `Role`, `UserRole`, `RefreshSession`, `IBVerification`, `AuditLog`, `Notification`, `BrokerAccount`) and existing `IBVerificationProvider`, `WsAuthService`, `createCorsMatcher`, `GlobalExceptionFilter`, `ResponseEnvelopeInterceptor`, and `CACHE_EVENT_BUS`.
 - Newly registered accounts start with `status = ACTIVE`, `emailVerifiedAt = null`, default role `USER`. `EmailVerifiedGuard` blocks IB submissions and member features until verified.
 - Passwords hashed with **Argon2id** (`@node-rs/argon2@2.2.2`, `memoryCost: 19456`, `timeCost: 2`, `parallelism: 1`) with timing-equalizing dummy verification for unknown login emails.
@@ -28,6 +30,7 @@
 - Safety restrictions unchanged: `MARKET_DATA_PROVIDER=MOCK`, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `entitlements.tradeExecution=false`.
 
 ## 3. Files Created & Modified
+
 - **Shared types:** `packages/shared-types/src/enums.ts`, `packages/shared-types/src/auth.ts`, `packages/shared-types/src/index.ts`
 - **Database:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261229000000_phase3_auth_ib/migration.sql`
 - **API Core & Security:**
@@ -49,7 +52,9 @@
 - **Env, CI & Docs (3-folder layout):** `.env.example`, `.env.staging.example`, `.env.production.example`, `.github/workflows/ci.yml`, `.github/CODEOWNERS`, `.github/pull_request_template.md`, `README.md`, `docs/README.md`, `docs/Frontend/` (`FRONTEND_INTEGRATION.md`, `openapi.v1.json`, `postman_collection.json`), `docs/Backend/` (`API_CONTRACT.md`, `ARCHITECTURE.md`, `BROKER_INTEGRATION.md`, `SECURITY.md`, `WEBSOCKET_PROTOCOL.md`, `deployment/`, `phases/`), `docs/database/DATABASE_SCHEMA.md`.
 
 ## 4. Database Schema Changes
+
 Additive, non-destructive migration `20261229000000_phase3_auth_ib/migration.sql`:
+
 - Added `IBVerificationMethod.MOCK_PROVIDER` enum value.
 - Added `ib_verifications.evidence_reference` (`VARCHAR(255)`) and `ib_verifications.revocation_reason` (`TEXT`).
 - Created `email_verification_challenges`, `password_reset_challenges`, and `ib_verification_reviews` tables with foreign keys and indexes.
@@ -58,12 +63,14 @@ Additive, non-destructive migration `20261229000000_phase3_auth_ib/migration.sql
   - `ib_verifications_account_verified_unique` (`mt5_account_id`, `broker_server_name` WHERE `status = 'VERIFIED'`)
 
 ## 5. Migration Results
+
 - `prisma validate`: **PASS** (local & CI)
 - `prisma migrate diff`: **PASS** (clean additive DDL written without BOM; partial unique indexes fail loudly on conflicting rows rather than deleting data)
 - `prisma generate` (Windows host): **PASS** (stopped verified dev server PID `18976`, regenerated Prisma Client and `query_engine-windows.dll.node` cleanly, then restarted dev server and verified `GET /api/v1/health` → `200 ok`, `GET /api/v1/ready` → `200 ready`)
 - Live PostgreSQL 16 `prisma migrate deploy` + safe dev seed (GitHub Actions CI run `52450432201`, `postgres:16-alpine`): **PASS** — `20261229000000_phase3_auth_ib/migration.sql` applied cleanly (`All migrations have been successfully applied.`), seed output: `[seed] Safe development seed completed (roles, MOCK-DEMO-01, XAUUSD mock spec, safe settings).`
 
 ## 6. Implemented API Endpoints (32 OpenAPI paths, v0.2.0)
+
 - **Auth (11):** `POST /auth/register`, `POST /auth/email/verify`, `POST /auth/email/resend`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/change-password`.
 - **Users (4 operations / 3 paths):** `GET /users/me`, `PATCH /users/me`, `GET /users/me/sessions`, `DELETE /users/me/sessions/:id`.
 - **IB Verification (3):** `POST /ib/verify`, `GET /ib/status`, `GET /ib/history`.
@@ -71,15 +78,18 @@ Additive, non-destructive migration `20261229000000_phase3_auth_ib/migration.sql
 - **Preserved Phase 1–2 (8):** `GET /health`, `GET /ready`, `GET /metrics`, `GET /symbols`, `GET /symbols/:symbol`, `GET /candles`, `GET /quotes`, `GET /market/status`. *(32 OpenAPI paths / 33 operations total under `/api/v1`)*
 
 ## 7. Authentication & Session Workflow
+
 Register (`USER`, unverified) → single-use hashed email verification token → Login (Argon2id + HS256 access token + HttpOnly refresh cookie) → Refresh (atomic conditional rotation + family revocation on reuse) → Logout / Logout-All / Password Reset / Password Change (revokes sessions + bumps `tokenVersion` + publishes `auth:session-events` disconnecting live WebSockets).
 
 ## 8. IB Verification Workflow
+
 - State machine: `PENDING → VERIFIED`, `PENDING → REJECTED`, `VERIFIED → REVOKED`.
 - Providers: `ManualIBVerificationProvider` (default), `LirunexIBVerificationProvider` (`PROVIDER_NOT_CONFIGURED` boundary), `MockIBVerificationProvider` (dev/test only, forbidden in production).
 - MT5 trading passwords are never requested and rejected by `forbidNonWhitelisted`.
 - Atomic transactions update status, write immutable `IBVerificationReview`, assign/remove `IB_VERIFIED_MEMBER`, create in-app `Notification`, emit `auth:session-events`, send email, and record `AuditLog`.
 
 ## 9. Role & Permission Matrix
+
 | Role | Permissions | `tradeExecution` |
 | --- | --- | --- |
 | `USER` | `market:basic:read`, `ib:submit`, `ib:read:own` | `false` |
@@ -88,17 +98,20 @@ Register (`USER`, unverified) → single-use hashed email verification token →
 | `SUPER_ADMIN` | All above + `users:manage`, `roles:manage` | `false` |
 
 ## 10. WebSocket Authentication Behavior
+
 - `/market`: supports JWT (`auth: { token }` or `Authorization: Bearer`); allows anonymous ONLY when `NODE_ENV !== 'production'`, `MARKET_DATA_PROVIDER=MOCK`, `MARKET_WS_PUBLIC_MOCK=true`, and `MARKET_ACCESS_POLICY=PUBLIC_MOCK`.
 - `/account`, `/signals`, `/notifications`: mandatory HS256 JWT + live active session + `User.status === 'ACTIVE'` + `tokenVersion` check at handshake middleware. Rejections deliver `connect_error` with `err.data.code` (`UNAUTHORIZED`, `SESSION_REVOKED`, `ACCOUNT_DISABLED`, `EMAIL_VERIFICATION_REQUIRED`, `IB_VERIFICATION_REQUIRED`).
 - Active sessions revoked via logout/reset/change-password/IB revocation (under `IB_VERIFIED` policy) are immediately disconnected over Pub/Sub.
 - `/account` (`Phase 5`), `/signals` (`Phase 4`), and `/notifications` (`Phase 6`) continue reporting `active: false`.
 
 ## 11. Security Controls
+
 Argon2id, strict HS256 JWT verification (`iss`/`aud`/`sub`/`sid`/`jti`/`tv`), live DB session validation, HMAC-SHA256 hashed refresh/email/reset tokens, refresh rotation & family reuse revocation, Origin/Referer CSRF defense, strict CORS allowlist + anchored preview regex, fail-closed Redis-backed throttling, DTO allowlists preventing mass assignment (`@IsUUID('4')` enforced on `ListAdminAuditLogsQueryDto.actorUserId`/`targetUserId`), generic error messages reducing enumeration, recursive audit/log secret redaction, production env guardrails refusing insecure dev/mock settings. Test-suite Redis throttle cleanup lives strictly inside `apps/api/test/*.e2e-spec.ts` (never in `src/`), is guarded by `process.env.NODE_ENV === 'test' && bus.mode === 'redis'`, and targets only the exact `throttle:*` key prefix.
 
 ## 12–15. Test, Build, CI & Security Results (Verified Outputs)
 
 **GitHub Actions PR #8 CI Summary:**
+
 - Run `52449732400` (`7cc2d37`): 3/4 PASS (`phase3-auth-ib` & `phase3-ib` passed on live PG 16 + Redis 7); `app.e2e-spec.ts` hit `429` due to shared Redis `10/min` login throttle bleed from the preceding suite. Fixed in `b86d9d4` by isolating test throttle keys in `beforeAll` (no production rate limits altered).
 - Run `52450432201` (`b86d9d4`): **4/4 jobs PASS** (`13/13` suites, **`38/38` tests passed, `0` failed**):
   - `Lint, Typecheck, Prisma, Unit Tests & Build` — **PASS** (`1m6s`; OpenAPI artifact `openapi-contract-v1`, ID `18115596399`)
@@ -123,16 +136,20 @@ Argon2id, strict HS256 JWT verification (`iss`/`aud`/`sub`/`sid`/`jti`/`tv`), li
 | Docker production image build (CI run `52450432201`) | **PASS** | `1m52s`, build-only (no push). Local Docker daemon hung on host. |
 
 ## 16. Git Branch Status
+
 - Branch: `feature/phase-3-auth-ib-verification` (PR [#8](https://github.com/City-Trader/citytrader_tradingsystem/pull/8) targeting `develop`, approved for merge once final CI passes on updated report/docs commit).
 - Safety flags unchanged: `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`. Not merged into `main`; not deployed to production.
 
 ## 17. Frontend Integration Instructions
+
 See updated [FRONTEND_INTEGRATION.md](../../Frontend/FRONTEND_INTEGRATION.md), [API_CONTRACT.md](../API_CONTRACT.md), [WEBSOCKET_PROTOCOL.md](../WEBSOCKET_PROTOCOL.md), [openapi.v1.json](../../Frontend/openapi.v1.json), and [postman_collection.json](../../Frontend/postman_collection.json). Generate TS types in `bui-help-frontend` via:
+
 ```bash
 npx openapi-typescript openapi.v1.json -o src/types/api.d.ts
 ```
 
 ## 18–19. Feature Status Matrix & Blockers
+
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Auth (register, login, logout, logout-all, me, JWT) | **TESTED** | Verified in unit + live PG 16 / Redis 7 E2E (CI run `52450432201`) |
@@ -148,7 +165,9 @@ npx openapi-typescript openapi.v1.json -o src/types/api.d.ts
 | Phase 4–6 (Signal Engine, Risk Calc, MT5 Trading, News, Telegram, Journal) | **NOT_IMPLEMENTED** | Phase 4 planning starts on `feature/phase-4-signal-risk-engine` after PR #8 merge |
 
 ## 20. Phase 4 Readiness
+
 Phase 3 is verified end-to-end (4/4 CI jobs PASS, 38/38 tests PASS, live PostgreSQL 16 + Redis 7 + Docker image build PASS) and approved to merge into `develop`. Before implementing live Strategy/Risk execution in Phase 4:
+
 1. Obtain owner-supplied exact trading strategy rules (do **not** invent or enable Buy/Sell strategy rules without explicit approval).
 2. Confirm broker-specific symbol specifications (`tickSize`, `tickValue`, `contractSize`, `USC` cent-account conventions, commissions, leverage) before marking Risk Calculator outputs as broker-verified.
 3. Keep `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, and `tradeExecution=false`.

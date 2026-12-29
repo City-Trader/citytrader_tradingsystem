@@ -48,6 +48,7 @@ docker compose up --build
 ```
 
 Verify:
+
 - `GET http://localhost:4000/api/v1/health`
 - `GET http://localhost:4000/api/v1/ready`
 - Swagger UI: `http://localhost:4000/api/docs`
@@ -75,6 +76,7 @@ docker build -f Backend/api/Dockerfile --target production -t buihelp-api:latest
 ```
 
 Place `nginx/nginx.conf` behind TLS termination with:
+
 - HTTPS / WSS enforced (`TLSv1.2+`, HSTS)
 - `proxy_read_timeout 75s` and `Upgrade` headers on `/socket.io/`
 - `/api/v1/metrics` restricted to private VPC / monitoring subnets
@@ -93,12 +95,14 @@ pnpm db:migrate
 ## 5. PostgreSQL Backup & Recovery Procedure
 
 ### Logical Backup
+
 ```bash
 mkdir -p backups
 pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" > "backups/buihelp_$(date -u +%Y%m%dT%H%M%SZ).dump"
 ```
 
 ### Restore Verification (Staging / Recovery Drill)
+
 ```bash
 pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$TARGET_DATABASE_URL" backups/<file>.dump
 ```
@@ -108,6 +112,7 @@ Schedule daily automated backups with off-host encrypted storage (S3/GCS), 30-da
 ## 6. Optional MT5 Python Bridge (`apps/mt5-bridge`)
 
 If Lirunex approves a dedicated authorized MT5 terminal feed/bridge:
+
 - Provision a hardened Windows Server VPS (restricted inbound firewall, outbound TLS only).
 - Communicate with NestJS exclusively over mTLS or HMAC-signed HTTPS/WSS.
 - Keep NestJS as the sole source of truth for auth, RBAC, audit logging, and client fan-out.

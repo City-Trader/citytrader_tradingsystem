@@ -5,6 +5,7 @@
 The Bui & Help Trading WebApp backend uses **PostgreSQL** with **Prisma ORM**.
 
 Core database engineering guarantees:
+
 - **Financial precision**: All prices, lot sizes, margins, balances, commissions, and P&L values use `Decimal` (PostgreSQL `NUMERIC`) — never IEEE-754 floating point.
 - **Broker ticket ID preservation**: MT5 position, order, and deal tickets use `BigInt` (`BIGINT`), serialized as strings in JSON APIs to avoid JavaScript `Number.MAX_SAFE_INTEGER` precision loss.
 - **UTC everywhere**: All timestamps are stored as UTC `TIMESTAMPTZ` / `TIMESTAMP(3)` UTC values; broker server session offsets are explicitly modeled on `BrokerServer`.

@@ -34,6 +34,7 @@
 ## 3. Status Breakdown by Requirement
 
 ### Implemented & Tested
+
 - Monorepo scaffolding (`apps/api`, `packages/shared-types`, `packages/trading-core`, `packages/database`), strict TS, ESLint, committed `pnpm-lock.yaml`
 - Full 19-model Prisma schema + `UserRole` + generated SQL migration + safe idempotent seed script
 - Joi config validation with hard production safety guardrails (`memory` drivers, `MARKET_WS_PUBLIC_MOCK`, wildcard CORS, weak JWT secret, unconfirmed live trading all rejected in prod)
@@ -47,21 +48,25 @@
 - Docker Compose, multi-stage dev/prod Dockerfile, Nginx TLS/WSS config, Postman collection, full docs suite
 
 ### Implemented (Not Runtime-Tested Against Live Infra on This Host)
+
 - `PrismaService` & `PrismaCandleRepository` (validated via `prisma validate`, `prisma generate`, and TypeScript compile; live PostgreSQL execution requires Docker/PostgreSQL)
 - `RedisBusService` & Socket.IO `@socket.io/redis-adapter` (compiled cleanly; live Redis pub/sub & multi-instance fan-out require Docker/Redis)
 - `packages/database/prisma/seed.ts` (type-checked; needs live PostgreSQL to run)
 - `docker-compose.yml`, `apps/api/Dockerfile`, `nginx/nginx.conf` (require Docker/Nginx host to build and boot)
 
 ### Mocked
+
 - Market feed, historical candles, quotes, and `XAUUSD` symbol specs (`source: "MOCK"`, `isSimulated: true`, `isMockSpec: true`)
 
 ### Blocked on External Dependencies
+
 - Lirunex official API (`LirunexMarketDataProvider`, automatic IB verification) — awaiting official API docs & written redistribution confirmation
 - MetaApi / MT5 Python bridge — awaiting compatibility, licensing, and Windows VPS decisions
 - Live Buy/Sell signals — awaiting owner-supplied strategy rules
 - Economic Calendar / Telegram bot — awaiting Trading Economics API key & Telegram bot token
 
 ### Not Yet Implemented (Planned Phases 3–7)
+
 - Phase 3: Full Auth (Argon2id, register/login/refresh/logout/email-verify/password-reset), RBAC guards, IB verification REST endpoints, admin review queue, AuditLog writer
 - Phase 4: Custom Signal Engine, PDH/PDL/MLP service, Risk Calculator (`USD`/`USC`)
 - Phase 5: MT5 demo account linking, encrypted credentials, positions/history, bulk TP/SL preview/confirm/execute/reconcile, cross-tenant isolation tests

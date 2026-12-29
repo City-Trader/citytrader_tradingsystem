@@ -3,12 +3,15 @@
 Repository documentation lives inside its corresponding top-level folder (`Frontend/`, `Backend/docs/`, `database/docs/`).
 
 ## Frontend (`Frontend/`)
+
 *(Frontend Next.js code lives in the separate `bui-help-frontend` Vercel repository.)*
+
 - [FRONTEND_INTEGRATION.md](../../Frontend/FRONTEND_INTEGRATION.md) — Next.js + Lightweight Charts + Auth/Cookie + Phase 4 guide
 - [openapi.v1.json](../../Frontend/openapi.v1.json) — Versioned OpenAPI 3.0 contract (`v0.3.0`, 50 paths / 52 ops) for `openapi-typescript`
 - [postman_collection.json](../../Frontend/postman_collection.json) — Ready-to-import Postman collection (10 folders)
 
 ## Backend (`Backend/docs/`)
+
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Modular monolith & deployment topology
 - [API_CONTRACT.md](API_CONTRACT.md) — REST `/api/v1` endpoints, envelopes, error codes
 - [WEBSOCKET_PROTOCOL.md](WEBSOCKET_PROTOCOL.md) — Socket.IO namespaces, events, auth, reconnect rules
@@ -21,10 +24,12 @@ Repository documentation lives inside its corresponding top-level folder (`Front
 - [SIGNAL_LIFECYCLE.md](SIGNAL_LIFECYCLE.md) — State machine, TP/SL geometry & ambiguous OHLC policy
 
 ### Deployment & DevOps (`Backend/docs/deployment/`)
+
 - [DEPLOYMENT.md](deployment/DEPLOYMENT.md) — Docker, VPS / Railway / Render hosting, backups
 - [GIT_WORKFLOW.md](deployment/GIT_WORKFLOW.md) — Two-repo strategy, branch protection, conventional commits
 
 ### Phases & Reports (`Backend/docs/phases/`)
+
 - [IMPLEMENTATION_PLAN.md](phases/IMPLEMENTATION_PLAN.md) — Master Phase 1–7 plan & checklist
 - [TEST_REPORT.md](phases/TEST_REPORT.md) — Phase 1–2 test & benchmark report
 - [PHASE_3_IMPLEMENTATION_PLAN.md](phases/PHASE_3_IMPLEMENTATION_PLAN.md) — Phase 3 design & audit plan
@@ -33,4 +38,5 @@ Repository documentation lives inside its corresponding top-level folder (`Front
 - [PHASE_4_COMPLETION_REPORT.md](phases/PHASE_4_COMPLETION_REPORT.md) — Phase 4 verification, tests & blockers report
 
 ## Database (`database/docs/`)
+
 - [DATABASE_SCHEMA.md](../../database/docs/DATABASE_SCHEMA.md) — Full ERD, models, precision rules, retention policy
