@@ -306,9 +306,29 @@ describe('MetaRpcRestReadOnlyAdapter (Option B official REST/WS client)', () => 
                 ticket: '1',
                 symbol: '',
                 type: 'BMT5_DEAL_TYPE_BALANCE',
-                entryType: 'IN',
+                entryType: 'BMT5_DEAL_ENTRY_IN',
                 profit: 5000,
                 timeUtc: '2026-12-01T00:00:00Z',
+              },
+              {
+                ticket: '2',
+                symbol: 'XAUUSDm',
+                type: 'BMT5_DEAL_TYPE_BUY',
+                entryType: 'BMT5_DEAL_ENTRY_IN',
+                volume: 0.05,
+                price: 3587.78,
+                profit: 0,
+                timeUtc: '2026-12-29T13:57:17Z',
+              },
+              {
+                ticket: '3',
+                symbol: 'XAUUSDm',
+                type: 'BMT5_DEAL_TYPE_SELL',
+                entryType: 'BMT5_DEAL_ENTRY_OUT',
+                volume: 0.05,
+                price: 3588.69,
+                profit: 4.55,
+                timeUtc: '2026-12-29T13:58:41Z',
               },
             ],
           },
@@ -357,6 +377,9 @@ describe('MetaRpcRestReadOnlyAdapter (Option B official REST/WS client)', () => 
       new Date('2026-12-30T00:00:00Z'),
     );
     expect(dealHist.deals[0].type).toBe(2); // balance deal flagged for downstream exclusion
+    expect(dealHist.deals[0].entry).toBe(0);
+    expect(dealHist.deals[1]).toMatchObject({ ticket: '2', type: 0, entry: 0 });
+    expect(dealHist.deals[2]).toMatchObject({ ticket: '3', type: 1, entry: 1 });
   });
 
   it('streams ticks over wss:// /OnSymbolTick, scrubs apikey from errors, and closes on unsubscribe', async () => {
