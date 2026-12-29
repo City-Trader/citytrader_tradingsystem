@@ -47,7 +47,7 @@ export class EntitlementsService {
         signalEngine: 'AVAILABLE',
         productionStrategies: 'BLOCKED',
         riskCalculator: 'MOCK_ONLY',
-        mt5Trading: 'DISABLED',
+        mt5Trading: 'MOCK_ONLY',
       },
     };
   }

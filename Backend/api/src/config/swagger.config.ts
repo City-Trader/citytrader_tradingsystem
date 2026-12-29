@@ -1,15 +1,16 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 
-export const API_CONTRACT_VERSION = '0.3.0';
+export const API_CONTRACT_VERSION = '0.4.0';
 
 export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('Bui & Help Trading WebApp API')
+    .setTitle('City Trader Trading WebApp API')
     .setDescription(
-      'Versioned REST API contract for the separate `bui-help-frontend` Next.js/Vercel repository ' +
+      'Versioned REST API contract for the separate City Trader Next.js/Vercel frontend repository ' +
         '(Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / IB Verification, ' +
-        'Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator). ' +
+        'Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, ' +
+        'Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket). ' +
         'Default local market data source is SIMULATED MOCK data — never presented as live broker quotes. ' +
         'Production Buy/Sell strategies remain disabled until owner approval. ' +
         'Global trading and live trading remain disabled.',
