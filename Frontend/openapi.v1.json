@@ -752,6 +752,123 @@
         ]
       }
     },
+    "/api/v1/admin/users/{id}/roles": {
+      "patch": {
+        "operationId": "AdminController_updateUserRoles",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRolesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace user roles (SUPER_ADMIN only; revokes sessions and disconnects WS on change)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/suspend": {
+      "post": {
+        "operationId": "AdminController_suspendUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend user account (SUPER_ADMIN only; revokes all sessions and disconnects WS)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/reactivate": {
+      "post": {
+        "operationId": "AdminController_reactivateUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended user account (SUPER_ADMIN only; does not restore sessions)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/admin/audit-logs": {
       "get": {
         "operationId": "AdminController_listAuditLogs",
@@ -860,6 +977,335 @@
         "summary": "Read immutable redacted security & operational audit logs",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/membership/me": {
+      "get": {
+        "operationId": "MembershipController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user City Trader VIP membership status & history",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/membership/status": {
+      "get": {
+        "operationId": "MembershipController_getStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user membership & Telegram sync summary",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships": {
+      "get": {
+        "operationId": "MembershipController_adminList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin list all City Trader memberships",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/approve": {
+      "post": {
+        "operationId": "MembershipController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembershipDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin approve VIP membership (email verification required)",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/revoke": {
+      "post": {
+        "operationId": "MembershipController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembershipDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin revoke VIP membership and queue Telegram removal",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/resync": {
+      "post": {
+        "operationId": "MembershipController_resync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin trigger Telegram VIP reconciliation",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authenticated user notifications (user-isolated)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_unreadCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user unread notification count",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/preferences": {
+      "get": {
+        "operationId": "NotificationsController_getPreferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get notification & news alert preferences",
+        "tags": [
+          "Notifications"
+        ]
+      },
+      "patch": {
+        "operationId": "NotificationsController_updatePreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update notification & news alert preferences (marketing opt-in explicit)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "patch": {
+        "operationId": "NotificationsController_markAllRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark all notifications as read for current user",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "patch": {
+        "operationId": "NotificationsController_markRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a single notification as read (ownership enforced)",
+        "tags": [
+          "Notifications"
         ]
       }
     },
@@ -3023,9 +3469,9 @@
         ]
       }
     },
-    "/api/v1/notifications": {
+    "/api/v1/news-alerts/rules": {
       "get": {
-        "operationId": "NotificationsController_list",
+        "operationId": "NewsAlertsController_list",
         "parameters": [],
         "responses": {
           "200": {
@@ -3037,66 +3483,26 @@
             "bearer": []
           }
         ],
-        "summary": "List authenticated user notifications (user-isolated)",
+        "summary": "List authenticated user news alert rules (user-isolated)",
         "tags": [
-          "Notifications"
-        ]
-      }
-    },
-    "/api/v1/notifications/unread-count": {
-      "get": {
-        "operationId": "NotificationsController_unreadCount",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get authenticated user unread notification count",
-        "tags": [
-          "Notifications"
-        ]
-      }
-    },
-    "/api/v1/notifications/preferences": {
-      "get": {
-        "operationId": "NotificationsController_getPreferences",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get notification & news alert preferences",
-        "tags": [
-          "Notifications"
+          "News Alert Rules"
         ]
       },
-      "patch": {
-        "operationId": "NotificationsController_updatePreferences",
+      "post": {
+        "operationId": "NewsAlertsController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateNotificationPreferencesDto"
+                "$ref": "#/components/schemas/CreateNewsAlertRuleDto"
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": ""
           }
         },
@@ -3105,35 +3511,15 @@
             "bearer": []
           }
         ],
-        "summary": "Update notification & news alert preferences (marketing opt-in explicit)",
+        "summary": "Create a custom economic news alert rule for the current user",
         "tags": [
-          "Notifications"
+          "News Alert Rules"
         ]
       }
     },
-    "/api/v1/notifications/read-all": {
-      "patch": {
-        "operationId": "NotificationsController_markAllRead",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Mark all notifications as read for current user",
-        "tags": [
-          "Notifications"
-        ]
-      }
-    },
-    "/api/v1/notifications/{id}/read": {
-      "patch": {
-        "operationId": "NotificationsController_markRead",
+    "/api/v1/news-alerts/rules/{id}": {
+      "get": {
+        "operationId": "NewsAlertsController_getOne",
         "parameters": [
           {
             "name": "id",
@@ -3154,9 +3540,73 @@
             "bearer": []
           }
         ],
-        "summary": "Mark a single notification as read (ownership enforced)",
+        "summary": "Get a single owned news alert rule (404 on cross-tenant access)",
         "tags": [
-          "Notifications"
+          "News Alert Rules"
+        ]
+      },
+      "patch": {
+        "operationId": "NewsAlertsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNewsAlertRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an owned news alert rule and reschedule pending alerts",
+        "tags": [
+          "News Alert Rules"
+        ]
+      },
+      "delete": {
+        "operationId": "NewsAlertsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete an owned news alert rule and cancel its pending jobs",
+        "tags": [
+          "News Alert Rules"
         ]
       }
     },
@@ -3230,198 +3680,6 @@
         "summary": "Official Telegram Bot API webhook (secret-token verified, replay-safe)",
         "tags": [
           "Telegram"
-        ]
-      }
-    },
-    "/api/v1/membership/me": {
-      "get": {
-        "operationId": "MembershipController_getMe",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get authenticated user City Trader VIP membership status & history",
-        "tags": [
-          "VIP Membership"
-        ]
-      }
-    },
-    "/api/v1/membership/status": {
-      "get": {
-        "operationId": "MembershipController_getStatus",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get authenticated user membership & Telegram sync summary",
-        "tags": [
-          "VIP Membership"
-        ]
-      }
-    },
-    "/api/v1/admin/memberships": {
-      "get": {
-        "operationId": "MembershipController_adminList",
-        "parameters": [
-          {
-            "name": "page",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Admin list all City Trader memberships",
-        "tags": [
-          "VIP Membership"
-        ]
-      }
-    },
-    "/api/v1/admin/memberships/{id}/approve": {
-      "post": {
-        "operationId": "MembershipController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MembershipDecisionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Admin approve VIP membership (email verification required)",
-        "tags": [
-          "VIP Membership"
-        ]
-      }
-    },
-    "/api/v1/admin/memberships/{id}/revoke": {
-      "post": {
-        "operationId": "MembershipController_revoke",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MembershipDecisionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Admin revoke VIP membership and queue Telegram removal",
-        "tags": [
-          "VIP Membership"
-        ]
-      }
-    },
-    "/api/v1/admin/memberships/{id}/resync": {
-      "post": {
-        "operationId": "MembershipController_resync",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Admin trigger Telegram VIP reconciliation",
-        "tags": [
-          "VIP Membership"
         ]
       }
     },
@@ -4017,8 +4275,8 @@
   },
   "info": {
     "title": "City Trader Trading WebApp API",
-    "description": "Versioned REST API contract for the separate City Trader Next.js/Vercel frontend repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / Deprecated Legacy IB Records, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket, Phase 6 Economic Calendar / News Alerts / BullMQ Workers / Notifications & /notifications WS / Telegram Bot & Linking / Independent VIP_MEMBER Membership / Trading Journal / Analytics, Phase 6.1A Provider-Independent MetaRPC Foundation [additive METARPC enum & CONNECTING/UNCONFIGURED states; SDK installation & real demo PoC remain BLOCKED]). IB verification is NO LONGER required for City Trader access. Legacy /ib endpoints are deprecated and preserved for historical audit records only. Default local market data and economic calendar sources are SIMULATED MOCK data — never presented as live feeds. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
-    "version": "0.5.2",
+    "description": "Versioned REST API contract for the separate City Trader Next.js/Vercel frontend repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / Deprecated Legacy IB Records, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket, Phase 6 Economic Calendar / News Alerts / BullMQ Workers / Notifications & /notifications WS / Telegram Bot & Linking / Independent VIP_MEMBER Membership / Trading Journal / Analytics, Phase 6.1 MetaRPC Option B REST/WS Read-Only DEMO Integration [upstream terminal read-only protection remains NOT_VERIFIED; Python MT5 Bridge preserved], Phase 7 Backend Integration Support [SUPER_ADMIN-only user role/suspend/reactivate APIs, user-owned NewsAlertRule CRUD, opt-in dev seed accounts, staging hardening]). IB verification is NO LONGER required for City Trader access. Legacy /ib endpoints are deprecated and preserved for historical audit records only. Default local market data and economic calendar sources are SIMULATED MOCK data — never presented as live feeds. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
+    "version": "0.5.3",
     "contact": {}
   },
   "tags": [],
@@ -4235,6 +4493,56 @@
         "required": [
           "reason"
         ]
+      },
+      "UpdateUserRolesDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "example": [
+              "USER",
+              "ADMIN"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "VIP_MEMBER",
+                "IB_VERIFIED_MEMBER",
+                "ADMIN",
+                "SUPER_ADMIN"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string",
+            "example": "Promoted to operations admin after security review."
+          }
+        },
+        "required": [
+          "roles",
+          "reason"
+        ]
+      },
+      "AdminUserReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Suspicious session activity reported by user."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "MembershipDecisionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateNotificationPreferencesDto": {
+        "type": "object",
+        "properties": {}
       },
       "CreateStrategyDto": {
         "type": "object",
@@ -4741,13 +5049,131 @@
         "type": "object",
         "properties": {}
       },
-      "UpdateNotificationPreferencesDto": {
+      "CreateNewsAlertRuleDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "High-Impact USD Releases"
+          },
+          "currencies": {
+            "example": [
+              "USD",
+              "EUR"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categories": {
+            "example": [
+              "INFLATION",
+              "CENTRAL_BANK"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minimumImpact": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "UNKNOWN"
+            ],
+            "default": "HIGH"
+          },
+          "reminderOffsetsMinutes": {
+            "example": [
+              60,
+              15,
+              0
+            ],
+            "description": "Allowed lead times in minutes: 0, 5, 15, 30, 60, 120, 1440",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "channels": {
+            "example": [
+              "IN_APP"
+            ],
+            "description": "Allowed delivery channels: IN_APP, TELEGRAM",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name"
+        ]
       },
-      "MembershipDecisionDto": {
+      "UpdateNewsAlertRuleDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Updated USD Rule"
+          },
+          "currencies": {
+            "example": [
+              "USD"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categories": {
+            "example": [
+              "EMPLOYMENT"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minimumImpact": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "UNKNOWN"
+            ]
+          },
+          "reminderOffsetsMinutes": {
+            "example": [
+              30,
+              5
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "channels": {
+            "example": [
+              "IN_APP"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isEnabled": {
+            "type": "boolean"
+          }
+        }
       },
       "CreateManualJournalEntryDto": {
         "type": "object",

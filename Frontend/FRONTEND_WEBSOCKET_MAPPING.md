@@ -69,5 +69,5 @@ Base URL: `NEXT_PUBLIC_WS_URL` (`http://localhost:4000`). Transport: `transports
 1. Cap automatic token-refresh retries on `connect_error` (`UNAUTHORIZED`) to **1–2 attempts** to prevent infinite reconnect loops.
 2. Never retry `connect_error` when `err.data.code` is `VIP_MEMBERSHIP_REQUIRED`, `EMAIL_VERIFICATION_REQUIRED`, or `ACCOUNT_DISABLED`.
 3. On every `connect` after disconnect, emit the namespace's `*:sync` event (`market:sync`, `account:sync`, `signals:sync`, `notifications:sync`).
-4. On logout or session revocation (`SESSION_REVOKED`), disconnect **all** open sockets and clear in-memory `accessToken`.
+4. On logout, session revocation (`SESSION_REVOKED`), admin role change (`ADMIN_ROLE_CHANGED`), or suspension (`ACCOUNT_SUSPENDED`), the server disconnects **all** open sockets across instances immediately; clear in-memory `accessToken` and redirect to `/login`.
 5. Keep `connectionState` truthful: on `disconnect`, immediately stop showing `LIVE` and transition the badge to `DISCONNECTED`.

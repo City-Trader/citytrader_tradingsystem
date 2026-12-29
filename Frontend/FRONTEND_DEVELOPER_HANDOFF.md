@@ -114,16 +114,15 @@ Preserve all backend safety invariants in the UI:
 7. **Add route-level permission controls** (no IB gate; `VIP_MEMBER` for `/signals`; `ADMIN`/`SUPER_ADMIN` for `/admin`; `SUPER_ADMIN` for approval/emergency-clear actions).
 8. **Coordinate Frontend CI workflow** (`npm ci`, `eslint`, `tsc --noEmit`, `next build` in `Frontend/` — Backend/DevOps + Frontend Developer).
 
-## 6. Missing Backend Requirements (Scheduled in Phase 7B–7E)
+## 6. Backend Change Requests & Phase 7B–7E Updates (`OpenAPI v0.5.3`)
 
-During the source audit, the following backend gaps were identified (Frontend should **not** invent workarounds):
-
-1. **Admin user role assignment & suspension routes:** `ROLE_PERMISSIONS` defines `users:manage` and `roles:manage` for `SUPER_ADMIN`, but `Backend/api/src/admin/admin.controller.ts` exposes only `GET /admin/users`, `GET /admin/audit-logs`, and `/admin/ib-verifications/*`. Role grant/revoke and user suspend/reactivate require a Backend CR if needed in Phase 7.11.
-2. **Custom `NewsAlertRule` CRUD endpoints:** Prisma model `NewsAlertRule` and `Backend/api/src/news-alerts/` exist, but there is **no controller** exposing per-rule CRUD (only `GET/PATCH /api/v1/notifications/preferences`).
-3. **Frontend CI pipeline:** `.github/workflows/ci.yml` does not run `npm ci`, `eslint`, `tsc --noEmit`, or `next build` for `Frontend/`.
-4. **Unused legacy file cleanup (non-blocking):** `Backend/api/src/websocket/private-namespaces.gateway.ts` is not registered in `WebsocketModule` and should be removed or archived by Backend to avoid developer confusion.
-5. **Production `METRICS_TOKEN` / internal scraping only:** `/api/v1/metrics` is for ops monitoring, **not** Frontend UI consumption.
-6. **Package metadata rebrand (non-blocking):** `Frontend/package.json` name `"temp-web"` and `Frontend/src/app/layout.tsx` title `"Bui & Help"` should be renamed to **City Trader**.
+1. **RESOLVED (Phase 7B) — Admin user role assignment & suspension routes:** Implemented `PATCH /api/v1/admin/users/{id}/roles`, `POST /api/v1/admin/users/{id}/suspend`, and `POST /api/v1/admin/users/{id}/reactivate` (**`SUPER_ADMIN` only**; preserves `roles:manage` and `users:manage`). See [ADMIN_API_INTEGRATION_GUIDE.md](../Backend/docs/ADMIN_API_INTEGRATION_GUIDE.md).
+2. **RESOLVED (Phase 7C) — Custom `NewsAlertRule` CRUD endpoints:** Implemented `GET/POST /api/v1/news-alerts/rules` and `GET/PATCH/DELETE /api/v1/news-alerts/rules/{id}` over the existing Prisma model (no migration needed). See [NEWS_ALERT_RULE_API_GUIDE.md](../Backend/docs/NEWS_ALERT_RULE_API_GUIDE.md).
+3. **Frontend Type Refresh Required:** Re-generate `Frontend/src/types/api-schema.d.ts` from `Frontend/openapi.v1.json` (`v0.5.3`, **114 paths / 125 operations**).
+4. **Frontend CI pipeline (remaining):** `.github/workflows/ci.yml` does not run `npm ci`, `eslint`, `tsc --noEmit`, or `next build` for `Frontend/` yet.
+5. **Unused legacy file cleanup (non-blocking):** `Backend/api/src/websocket/private-namespaces.gateway.ts` is not registered in `WebsocketModule`.
+6. **Production `METRICS_TOKEN` / internal scraping only:** `/api/v1/metrics` is for ops monitoring, **not** Frontend UI consumption.
+7. **Package metadata rebrand (non-blocking):** `Frontend/package.json` name `"temp-web"` and `Frontend/src/app/layout.tsx` title `"Bui & Help"` should be renamed to **City Trader**.
 
 ---
 

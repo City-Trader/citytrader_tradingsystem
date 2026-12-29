@@ -1,6 +1,6 @@
-# City Trader — Frontend API Mapping (`OpenAPI v0.5.2`)
+# City Trader — Frontend API Mapping (`OpenAPI v0.5.3`)
 
-Source of truth: `Frontend/openapi.v1.json` (**109 paths / 117 operations**) and `Backend/api/src/**/*.controller.ts`. Base URL: `NEXT_PUBLIC_API_URL` (`http://localhost:4000/api/v1`).
+Source of truth: `Frontend/openapi.v1.json` (**114 paths / 125 operations**) and `Backend/api/src/**/*.controller.ts`. Base URL: `NEXT_PUBLIC_API_URL` (`http://localhost:4000/api/v1`).
 
 ## 1. Standard Response Envelope & Pagination
 
@@ -102,6 +102,11 @@ Key error codes: `ACCOUNT_NOT_FOUND` (`404`), `ACCOUNT_ALREADY_LINKED` (`409`), 
 | `PATCH` | `/notifications/preferences` | Bearer (`notifications:manage-own`) | `NotificationPreference` | `src/app/settings/notifications/page.tsx` |
 | `PATCH` | `/notifications/read-all` | Bearer | `Notification` | `src/components/notifications/drawer.tsx` |
 | `PATCH` | `/notifications/{id}/read` | Bearer (own) | `Notification` | `src/components/notifications/drawer.tsx` |
+| `GET` | `/news-alerts/rules` | Bearer (`notifications:read`) | `NewsAlertRule` | `src/app/settings/notifications/page.tsx` |
+| `POST` | `/news-alerts/rules` | Bearer (`notifications:manage-own`) | `NewsAlertRule` | `src/app/settings/notifications/page.tsx` |
+| `GET` | `/news-alerts/rules/{id}` | Bearer (own, `404` IDOR) | `NewsAlertRule` | `src/app/settings/notifications/page.tsx` |
+| `PATCH` | `/news-alerts/rules/{id}` | Bearer (own, `404` IDOR) | `NewsAlertRule` | `src/app/settings/notifications/page.tsx` |
+| `DELETE` | `/news-alerts/rules/{id}` | Bearer (own, `404` IDOR) | `NewsAlertRule` | `src/app/settings/notifications/page.tsx` |
 | `POST` | `/telegram/link` | Bearer (`telegram:link`) | `TelegramLinkChallenge`, `TelegramAccount` | `src/app/settings/telegram/page.tsx` |
 | `DELETE` | `/telegram/link` | Bearer (`telegram:link`) | `TelegramAccount`, `TelegramLinkChallenge` | `src/app/settings/telegram/page.tsx` |
 | `GET` | `/telegram/status` | Bearer (`telegram:link`) | `TelegramAccount` | `src/app/settings/telegram/page.tsx` |
@@ -138,6 +143,9 @@ Key error codes: `ACCOUNT_NOT_FOUND` (`404`), `ACCOUNT_ALREADY_LINKED` (`409`), 
 | Method | Path | Auth / Role | Prisma Models | Consuming Frontend File |
 | --- | --- | --- | --- | --- |
 | `GET` | `/admin/users` | `ADMIN` / `SUPER_ADMIN` (`users:read`) | `User`, `UserRole` | `src/app/admin/users/page.tsx` |
+| `PATCH` | `/admin/users/{id}/roles` | **`SUPER_ADMIN` only** (`roles:manage`) | `User`, `UserRole`, `RefreshSession`, `AuditLog` | `src/app/admin/users/page.tsx` |
+| `POST` | `/admin/users/{id}/suspend` | **`SUPER_ADMIN` only** (`users:manage`) | `User`, `RefreshSession`, `AuditLog` | `src/app/admin/users/page.tsx` |
+| `POST` | `/admin/users/{id}/reactivate` | **`SUPER_ADMIN` only** (`users:manage`) | `User`, `AuditLog` | `src/app/admin/users/page.tsx` |
 | `GET` | `/admin/audit-logs` | `ADMIN` / `SUPER_ADMIN` (`audit:read`) | `AuditLog` | `src/app/admin/audit-logs/page.tsx` |
 | `GET` | `/admin/ib-verifications` | `ADMIN` / `SUPER_ADMIN` (`ib:review`, legacy) | `IBVerification` | `src/app/admin/legacy-ib/page.tsx` |
 | `GET` | `/admin/ib-verifications/{id}` | `ADMIN` / `SUPER_ADMIN` | `IBVerification`, `IBVerificationReview` | `src/app/admin/legacy-ib/page.tsx` |

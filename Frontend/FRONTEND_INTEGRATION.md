@@ -422,3 +422,19 @@ function renderSignal(signal: SignalDto) {
   - `GET /api/v1/analytics/{overview|pnl-curve|drawdown|daily|weekly|monthly|symbols}` → supports `?accountId=<uuid>&startingBalance=<decimal>` with ownership enforcement (`404` cross-tenant); returns `profitFactor: null` with `profitFactorReason: "ZERO_LOSS_TRADES"` when losing trades are zero, and `trueEquityDrawdown: null`.
 - **Safety Guarantees Preserved:** `EmailVerifiedGuard`, JWT session validation, ownership checks / `404` cross-tenant isolation, read-only MetaRPC API facade, `LIVE` account rejection, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`.
 - **External Standalone Demo UI (Outside This Repository):** A separate local developer dashboard (`city-trader-demo-ui/index.html`, **not** included in this backend repository or PR) includes a Tab 4 (`4. Account & Journal (P6.1)`) wired to the `METARPC` endpoints above for manual local inspection. Interactive browser click-through testing against a running port `4000` API was **not** performed during automated verification (backend checks ran against compiled `AppModule` over HTTP with port `4000` stopped afterward).
+
+---
+
+## Phase 7 Backend Integration Support Addendum (`OpenAPI v0.5.3`)
+
+- **OpenAPI Contract:** `v0.5.3` — **114 paths / 125 operations** ([openapi.v1.json](./openapi.v1.json)).
+- **Postman Collection:** `City Trader Trading WebApp API (Phase 1-7)` — **21 folders** ([postman_collection.json](./postman_collection.json)).
+- **Action Required for Frontend Developer:** Re-run `npx openapi-typescript ./openapi.v1.json -o ./src/types/api-schema.d.ts` in `Frontend/` after pulling this update. (Backend PRs never modify `Frontend/src/`.)
+- **New `SUPER_ADMIN`-Only Admin User Endpoints:**
+  - `PATCH /api/v1/admin/users/{id}/roles` (`roles:manage`; rejects self-edit `403`, final active `SUPER_ADMIN` `409 CONFLICT`, deprecated `IB_VERIFIED_MEMBER` grant `400`, VIP role/membership mismatch `409 INVALID_MEMBERSHIP_TRANSITION`).
+  - `POST /api/v1/admin/users/{id}/suspend` (`users:manage`; rejects self-suspend `403`, final active `SUPER_ADMIN` `409`, revokes all sessions & disconnects WS, blocks login with `403 ACCOUNT_DISABLED`).
+  - `POST /api/v1/admin/users/{id}/reactivate` (`users:manage`; restores login without restoring previously revoked sessions).
+- **New User-Owned `NewsAlertRule` CRUD Endpoints:**
+  - `GET /api/v1/news-alerts/rules`, `POST /api/v1/news-alerts/rules`, `GET /api/v1/news-alerts/rules/{id}`, `PATCH /api/v1/news-alerts/rules/{id}`, `DELETE /api/v1/news-alerts/rules/{id}` (per-user max `NEWS_ALERT_MAX_RULES_PER_USER=20`, cross-tenant `404`, `IN_APP` & `TELEGRAM` fail-closed when disabled).
+- **Opt-In Development Seed Accounts:** See [DEVELOPMENT_ENVIRONMENT_GUIDE.md](../Backend/docs/DEVELOPMENT_ENVIRONMENT_GUIDE.md) (`SEED_DEV_ACCOUNTS=false` default; requires `DEV_SEED_PASSWORD` `>= 12` chars in `development`/`test`, hard-refused in `staging`/`production`).
+- **Staging Hardening:** See [STAGING_INTEGRATION_GUIDE.md](../Backend/docs/STAGING_INTEGRATION_GUIDE.md) (`TRUST_PROXY`, `HTTP_JSON_LIMIT=1mb`, optional `SWAGGER_PROTECT_TOKEN`).
