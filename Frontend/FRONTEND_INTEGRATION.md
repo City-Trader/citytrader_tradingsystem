@@ -317,3 +317,49 @@ function renderSignal(signal: SignalDto) {
 - Display the two-step **Preview → Review Skipped/Invalid Tickets → Explicit Confirm** dialog with a countdown to `previewExpiresAt`.
 - If an action returns `status: "NEEDS_RECONCILIATION"`, disable automatic retry and show a **Reconcile Status** button calling `POST .../reconcile`.
 - Preserve MT5 ticket IDs as **strings** (never `Number(ticket)`).
+
+---
+
+## Phase 6 Integration Summary (OpenAPI `v0.5.0`)
+
+- **OpenAPI Contract:** `v0.5.0` — **109 paths / 117 operations** ([openapi.v1.json](./openapi.v1.json))
+- **Postman Collection:** `City Trader Trading WebApp API (Phase 1-6)` — **19 folders** ([postman_collection.json](./postman_collection.json))
+- **External providers default to `MOCK`** (economic calendar & Telegram bot). Show `isSimulated: true` badges and stale/empty states honestly.
+
+### Economic Calendar & News Alerts
+
+- `GET /api/v1/economic-calendar/events` (filters: `from`, `to`, `currency`, `country`, `impact`, `category`, `status`, `page`, `limit`)
+- `GET /api/v1/economic-calendar/upcoming` (for countdown badges; `actual: null` until confirmed)
+- `GET /api/v1/economic-calendar/status` (`healthState`: `HEALTHY` | `STALE` | `DEGRADED` | `NOT_CONFIGURED`)
+- `GET /api/v1/economic-calendar/events/:id`
+
+### Notifications Center & `/notifications` WebSocket
+
+- REST: `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/:id/read`, `PATCH /api/v1/notifications/read-all`, `GET/PATCH /api/v1/notifications/preferences` (`marketingOptIn` defaults `false`).
+- WebSocket namespace `/notifications` (JWT Bearer handshake):
+  - Server events: `namespace:status`, `notifications:created`, `notifications:updated`, `notifications:unread-count`, `news:upcoming`, `news:released`, `membership:updated`, `system:status`.
+  - Replay on reconnect: emit `notifications:sync` with `{ sinceSequence: "<lastSeq>", limit: 50 }` (capped at `100`). Refresh via REST if a gap is detected.
+
+### Telegram Linking, VIP Membership & Admin Jobs
+
+- `POST /api/v1/telegram/link` (`deepLinkUrl`, `expiresAt`; `verificationCode` only in non-prod `MOCK` mode).
+- `GET /api/v1/telegram/status` (`syncStatus`: `NOT_LINKED` | `PENDING` | `SYNCHRONIZED` | `FAILED` | `REVOKED` | `UNKNOWN`).
+- `DELETE /api/v1/telegram/link` (explicit unlink).
+- `GET /api/v1/membership/me`, `GET /api/v1/membership/status`.
+- Admin: `GET /api/v1/admin/memberships`, `POST /api/v1/admin/memberships/:id/{approve|revoke|resync}`, `GET /api/v1/admin/jobs/{status|failed}`, `POST /api/v1/admin/jobs/:id/retry`, `POST /api/v1/admin/jobs/:queue/{pause|resume}`.
+
+### Trading Journal & Analytics
+
+- Journal: `POST/GET /api/v1/journal/entries`, `GET/PATCH/DELETE /api/v1/journal/entries/:id`, `POST /api/v1/journal/import/preview`, `POST /api/v1/journal/import/confirm`, `GET /api/v1/journal/import/jobs/:id`, `GET /api/v1/journal/export` (formula-injection-safe CSV), `POST /api/v1/journal/import/broker-history` (`503 BROKER_HISTORY_NOT_AVAILABLE`).
+- Analytics: `GET /api/v1/analytics/{overview|pnl-curve|drawdown|daily|weekly|monthly|symbols|strategies|sessions}` (filters: `accountId`, `from`, `to`, `symbol`, `strategyId`, `direction`, `currency`, `source`, `startingBalance`).
+- Financial values are Decimal **strings** (e.g., `"100.0000"`). Handle `null` cleanly for `profitFactor`, `averageRMultiple`, `trueEquityDrawdown` (always `null`), and empty states (`completeness: "EMPTY"`).
+- Keep `USD` and `USC` distinct (backend converts `1 USD = 100 USC` when requested; unconfigured FX rates appear in `unconvertedCurrencies` with `completeness: "PARTIAL"`).
+- Safety: `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `MARKET_DATA_PROVIDER=MOCK`, `tradeExecution=false`.
+
+### Important Contract Change — IB Verification Removed (`VIP_MEMBER` Model)
+
+- **Do NOT require IB verification in the frontend.** Legacy `/api/v1/ib/*` endpoints are marked `deprecated: true` in OpenAPI `v0.5.0` (kept only for historical audit data).
+- Target roles: `USER`, `VIP_MEMBER`, `ADMIN`, `SUPER_ADMIN` (`IB_VERIFIED_MEMBER` is deprecated and **not** auto-promoted to `VIP_MEMBER`).
+- Verified-email `USER` has access to market data/charts, key levels, indicators, risk calculator, economic calendar, news alerts, journal, analytics, and authorized account sync (`entitlements.memberChartAccess: true`, `entitlements.riskCalculator: true`).
+- `VIP_MEMBER` (independent of broker/IB affiliation) unlocks `entitlements.customSignals: true`, `entitlements.telegramVip: true`, and `/signals` WebSocket (unauthorized non-VIP sockets receive `error.code = "VIP_MEMBERSHIP_REQUIRED"`).
+- `entitlements.tradeExecution` remains strictly `false`.

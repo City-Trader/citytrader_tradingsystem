@@ -268,3 +268,19 @@ Emitted to the symbol room `market:quote:{SYMBOL}` **only** when a key-level fin
   - `account:updated` / `account:positions` / `account:trade-action` / `account:deleted` `{ type, accountId, userId, sequence, isSimulated, emittedAt, account?, positions?, tradeAction? }`
   - `account:error` `{ code, message }` (emitted on session revocation prior to disconnect)
 - **Room Isolation & Revocation:** Events emit strictly to `account:<accountId>` over Redis/memory `account:events`. Deleting an account forces subscribed sockets out of the room immediately; session revocation disconnects matching sockets via `auth:session-events`.
+
+## `/notifications` Namespace Events (Phase 6 — Active, Private Per-User Rooms)
+
+- **Authentication:** Strict JWT + live DB session + `tokenVersion` verification (`WsAuthService`).
+- **Room Isolation:** Server joins `user:<userId>` derived solely from the verified session (client-supplied user IDs are ignored).
+- **Client → Server:**
+  - `notifications:sync` `{ sinceSequence?, limit? }` (`limit` capped at `100`) → `{ ok, latestSequence, unreadCount, events }`
+  - `notifications:heartbeat` `{ clientTimeMsc? }` → `{ ok, serverTimeMsc, clientTimeMsc }`
+- **Server → Client:**
+  - `namespace:status` `{ namespace: "/notifications", active: true, plannedPhase: "Phase 6" }`
+  - `notifications:created`, `notifications:updated`, `notifications:unread-count`
+  - `news:upcoming`, `news:released`
+  - `membership:updated`
+  - `system:status`
+- **Revocation:** Session revocation disconnects matching sockets immediately via `auth:session-events`.
+- **VIP Membership & IB Change:** `/market` no longer requires IB verification (verified email suffices under the legacy `IB_VERIFIED` policy alias) and ignores `IB_VERIFICATION_REVOKED`. `/signals` now requires verified email + independent `VIP_MEMBER` role (or `ADMIN`/`SUPER_ADMIN`), returning `VIP_MEMBERSHIP_REQUIRED` on denial and disconnecting immediately on `VIP_MEMBERSHIP_REVOKED`. `/notifications` emits `membership:updated` on `VIP_MEMBERSHIP_APPROVED` / `VIP_MEMBERSHIP_REVOKED`.
