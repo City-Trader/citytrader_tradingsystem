@@ -39,7 +39,7 @@
 
 ## Implemented Endpoints (Phase 1, Phase 2 & Phase 3)
 
-**OpenAPI Contract Version:** `0.2.0` (`docs/Frontend/openapi.v1.json`) — all 8 Phase 1–2 paths preserved verbatim.
+**OpenAPI Contract Version:** `0.3.0` (`Frontend/openapi.v1.json`, `50` paths / `52` operations) — all `32` Phase 1–3 paths preserved verbatim.
 
 ### Authentication (`/api/v1/auth`)
 
@@ -267,10 +267,49 @@ Returns real-time market feed health, capability flags, latency metrics, session
 
 ---
 
-## Reserved Contracts (Planned — Phases 4–6)
+## Phase 4 Endpoints (Key Levels, Indicators, Strategies, Signals & Risk)
+
+### Key Levels & Indicators (`/api/v1/key-levels`, `/api/v1/indicators`)
+| Method | Path | Auth / Permission | Description |
+| --- | --- | --- | --- |
+| `GET` | `/key-levels` | JWT + `key-levels:read` | PDH/PDL/MLP/Daily Open/Current Day H/L/PWH/PWL for enabled symbols |
+| `GET` | `/key-levels/:symbol` | JWT + `key-levels:read` | Broker-session-aware key levels for one symbol (`?timeframe=M5&minPreviousBars=...`) |
+| `GET` | `/indicators` | JWT + `key-levels:read` | Closed-bar deterministic `SMA`, `EMA`, `ATR`, `RSI`, `ROLLING_HIGH_LOW` |
+| `GET` | `/indicators/:symbol` | JWT + `key-levels:read` | Closed-bar indicators for one symbol with configurable periods & warm-up status |
+
+### Signals (`/api/v1/signals`)
+All endpoints require JWT + verified email + `IB_VERIFIED_MEMBER` (or `ADMIN`/`SUPER_ADMIN`). Static paths precede `:id`.
+| Method | Path | Permission | Description |
+| --- | --- | --- | --- |
+| `GET` | `/signals` | `signals:read` | Paginated signals (`symbol`, `timeframe`, `status`, `strategyCode`, `from`, `to`) |
+| `GET` | `/signals/active` | `signals:read` | Active non-terminal signals (`PENDING`, `ACTIVE`, `TP1_HIT`) |
+| `GET` | `/signals/history` | `signals:history:read` | Terminal history (`TP2_HIT`, `SL_HIT`, `EXPIRED`, `CANCELLED`) |
+| `GET` | `/signals/:id` | `signals:read` | Single signal detail |
+| `GET` | `/signals/:id/events` | `signals:history:read` | Immutable ordered `SignalLifecycleEvent` audit history |
+
+### Risk Calculator (`/api/v1/risk`)
+| Method | Path | Permission | Description |
+| --- | --- | --- | --- |
+| `POST` | `/risk/estimate` | `risk:estimate` | Pure Decimal USD/USC sizing (`RISK_PERCENTAGE`, `FIXED_RISK_AMOUNT`, `LOT_SIZE_ESTIMATE`), downward lot-step grid |
+| `POST` | `/risk/average-entry` | `risk:estimate` | Weighted average entry grouped strictly by `(symbol, direction, contractSize)` |
+| `GET` | `/risk/symbol-specs/:symbol` | `risk:estimate` | Broker symbol risk specs (`isMockSpec`, `specFreshness`, tick/lot/commission) |
+
+### Admin Strategy Registry (`/api/v1/admin/strategies`)
+| Method | Path | Role / Permission | Description |
+| --- | --- | --- | --- |
+| `GET` | `/admin/strategies` | `ADMIN`/`SUPER_ADMIN`, `strategies:read` | List versioned strategies & approval states |
+| `GET` | `/admin/strategies/:id` | `ADMIN`/`SUPER_ADMIN`, `strategies:read` | Get strategy version details |
+| `POST` | `/admin/strategies` | `ADMIN`/`SUPER_ADMIN`, `strategies:manage` | Create immutable `DRAFT` strategy (never auto-active) |
+| `POST` | `/admin/strategies/:id/versions` | `ADMIN`/`SUPER_ADMIN`, `strategies:manage` | Create new version under same strategy code |
+| `POST` | `/admin/strategies/:id/approve` | `SUPER_ADMIN`, `strategies:activate` | Transition `DRAFT → APPROVED` (blocks `requiresOwnerRules=true`) |
+| `POST` | `/admin/strategies/:id/activate` | `ADMIN`/`SUPER_ADMIN`, `strategies:activate` | Activate approved strategy (refuses unapproved & prod test fixtures) |
+| `POST` | `/admin/strategies/:id/disable` | `ADMIN`/`SUPER_ADMIN`, `strategies:activate` | Disable strategy immediately |
+
+---
+
+## Reserved Contracts (Planned — Phases 5–6)
 
 These endpoints are specified in the technical handoff and **not yet mounted** until their corresponding phase is implemented:
 
-- **Phase 4 — Signals & Risk**: `GET /signals`, `GET /signals/:id`, `POST /risk/estimate`.
 - **Phase 5 — MT5 Accounts & Bulk Actions**: `POST /accounts/connect`, `GET /accounts`, `GET /accounts/:id`, `DELETE /accounts/:id`, `GET /accounts/:id/positions`, `GET /accounts/:id/history`, `POST /accounts/:id/bulk-actions/preview`, `POST /accounts/:id/bulk-actions/confirm`, `GET /accounts/:id/bulk-actions/:actionId`.
 - **Phase 6 — News & Journal**: `GET /news`, `GET /news/upcoming`, `GET /journal`, `POST /journal`.

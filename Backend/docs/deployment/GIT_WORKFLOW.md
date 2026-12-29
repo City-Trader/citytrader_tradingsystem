@@ -7,7 +7,7 @@
 | `bui-help-backend` *(this repo)* | Backend Developer | NestJS + TypeScript + Prisma + PostgreSQL + Redis + Socket.IO + BullMQ | Persistent hosting (Linux VPS / Railway / Render) | Private |
 | `bui-help-frontend` | Frontend Developer | Next.js + TypeScript + Lightweight Charts + PWA | Vercel | Private |
 
-**Rule:** Never add frontend UI source code inside `bui-help-backend`. Cross-repo synchronization happens strictly through the versioned OpenAPI contract (`docs/Frontend/openapi.v1.json`) and WebSocket protocol spec (`docs/Backend/WEBSOCKET_PROTOCOL.md`).
+**Rule:** Never add frontend UI source code inside `bui-help-backend`. Cross-repo synchronization happens strictly through the versioned OpenAPI contract (`Frontend/openapi.v1.json`) and WebSocket protocol spec (`Backend/docs/WEBSOCKET_PROTOCOL.md`).
 
 ## 2. Branch Strategy
 

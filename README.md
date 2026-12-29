@@ -12,29 +12,23 @@ Independent private backend repository (Modular Monolith) built with **NestJS**,
 
 | Role | Path | Contents |
 | --- | --- | --- |
-| **Backend (NestJS API & WS)** | `apps/api/` | Auth, Users, IB Verification, Admin, Audit, Email, Permissions, Broker Adapters, Symbols, Candles, Market Data, Socket.IO Gateway, Health/Metrics |
-| **Database (PostgreSQL + Prisma)** | `packages/database/` | Prisma schema (all models), SQL migrations, idempotent dev seed |
-| **Trading Domain Core** | `packages/trading-core/` | Decimal helpers, DST/session math, tick normalizer, candle aggregator, deterministic mock feed |
-| **Shared API/WS Contracts** | `packages/shared-types/` | Shared TypeScript enums, REST envelopes, DTOs, WS event types |
-| **Frontend (Separate Repo)** | *(external repo)* | `bui-help-frontend` (Next.js → Vercel); consumes [docs/Frontend/](docs/Frontend/) |
-| **Infrastructure & CI/CD** | `.github/`, `nginx/`, `docker-compose.yml`, `apps/api/Dockerfile`, `.env*.example` | GitHub Actions CI, reverse proxy TLS/WSS config, Docker stacks, env templates |
-| **Documentation (3 Folders)** | `docs/` | Organized into `Frontend/`, `Backend/` (with `deployment/` & `phases/`), and `database/` |
+| **Frontend (Separate Repo Handoff)** | `Frontend/` | Next.js integration guide, OpenAPI `v0.3.0`, Postman collection *(Next.js source lives in separate `bui-help-frontend` repo → Vercel)* |
+| **Backend (NestJS + Core + Types)** | `Backend/` | `api/` (NestJS API & WS), `trading-core/` (pure Decimal math), `shared-types/` (TS contracts), `docs/` (Backend specs, deployment, phases) |
+| **Database (PostgreSQL + Prisma)** | `database/` | Prisma schema (all models), SQL migrations, idempotent dev seed, `docs/DATABASE_SCHEMA.md` |
+| **Infrastructure & CI/CD** | `.github/`, `nginx/`, `docker-compose.yml`, `Backend/api/Dockerfile`, `.env*.example` | GitHub Actions CI, reverse proxy TLS/WSS config, Docker stacks, env templates |
 
 ```text
 citytrader_tradingsystem/
-├── apps/
-│   └── api/                   # Backend — NestJS API, WebSocket gateway, broker adapters
-├── packages/
-│   ├── database/              # Database — Prisma schema, migrations, safe seed
-│   ├── trading-core/          # Domain — Candle aggregation, tick normalizer, session math
-│   └── shared-types/          # Shared — TypeScript API/WS/domain contracts
-├── docs/
-│   ├── README.md              # Documentation index
-│   ├── Frontend/              # Next.js guide, OpenAPI v0.2.0, Postman collection
-│   ├── Backend/               # Architecture, REST API, WebSocket, Broker, Security
-│   │   ├── deployment/        # VPS/Railway/Render deployment & Git workflow
-│   │   └── phases/            # Implementation plans & test/completion reports
-│   └── database/              # ERD & schema documentation
+├── Frontend/                  # Next.js handoff pack (guide, OpenAPI v0.3.0, Postman)
+├── Backend/
+│   ├── api/                   # NestJS API, WebSocket gateway, broker adapters, Dockerfile
+│   ├── trading-core/          # Pure Decimal math: candles, sessions, key levels, indicators, risk
+│   ├── shared-types/          # Shared TypeScript API/WS/domain contracts
+│   └── docs/                  # Architecture, API, WS, Broker, Security, deployment/, phases/
+├── database/
+│   ├── prisma/                # Prisma schema, SQL migrations, safe seed
+│   ├── src/                   # Generated/exported Prisma client wrapper
+│   └── docs/                  # DATABASE_SCHEMA.md (ERD & precision rules)
 ├── nginx/nginx.conf           # Production reverse proxy template (TLS/WSS/rate limits)
 ├── .github/                   # GitHub Actions CI/CD, PR template, CODEOWNERS, Dependabot
 ├── docker-compose.yml         # PostgreSQL + Redis + NestJS API development stack
@@ -71,9 +65,10 @@ On Windows PowerShell where `.ps1` execution policy is restricted, invoke `pnpm.
 
 ## Key Documentation (Start Here)
 
-- **Index:** [docs/README.md](docs/README.md)
-- **Frontend:** [FRONTEND_INTEGRATION.md](docs/Frontend/FRONTEND_INTEGRATION.md) · [openapi.v1.json](docs/Frontend/openapi.v1.json) · [postman_collection.json](docs/Frontend/postman_collection.json)
-- **Backend:** [ARCHITECTURE.md](docs/Backend/ARCHITECTURE.md) · [API_CONTRACT.md](docs/Backend/API_CONTRACT.md) · [WEBSOCKET_PROTOCOL.md](docs/Backend/WEBSOCKET_PROTOCOL.md) · [BROKER_INTEGRATION.md](docs/Backend/BROKER_INTEGRATION.md) · [SECURITY.md](docs/Backend/SECURITY.md)
-- **Deployment & Git:** [DEPLOYMENT.md](docs/Backend/deployment/DEPLOYMENT.md) · [GIT_WORKFLOW.md](docs/Backend/deployment/GIT_WORKFLOW.md)
-- **Phases & Reports:** [IMPLEMENTATION_PLAN.md](docs/Backend/phases/IMPLEMENTATION_PLAN.md) · [TEST_REPORT.md](docs/Backend/phases/TEST_REPORT.md) · [PHASE_3_COMPLETION_REPORT.md](docs/Backend/phases/PHASE_3_COMPLETION_REPORT.md)
-- **Database:** [DATABASE_SCHEMA.md](docs/database/DATABASE_SCHEMA.md)
+- **Index:** [Backend/docs/README.md](Backend/docs/README.md)
+- **Frontend:** [FRONTEND_INTEGRATION.md](Frontend/FRONTEND_INTEGRATION.md) · [openapi.v1.json](Frontend/openapi.v1.json) · [postman_collection.json](Frontend/postman_collection.json)
+- **Backend:** [ARCHITECTURE.md](Backend/docs/ARCHITECTURE.md) · [API_CONTRACT.md](Backend/docs/API_CONTRACT.md) · [WEBSOCKET_PROTOCOL.md](Backend/docs/WEBSOCKET_PROTOCOL.md) · [BROKER_INTEGRATION.md](Backend/docs/BROKER_INTEGRATION.md) · [SECURITY.md](Backend/docs/SECURITY.md)
+- **Phase 4 Specs:** [SIGNAL_ENGINE_ARCHITECTURE.md](Backend/docs/SIGNAL_ENGINE_ARCHITECTURE.md) · [STRATEGY_DEVELOPMENT_GUIDE.md](Backend/docs/STRATEGY_DEVELOPMENT_GUIDE.md) · [KEY_LEVEL_ENGINE.md](Backend/docs/KEY_LEVEL_ENGINE.md) · [RISK_CALCULATION_SPECIFICATION.md](Backend/docs/RISK_CALCULATION_SPECIFICATION.md) · [SIGNAL_LIFECYCLE.md](Backend/docs/SIGNAL_LIFECYCLE.md)
+- **Deployment & Git:** [DEPLOYMENT.md](Backend/docs/deployment/DEPLOYMENT.md) · [GIT_WORKFLOW.md](Backend/docs/deployment/GIT_WORKFLOW.md)
+- **Phases & Reports:** [IMPLEMENTATION_PLAN.md](Backend/docs/phases/IMPLEMENTATION_PLAN.md) · [TEST_REPORT.md](Backend/docs/phases/TEST_REPORT.md) · [PHASE_3_COMPLETION_REPORT.md](Backend/docs/phases/PHASE_3_COMPLETION_REPORT.md) · [PHASE_4_COMPLETION_REPORT.md](Backend/docs/phases/PHASE_4_COMPLETION_REPORT.md)
+- **Database:** [DATABASE_SCHEMA.md](database/docs/DATABASE_SCHEMA.md)

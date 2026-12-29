@@ -18,7 +18,7 @@ NEXT_PUBLIC_WS_URL=https://api.example.com
   - `NEXT_PUBLIC_WS_URL=http://localhost:4000`
 - **Swagger UI (non-prod):** `http://localhost:4000/api/docs`
 - **OpenAPI JSON (live):** `http://localhost:4000/api/docs-json`
-- **Versioned OpenAPI artifact (cross-repo):** `docs/Frontend/openapi.v1.json` (exported by `pnpm openapi:export` and uploaded on every GitHub Actions CI run).
+- **Versioned OpenAPI artifact (cross-repo):** `Frontend/openapi.v1.json` (exported by `pnpm openapi:export` and uploaded on every GitHub Actions CI run).
 
 ### Generating TypeScript API Types in `bui-help-frontend`
 
@@ -82,9 +82,10 @@ export async function refreshAccessToken(): Promise<string | null> {
 8. Socket.IO auth: pass `auth: { token: accessToken }` on `/market` (when `MARKET_ACCESS_POLICY !== 'PUBLIC_MOCK'`) and ALWAYS on `/account`, `/signals`, `/notifications`. On `connect_error` with `err.data.code === 'UNAUTHORIZED'`, run `refreshAccessToken()`, update `socket.auth = { token }`, and call `socket.connect()`.
 
 ### Live vs Mock vs Not Yet Implemented
-- **LIVE (Phase 1–3):** Auth, Email verification (`DEV`/`TEST` locally; `SMTP` required in prod), Sessions & refresh rotation, Password reset/change, RBAC, User profile, IB manual submission/review/revocation, Entitlements, Audit logs, Health/Metrics/OpenAPI.
-- **MOCK_ONLY:** Market data feed (`XAUUSD`), historical candles, quotes, optional `MockIBVerificationProvider` (dev/test only).
-- **NOT_IMPLEMENTED (Phases 4–6):** Signal engine, Risk calculator, MT5 account link & bulk TP/SL, Economic calendar, Telegram bot, Trading journal.
+- **LIVE (Phases 1–4):** Auth, Email verification (`DEV`/`TEST` locally; `SMTP` required in prod), Sessions & refresh rotation, Password reset/change, RBAC, User profile, IB manual submission/review/revocation, Entitlements, Audit logs, Health/Metrics/OpenAPI `v0.3.0`, Strategy registry/approval gates, Signal lifecycle + transactional outbox + `/signals` WebSocket.
+- **MOCK_ONLY:** Market data feed (`XAUUSD`), historical candles, quotes, key levels, indicators, mock risk specs (`isMockSpec: true`), optional `TEST_FIXTURE_DETERMINISTIC` strategy (dev/test only — forbidden in production).
+- **BLOCKED:** Official Lirunex Partner/Market Data API, production SMTP credentials, and owner-approved proprietary Buy/Sell trading strategy rules.
+- **NOT_IMPLEMENTED (Phases 5–6):** MT5 account link & bulk TP/SL (`tradeExecution=false`), Economic calendar, Telegram bot, Trading journal.
 
 ## 3. REST Endpoints for Chart MVP
 
@@ -216,3 +217,43 @@ Always map REST failures using `error.code`:
 - `UNAUTHORIZED`: Redirect to login or refresh access token (Phase 3).
 
 Required UI badge states: `MOCK`, `LIVE`, `DELAYED`, `STALE`, `DISCONNECTED`, `MARKET_CLOSED`, plus last-updated timestamp.
+
+## 8. Phase 4 — Rendering Key Levels & Signals on Lightweight Charts
+
+Maintain a `Map<string, IPriceLine>` (keyed by `${type}` or `${signalId}:${role}`) and call `series.removePriceLine(old)` or `line.applyOptions(...)` on updates so you **never duplicate price lines**:
+
+```ts
+const priceLines = new Map<string, ReturnType<typeof candlestickSeries.createPriceLine>>();
+
+function upsertLine(key: string, price: number, title: string, color: string, lineStyle = 0) {
+  const existing = priceLines.get(key);
+  if (existing) {
+    existing.applyOptions({ price, title, color, lineStyle });
+    return;
+  }
+  priceLines.set(
+    key,
+    candlestickSeries.createPriceLine({ price, color, lineWidth: 1, lineStyle, axisLabelVisible: true, title }),
+  );
+}
+
+// 1. Key Levels (from GET /api/v1/key-levels/XAUUSD & WS `market:key-levels`)
+for (const lvl of keyLevels.levels) {
+  const label = keyLevels.isSimulated ? `${lvl.type} (SIM)` : lvl.type;
+  upsertLine(`kl:${lvl.type}`, lvl.price, label, lvl.type === 'MLP' ? '#eab308' : '#64748b', 2);
+}
+
+// 2. Active Signal SL / TP1 / TP2 lines & Entry Zone (from GET /api/v1/signals/active & `/signals` WS)
+function renderSignal(signal: SignalDto) {
+  if (signal.stopLoss) upsertLine(`sig:${signal.id}:sl`, Number(signal.stopLoss), 'SL', '#ef4444', 0);
+  if (signal.tp1) upsertLine(`sig:${signal.id}:tp1`, Number(signal.tp1), 'TP1', '#22c55e', 2);
+  if (signal.tp2) upsertLine(`sig:${signal.id}:tp2`, Number(signal.tp2), 'TP2', '#16a34a', 2);
+  if (signal.entryLow && signal.entryHigh) {
+    upsertLine(`sig:${signal.id}:elo`, Number(signal.entryLow), 'Entry Low', '#3b82f6', 1);
+    upsertLine(`sig:${signal.id}:ehi`, Number(signal.entryHigh), 'Entry High', '#3b82f6', 1);
+  }
+  // Marker: place BUY belowBar / SELL aboveBar at sourceCandleTime (Unix seconds) using setMarkers().
+}
+```
+- **Always display a `SIMULATED / MOCK` badge** whenever `signal.isSimulated === true` or `keyLevels.isSimulated === true`.
+- **Never** treat a `PENDING`/`ACTIVE` signal as an executed MT5 trade, and always show the Risk Calculator disclaimer (`estimatedRisk` is not a guaranteed maximum loss).

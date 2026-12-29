@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | `/market` | JWT via `auth.token` or `Authorization: Bearer <jwt>`. In non-production only, `MARKET_WS_PUBLIC_MOCK=true` allows anonymous mock chart access for frontend MVP integration. | **Active (Phase 2)** |
 | `/account` | **Mandatory JWT** (even in dev) | Auth gate live; account streams planned (Phase 5) |
-| `/signals` | **Mandatory JWT** (even in dev) | Auth gate live; signal streams planned (Phase 4) |
+| `/signals` | **Mandatory JWT + verified email + `IB_VERIFIED_MEMBER` (or `ADMIN`/`SUPER_ADMIN`)** | **Active (Phase 4)** — transactional outbox + replay + live revocation |
 | `/notifications` | **Mandatory JWT** (even in dev) | Auth gate live; alert streams planned (Phase 6) |
 
 > **Auth Rejection Contract (Phase 3 Hardened):** Every JWT passed via `auth: { token }` or `Authorization: Bearer <jwt>` is verified against HS256 signature, `issuer`, `audience`, `expiration`, `sub`, `sid`, `jti`, `tv` **AND** checked live against active non-revoked session state and `User.status === 'ACTIVE'`. Missing/invalid/expired/revoked tokens are rejected at handshake with `connect_error` (`err.data.code` is `UNAUTHORIZED`, `SESSION_REVOKED`, `ACCOUNT_DISABLED`, `EMAIL_VERIFICATION_REQUIRED`, or `IB_VERIFICATION_REQUIRED`).
@@ -201,6 +201,30 @@ Broadcast on connection state changes (and sent immediately upon connection).
   "message": "Symbol EURUSD is not enabled on this server."
 }
 ```
+
+## `/market` Key Levels Event (`market:key-levels`)
+
+Emitted to the symbol room `market:quote:{SYMBOL}` **only** when a key-level fingerprint changes (`SESSION_ROLLOVER`, `NEW_HIGH`, `NEW_LOW`, `RECONCILIATION`, or `STATUS_CHANGE`):
+```json
+{
+  "reason": "NEW_HIGH",
+  "keyLevels": { "symbol": "XAUUSD", "source": "MOCK", "isSimulated": true, "dataStatus": "COMPLETE", "levels": [] }
+}
+```
+
+## `/signals` Namespace Events (Phase 4 — Active)
+
+- **Client → Server:**
+  - `signals:subscribe` `{ symbol, timeframe?, strategyId?, lastSequence? }` → ack `{ ok, subscriptionKey, serverEpoch, latestSequence, snapshotRequired, isSimulated, activeSignals, replayedEvents }`
+  - `signals:unsubscribe` `{ symbol, timeframe?, strategyId? }`
+  - `signals:sync` `{ symbol, timeframe?, strategyId?, sinceSequence? }` → durable outbox replay
+  - `signals:heartbeat` → `{ ok, serverTimeMsc, latestSequence, activeSubscriptions }`
+- **Server → Client:**
+  - `namespace:status` `{ namespace: "/signals", active: true, plannedPhase: "Phase 4" }`
+  - `signals:status` `{ active: true, provider, isSimulated, serverEpoch, latestSequence, updatedAt }`
+  - `signals:created` / `signals:updated` / `signals:cancelled` / `signals:expired` `{ type, eventId, sequence, cursor, source, isSimulated, fromStatus, toStatus, reason, signal, emittedAt }`
+  - `signals:error` `{ code, message }` (emitted on revocation prior to disconnect)
+- **Live Revocation:** Disconnecting sockets immediately on session revocation **or** `IB_VERIFICATION_REVOKED` (non-admins) across Redis Pub/Sub `auth:session-events`.
 
 ## Backpressure & Reconnection Rules
 

@@ -9,7 +9,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       '**/coverage/**',
-      'packages/database/src/generated/**',
+      'database/src/generated/**',
       '**/*.js',
       '**/*.mjs',
     ],

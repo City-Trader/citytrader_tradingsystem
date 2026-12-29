@@ -1061,6 +1061,1033 @@
         ]
       }
     },
+    "/api/v1/key-levels": {
+      "get": {
+        "operationId": "KeyLevelsController_list",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "description": "Optional canonical symbol filter.",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "description": "Source timeframe used to resolve session bars.",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "minPreviousBars",
+            "required": false,
+            "in": "query",
+            "description": "Override minimum closed bars required for previous session completeness.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1440,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List broker-session-aware PDH/PDL/MLP key levels for enabled symbols",
+        "tags": [
+          "Key Levels"
+        ]
+      }
+    },
+    "/api/v1/key-levels/{symbol}": {
+      "get": {
+        "operationId": "KeyLevelsController_getOne",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "description": "Optional canonical symbol filter.",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "description": "Source timeframe used to resolve session bars.",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "minPreviousBars",
+            "required": false,
+            "in": "query",
+            "description": "Override minimum closed bars required for previous session completeness.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1440,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get PDH/PDL/MLP key levels for a single symbol",
+        "tags": [
+          "Key Levels"
+        ]
+      }
+    },
+    "/api/v1/indicators": {
+      "get": {
+        "operationId": "IndicatorsController_list",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "smaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "emaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "atrPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rsiPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rollingPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compute deterministic closed-bar indicators for enabled symbols",
+        "tags": [
+          "Indicators"
+        ]
+      }
+    },
+    "/api/v1/indicators/{symbol}": {
+      "get": {
+        "operationId": "IndicatorsController_getOne",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "smaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "emaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "atrPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rsiPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rollingPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compute deterministic closed-bar indicators for one symbol",
+        "tags": [
+          "Indicators"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies": {
+      "get": {
+        "operationId": "AdminStrategiesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List all versioned strategies and their approval/activation states",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      },
+      "post": {
+        "operationId": "AdminStrategiesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStrategyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new DRAFT strategy version (never auto-activated)",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}": {
+      "get": {
+        "operationId": "AdminStrategiesController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get strategy version details",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/versions": {
+      "post": {
+        "operationId": "AdminStrategiesController_createVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStrategyVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new immutable version for an existing strategy code",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/approve": {
+      "post": {
+        "operationId": "AdminStrategiesController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a DRAFT strategy version (SUPER_ADMIN only)",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/activate": {
+      "post": {
+        "operationId": "AdminStrategiesController_activate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate an approved strategy (refuses unapproved or prod test fixtures)",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/disable": {
+      "post": {
+        "operationId": "AdminStrategiesController_disable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Disable a strategy version immediately",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/signals": {
+      "get": {
+        "operationId": "SignalsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "TP1_HIT",
+                "TP2_HIT",
+                "SL_HIT",
+                "EXPIRED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "strategyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC start filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC end filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List paginated signals (requires verified email + IB membership or admin)",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/active": {
+      "get": {
+        "operationId": "SignalsController_active",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "TP1_HIT",
+                "TP2_HIT",
+                "SL_HIT",
+                "EXPIRED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "strategyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC start filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC end filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active non-terminal signals (PENDING, ACTIVE, TP1_HIT)",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/history": {
+      "get": {
+        "operationId": "SignalsController_history",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "TP1_HIT",
+                "TP2_HIT",
+                "SL_HIT",
+                "EXPIRED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "strategyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC start filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC end filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List terminal signal history (TP2_HIT, SL_HIT, EXPIRED, CANCELLED)",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/{id}": {
+      "get": {
+        "operationId": "SignalsController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get single signal details",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/{id}/events": {
+      "get": {
+        "operationId": "SignalsController_getEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get immutable ordered lifecycle events for a signal",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/risk/estimate": {
+      "post": {
+        "operationId": "RiskController_estimate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskEstimateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Broker-aware USD/USC risk & downward-normalized lot estimate (analytics only)",
+        "tags": [
+          "Risk Calculator"
+        ]
+      }
+    },
+    "/api/v1/risk/average-entry": {
+      "post": {
+        "operationId": "RiskController_averageEntry",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AverageEntryRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Weighted average entry price separated by symbol, direction, and contractSize",
+        "tags": [
+          "Risk Calculator"
+        ]
+      }
+    },
+    "/api/v1/risk/symbol-specs/{symbol}": {
+      "get": {
+        "operationId": "RiskController_getSpec",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retrieve broker symbol risk specifications (clearly marked when mock)",
+        "tags": [
+          "Risk Calculator"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "HealthController_getHealth",
@@ -1112,8 +2139,8 @@
   },
   "info": {
     "title": "Bui & Help Trading WebApp API",
-    "description": "Versioned REST API contract for the separate `bui-help-frontend` Next.js/Vercel repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / IB Verification). Default local market data source is SIMULATED MOCK data — never presented as live broker quotes. Global trading and live trading remain disabled.",
-    "version": "0.2.0",
+    "description": "Versioned REST API contract for the separate `bui-help-frontend` Next.js/Vercel repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / IB Verification, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator). Default local market data source is SIMULATED MOCK data — never presented as live broker quotes. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
+    "version": "0.3.0",
     "contact": {}
   },
   "tags": [],
@@ -1329,6 +2356,286 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "CreateStrategyDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "bui-help-custom-v1"
+          },
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "name": {
+            "type": "string",
+            "example": "Bui & Help Custom Strategy (Draft)"
+          },
+          "description": {
+            "type": "string"
+          },
+          "symbols": {
+            "example": [
+              "XAUUSD"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeframes": {
+            "type": "array",
+            "example": [
+              "M5"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          "executionMode": {
+            "type": "string",
+            "enum": [
+              "CANDLE_CLOSE",
+              "INTRABAR"
+            ],
+            "default": "CANDLE_CLOSE"
+          },
+          "simulationOnly": {
+            "type": "boolean",
+            "default": true
+          },
+          "requiresOwnerRules": {
+            "type": "boolean",
+            "default": true
+          },
+          "isTestFixture": {
+            "type": "boolean",
+            "default": false
+          },
+          "configJson": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "code",
+          "version",
+          "name",
+          "symbols",
+          "timeframes"
+        ]
+      },
+      "CreateStrategyVersionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "1.1.0"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeframes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          "executionMode": {
+            "type": "string",
+            "enum": [
+              "CANDLE_CLOSE",
+              "INTRABAR"
+            ]
+          },
+          "configJson": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "RiskEstimateDto": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "example": "XAUUSD"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "example": "BUY"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "RISK_PERCENTAGE",
+              "FIXED_RISK_AMOUNT",
+              "LOT_SIZE_ESTIMATE"
+            ],
+            "example": "RISK_PERCENTAGE"
+          },
+          "entryPrice": {
+            "type": "string",
+            "example": "3640.00"
+          },
+          "stopLossPrice": {
+            "type": "string",
+            "example": "3635.00"
+          },
+          "tp1Price": {
+            "type": "string",
+            "example": "3647.50"
+          },
+          "tp2Price": {
+            "type": "string",
+            "example": "3650.00"
+          },
+          "accountEquity": {
+            "type": "string",
+            "example": "20000.00"
+          },
+          "accountCurrency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "USC"
+            ],
+            "example": "USC"
+          },
+          "accountCurrencyConfirmed": {
+            "type": "boolean",
+            "example": true,
+            "description": "Explicit confirmation of account currency units (never inferred from symbol suffix or login ID)."
+          },
+          "accountEquitySource": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "SIMULATED_FIXTURE"
+            ],
+            "default": "MANUAL"
+          },
+          "riskPercentage": {
+            "type": "string",
+            "example": "0.50"
+          },
+          "fixedRiskAmount": {
+            "type": "string",
+            "example": "100.00"
+          },
+          "lotSize": {
+            "type": "string",
+            "example": "0.01"
+          },
+          "includeSpreadCost": {
+            "type": "boolean",
+            "default": false
+          },
+          "includeCommission": {
+            "type": "boolean",
+            "default": false
+          },
+          "conversionRateToAccount": {
+            "type": "string",
+            "description": "Required when profitCurrency differs from accountCurrency (outside confirmed USD/USC peg)."
+          },
+          "conversionRateSource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "direction",
+          "mode",
+          "entryPrice",
+          "stopLossPrice",
+          "accountEquity",
+          "accountCurrency",
+          "accountCurrencyConfirmed"
+        ]
+      },
+      "AverageEntryPositionDto": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "example": "XAUUSD"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "volume": {
+            "type": "string",
+            "example": "0.10"
+          },
+          "entryPrice": {
+            "type": "string",
+            "example": "3630.00"
+          },
+          "contractSize": {
+            "type": "string",
+            "example": "100"
+          }
+        },
+        "required": [
+          "symbol",
+          "direction",
+          "volume",
+          "entryPrice"
+        ]
+      },
+      "AverageEntryRequestDto": {
+        "type": "object",
+        "properties": {
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AverageEntryPositionDto"
+            }
+          }
+        },
+        "required": [
+          "positions"
         ]
       }
     }

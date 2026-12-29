@@ -31,17 +31,17 @@ importers:
         specifier: 8.77.0
         version: 8.77.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
 
-  apps/api:
+  Backend/api:
     dependencies:
       '@bui-help/database':
         specifier: workspace:*
-        version: link:../../packages/database
+        version: link:../../database
       '@bui-help/shared-types':
         specifier: workspace:*
-        version: link:../../packages/shared-types
+        version: link:../shared-types
       '@bui-help/trading-core':
         specifier: workspace:*
-        version: link:../../packages/trading-core
+        version: link:../trading-core
       '@nestjs/common':
         specifier: 11.2.15
         version: 11.2.15(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -164,22 +164,9 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
-  packages/database:
-    dependencies:
-      '@prisma/client':
-        specifier: 6.19.3
-        version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
-    devDependencies:
-      prisma:
-        specifier: 6.19.3
-        version: 6.19.3(typescript@5.9.3)
-      tsx:
-        specifier: 4.23.16
-        version: 4.23.16
+  Backend/shared-types: {}
 
-  packages/shared-types: {}
-
-  packages/trading-core:
+  Backend/trading-core:
     dependencies:
       '@bui-help/shared-types':
         specifier: workspace:*
@@ -197,6 +184,19 @@ importers:
       ts-jest:
         specifier: 29.4.16
         version: 29.4.16(@babel/core@7.29.21)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.21))(jest-util@29.7.0)(jest@29.7.0(@types/node@24.19.5))(typescript@5.9.3)
+
+  database:
+    dependencies:
+      '@prisma/client':
+        specifier: 6.19.3
+        version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+    devDependencies:
+      prisma:
+        specifier: 6.19.3
+        version: 6.19.3(typescript@5.9.3)
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
 
 packages:
 

@@ -61,13 +61,13 @@ jobs:
       - name: Export & verify OpenAPI contract
         run: |
           pnpm openapi:export
-          test -s docs/Frontend/openapi.v1.json
+          test -s Frontend/openapi.v1.json
 
       - name: Upload versioned OpenAPI artifact
         uses: actions/upload-artifact@v4
         with:
           name: openapi-contract-v1
-          path: docs/Frontend/openapi.v1.json
+          path: Frontend/openapi.v1.json
           retention-days: 30
 
   integration:
@@ -145,6 +145,10 @@ jobs:
           pnpm db:migrate
           pnpm db:seed
 
+      - name: Verify Phase 4 additive schema & safe strategy seed
+        run: |
+          node -e "const { PrismaClient } = require('./database'); (async () => { const p = new PrismaClient(); const s = await p.signalStrategyVersion.findUnique({ where: { code_version: { code: 'OWNER_STRATEGY_PLACEHOLDER', version: '0.1.0' } } }); if (!s || s.isActive !== false || s.status !== 'DRAFT' || s.simulationOnly !== true) { throw new Error('Unsafe strategy seed state: ' + JSON.stringify(s)); } const lc = await p.signalLifecycleEvent.count(); const ob = await p.signalOutboxEvent.count(); console.log('Phase 4 DB OK:', { status: s.status, isActive: s.isActive, lc, ob }); await p.\$disconnect(); })().catch((e) => { console.error(e); process.exit(1); });"
+
       - name: Run E2E tests against live PostgreSQL & Redis
         run: pnpm test:e2e
 
@@ -163,7 +167,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: apps/api/Dockerfile
+          file: Backend/api/Dockerfile
           target: production
           push: false
           tags: bui-help-backend-api:ci-${{ github.sha }}

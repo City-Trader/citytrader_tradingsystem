@@ -19,7 +19,7 @@ flowchart TB
 ```
 
 - **Why Backend runs separately from Vercel:** Persistent Socket.IO connections, continuous market data ingestion, candle aggregation, BullMQ background workers, and future MT5 connections require long-running processes — never short-lived serverless functions.
-- **Cross-Repo Contract:** Backend publishes versioned `docs/Frontend/openapi.v1.json` (`pnpm openapi:export`) and `docs/Backend/WEBSOCKET_PROTOCOL.md`; `bui-help-frontend` generates TypeScript API types from the OpenAPI contract.
+- **Cross-Repo Contract:** Backend publishes versioned `Frontend/openapi.v1.json` (`pnpm openapi:export`) and `Backend/docs/WEBSOCKET_PROTOCOL.md`; `bui-help-frontend` generates TypeScript API types from the OpenAPI contract.
 
 ## Architectural Style
 
@@ -60,7 +60,7 @@ flowchart LR
 1. **Never write per-tick to PostgreSQL.** Live quotes stay in Redis (or explicit dev-only in-memory cache); only finalized OHLC bars (and controlled periodic reconciliation batches) are persisted to PostgreSQL.
 2. **Single upstream feed fan-out.** One authorized provider feed serves eligible subscribers through Redis Pub/Sub and Socket.IO rooms (`market:{SYMBOL}:{TIMEFRAME}`), subject to licensing and data entitlements.
 3. **Truthful feed states.** Disconnected, stale, delayed, closed-market, and mock feeds are explicitly labeled (`MOCK`, `LIVE`, `DELAYED`, `STALE`, `DISCONNECTED`, `MARKET_CLOSED`). A disconnected or simulated feed is never advertised as `LIVE`.
-4. **Deterministic candle aggregation.** `packages/trading-core` isolates all candle bucket math, timezone/session boundary checks, duplicate rejection, out-of-order handling, and closed-market gap protection from NestJS and Prisma so it can be exhaustively unit-tested and verified against reference MT5 bars.
+4. **Deterministic candle aggregation.** `Backend/trading-core` isolates all candle bucket math, timezone/session boundary checks, duplicate rejection, out-of-order handling, and closed-market gap protection from NestJS and Prisma so it can be exhaustively unit-tested and verified against reference MT5 bars.
 5. **Strict provider & permission boundaries.** `MarketDataProvider`, `IBVerificationProvider`, `TradingAccountProvider`, and `EconomicCalendarProvider` are separate interfaces. IB membership verification never grants trading permissions.
 6. **Production vs Development driver guardrails.** Default drivers are `prisma` (PostgreSQL) and `redis` (ioredis). An explicit `memory` driver exists strictly for local dev/E2E tests on hosts without Docker/PostgreSQL/Redis; Joi config validation **refuses startup** if `memory` drivers or `MARKET_WS_PUBLIC_MOCK=true` are enabled in `NODE_ENV=production`.
 

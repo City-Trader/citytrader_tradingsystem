@@ -6,7 +6,7 @@ The Next.js frontend (`bui-help-frontend`) deploys to **Vercel**. The NestJS bac
 
 | Host | Best For | Key Notes |
 | --- | --- | --- |
-| **Linux VPS (Docker + Nginx)** *(Recommended Production)* | Full infrastructure control, persistent WS, cost predictability | Run `apps/api` (production target), PostgreSQL, Redis, and Nginx TLS/WSS |
+| **Linux VPS (Docker + Nginx)** *(Recommended Production)* | Full infrastructure control, persistent WS, cost predictability | Run `Backend/api` (production target), PostgreSQL, Redis, and Nginx TLS/WSS |
 | **Railway** | Fast MVP & Development/Staging | Easy Docker deploy + managed Postgres/Redis + WebSocket support |
 | **Render** | Managed Backend Deployment | Web Service (Docker) + managed Postgres/Redis + auto-restarts |
 | **Windows VPS** *(Optional)* | Dedicated MT5 Terminal + Python Bridge (`apps/mt5-bridge`) | Use only if Lirunex approves bridge-based feed/execution |
@@ -71,7 +71,7 @@ pnpm start
 ## 3. Production Build & Nginx
 
 ```bash
-docker build -f apps/api/Dockerfile --target production -t buihelp-api:latest .
+docker build -f Backend/api/Dockerfile --target production -t buihelp-api:latest .
 ```
 
 Place `nginx/nginx.conf` behind TLS termination with:

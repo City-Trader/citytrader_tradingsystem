@@ -13,7 +13,7 @@
 
 ## Provider-Independent Interfaces
 
-All broker integrations are split into three strictly independent provider contracts under `apps/api/src/broker/interfaces/`:
+All broker integrations are split into three strictly independent provider contracts under `Backend/api/src/broker/interfaces/`:
 
 1. **`MarketDataProvider`** (`MARKET_DATA_PROVIDER` token)
    - Capabilities (`realtimeTicks`, `historicalCandles`, `symbolSpecs`, `tradingSessions`, `isSimulated`)

@@ -37,4 +37,4 @@
 11. **Database Safety & Recovery**:
     - Parameterized Prisma queries only (SQL injection prevention).
     - No destructive commands (`migrate reset`, `DROP`) on shared/production environments.
-    - Backup/restore procedure documented in `docs/Backend/deployment/DEPLOYMENT.md`.
+    - Backup/restore procedure documented in `Backend/docs/deployment/DEPLOYMENT.md`.
