@@ -41,6 +41,7 @@ enum IBVerificationStatus {
 enum IBVerificationMethod {
   LIRUNEX_PARTNER_API
   MANUAL_ADMIN_REVIEW
+  MOCK_PROVIDER
 }
 
 enum BrokerEnvironment {
@@ -212,11 +213,14 @@ model User {
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  roles             UserRole[]
-  refreshSessions   RefreshSession[]
-  ibVerifications   IBVerification[]  @relation("UserIBVerifications")
-  reviewedIbChecks  IBVerification[]  @relation("ReviewerIBVerifications")
-  brokerAccounts    BrokerAccount[]
+  roles                     UserRole[]
+  refreshSessions           RefreshSession[]
+  emailVerifyChallenges     EmailVerificationChallenge[]
+  passwordResetChallenges   PasswordResetChallenge[]
+  ibVerifications           IBVerification[]             @relation("UserIBVerifications")
+  reviewedIbChecks          IBVerification[]             @relation("ReviewerIBVerifications")
+  ibVerificationReviews     IBVerificationReview[]       @relation("ReviewerIBReviewEntries")
+  brokerAccounts            BrokerAccount[]
   positionSnapshots PositionSnapshot[]
   tradeActions      TradeAction[]
   tradeActionItems  TradeActionItem[]
@@ -276,33 +280,98 @@ model RefreshSession {
 }
 
 // ============================================================================
+// 1b. Security Challenges (Email Verification & Password Reset)
+// ============================================================================
+
+model EmailVerificationChallenge {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  email         String    @db.VarChar(255)
+  tokenHash     String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt    DateTime? @map("consumed_at") @db.Timestamptz(3)
+  invalidatedAt DateTime? @map("invalidated_at") @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(5) @map("max_attempts")
+  createdIp     String?   @map("created_ip") @db.VarChar(64)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, consumedAt, invalidatedAt])
+  @@index([expiresAt])
+  @@map("email_verification_challenges")
+}
+
+model PasswordResetChallenge {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt    DateTime? @map("consumed_at") @db.Timestamptz(3)
+  invalidatedAt DateTime? @map("invalidated_at") @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(5) @map("max_attempts")
+  requestedIp   String?   @map("requested_ip") @db.VarChar(64)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, consumedAt, invalidatedAt])
+  @@index([expiresAt])
+  @@map("password_reset_challenges")
+}
+
+// ============================================================================
 // 2. IB Verification (membership only — never grants trading permission)
 // ============================================================================
 
 model IBVerification {
-  id                  String               @id @default(uuid()) @db.Uuid
-  userId              String               @map("user_id") @db.Uuid
-  mt5AccountId        String               @map("mt5_account_id") @db.VarChar(64)
-  brokerServerName    String               @map("broker_server_name") @db.VarChar(120)
-  submittedEmail      String               @map("submitted_email") @db.VarChar(255)
-  status              IBVerificationStatus @default(PENDING)
-  method              IBVerificationMethod @default(MANUAL_ADMIN_REVIEW)
-  providerReference   String?              @map("provider_reference") @db.VarChar(255)
-  evidenceNotes       String?              @map("evidence_notes") @db.Text
-  rejectionReason     String?              @map("rejection_reason") @db.Text
-  reviewedById        String?              @map("reviewed_by_id") @db.Uuid
-  verifiedAt          DateTime?            @map("verified_at") @db.Timestamptz(3)
-  revokedAt           DateTime?            @map("revoked_at") @db.Timestamptz(3)
-  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String               @id @default(uuid()) @db.Uuid
+  userId            String               @map("user_id") @db.Uuid
+  mt5AccountId      String               @map("mt5_account_id") @db.VarChar(64)
+  brokerServerName  String               @map("broker_server_name") @db.VarChar(120)
+  submittedEmail    String               @map("submitted_email") @db.VarChar(255)
+  status            IBVerificationStatus @default(PENDING)
+  method            IBVerificationMethod @default(MANUAL_ADMIN_REVIEW)
+  providerReference String?              @map("provider_reference") @db.VarChar(255)
+  evidenceReference String?              @map("evidence_reference") @db.VarChar(255)
+  evidenceNotes     String?              @map("evidence_notes") @db.Text
+  rejectionReason   String?              @map("rejection_reason") @db.Text
+  revocationReason  String?              @map("revocation_reason") @db.Text
+  reviewedById      String?              @map("reviewed_by_id") @db.Uuid
+  verifiedAt        DateTime?            @map("verified_at") @db.Timestamptz(3)
+  revokedAt         DateTime?            @map("revoked_at") @db.Timestamptz(3)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user       User  @relation("UserIBVerifications", fields: [userId], references: [id], onDelete: Cascade)
-  reviewedBy User? @relation("ReviewerIBVerifications", fields: [reviewedById], references: [id], onDelete: SetNull)
+  user       User                   @relation("UserIBVerifications", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User?                  @relation("ReviewerIBVerifications", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviews    IBVerificationReview[]
 
   @@index([userId, status])
   @@index([mt5AccountId, brokerServerName])
   @@index([status, createdAt])
   @@map("ib_verifications")
+}
+
+model IBVerificationReview {
+  id                String               @id @default(uuid()) @db.Uuid
+  verificationId    String               @map("verification_id") @db.Uuid
+  reviewerId        String?              @map("reviewer_id") @db.Uuid
+  fromStatus        IBVerificationStatus @map("from_status")
+  toStatus          IBVerificationStatus @map("to_status")
+  decision          String               @db.VarChar(32)
+  reason            String?              @db.Text
+  evidenceReference String?              @map("evidence_reference") @db.VarChar(255)
+  notes             String?              @db.Text
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  verification IBVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  reviewer     User?          @relation("ReviewerIBReviewEntries", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([verificationId, createdAt(sort: Desc)])
+  @@map("ib_verification_reviews")
 }
 
 // ============================================================================
