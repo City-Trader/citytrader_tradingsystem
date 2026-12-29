@@ -318,6 +318,41 @@ All endpoints require JWT + verified email + `IB_VERIFIED_MEMBER` (or `ADMIN`/`S
 | Method | Path | Role / Permission | Description |
 | --- | --- | --- | --- |
 | `GET` | `/admin/strategies` | `ADMIN`/`SUPER_ADMIN`, `strategies:read` | List versioned strategies & approval states |
+
+---
+
+## Phase 5 Endpoints (City Trader MT5 Account & Simulated Bulk Trade Manager)
+
+> All endpoints enforce strict per-user tenant isolation (`404 ACCOUNT_NOT_FOUND` on cross-tenant access). Live/real broker execution remains strictly disabled (`GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`).
+
+### Broker Accounts & Positions (`/api/v1/accounts`)
+
+| Method | Path | Auth / Permission | Description |
+| --- | --- | --- | --- |
+| `GET` | `/accounts/providers/status` | JWT | Provider capability & trading safety status (no secrets) |
+| `POST` | `/accounts/connect` | JWT + Verified Email + `accounts:manage:own` | Link simulated `DEMO`/`CENT_DEMO` (`MOCK`); non-`MOCK` returns `503 PROVIDER_NOT_CONFIGURED` |
+| `GET` | `/accounts` | JWT + `accounts:read:own` | List authenticated user's linked broker accounts |
+| `GET` | `/accounts/:id` | JWT + `accounts:read:own` | Retrieve single owned account (no credentials returned) |
+| `POST` | `/accounts/:id/sync` | JWT + `accounts:read:own` | Sync balance, equity, margin, open positions, and closed history |
+| `DELETE` | `/accounts/:id` | JWT + `accounts:manage:own` | Soft-delete owned account and purge encrypted credentials |
+| `GET` | `/accounts/:id/positions` | JWT + `accounts:read:own` | Open positions, pending orders, and weighted average entry prices |
+| `GET` | `/accounts/:id/exposure` | JWT + `accounts:read:own` | Net/hedged volume, gross notional exposure, margin level %, per-symbol breakdown |
+| `GET` | `/accounts/:id/history` | JWT + `accounts:read:own` | Paginated closed positions/deals |
+
+### Bulk Trade Manager (`/api/v1/trading`, `/api/v1/accounts/:id/bulk-actions`, `/api/v1/admin/trading`)
+
+| Method | Path | Auth / Permission | Description |
+| --- | --- | --- | --- |
+| `GET` | `/trading/safety-status` | JWT | Global/live trading safety flags, emergency stop state, and provider readiness |
+| `POST` | `/accounts/:id/breakeven-policy/evaluate` | JWT + `trading:preview:own` | Read-only deterministic Auto Breakeven policy evaluator (never auto-executes) |
+| `POST` | `/accounts/:id/bulk-actions/preview` | JWT + `trading:preview:own` | Create expiring preview with `stopsLevel`/`freezeLevel`/lot validation |
+| `POST` | `/accounts/:id/bulk-actions/confirm` | JWT + `trading:execute:demo` | Confirm & execute simulated demo action (`confirm: true` + idempotency + atomic lock) |
+| `POST` | `/accounts/:id/bulk-actions/:actionId/cancel` | JWT + `trading:preview:own` | Cancel unused `PREVIEWED` trade action |
+| `POST` | `/accounts/:id/bulk-actions/:actionId/reconcile` | JWT + `trading:preview:own` | Reconcile `NEEDS_RECONCILIATION` tickets against provider state (no blind retry) |
+| `GET` | `/accounts/:id/bulk-actions` | JWT + `accounts:read:own` | Paginated trade action history |
+| `GET` | `/accounts/:id/bulk-actions/:actionId` | JWT + `accounts:read:own` | Single trade action with per-ticket results |
+| `POST` | `/admin/trading/emergency-disable` | `ADMIN`/`SUPER_ADMIN` + `trading:admin` | Activate multi-instance emergency execution halt |
+| `POST` | `/admin/trading/emergency-clear` | `SUPER_ADMIN` + `trading:admin` | Clear emergency halt (live trading remains strictly disabled) |
 | `GET` | `/admin/strategies/:id` | `ADMIN`/`SUPER_ADMIN`, `strategies:read` | Get strategy version details |
 | `POST` | `/admin/strategies` | `ADMIN`/`SUPER_ADMIN`, `strategies:manage` | Create immutable `DRAFT` strategy (never auto-active) |
 | `POST` | `/admin/strategies/:id/versions` | `ADMIN`/`SUPER_ADMIN`, `strategies:manage` | Create new version under same strategy code |

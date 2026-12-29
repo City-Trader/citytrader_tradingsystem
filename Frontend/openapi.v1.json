@@ -2088,6 +2088,637 @@
         ]
       }
     },
+    "/api/v1/accounts/providers/status": {
+      "get": {
+        "operationId": "AccountsController_getProvidersStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get trading account provider capability & safety status (no secrets).",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/connect": {
+      "post": {
+        "operationId": "AccountsController_connect",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link a simulated DEMO/CENT_DEMO account (MOCK provider). Non-MOCK providers fail with PROVIDER_NOT_CONFIGURED. Live trading remains disabled.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts": {
+      "get": {
+        "operationId": "AccountsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List broker accounts owned by the authenticated user.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}": {
+      "get": {
+        "operationId": "AccountsController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a single owned broker account (strict tenant isolation).",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      },
+      "delete": {
+        "operationId": "AccountsController_disconnect",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Disconnect (soft-delete) an owned broker account and purge stored credentials.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/sync": {
+      "post": {
+        "operationId": "AccountsController_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Synchronize account equity, margin, open positions, and closed history from provider.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/positions": {
+      "get": {
+        "operationId": "PositionsController_getPositions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "side",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "BUY",
+                "SELL"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List open positions, pending orders, and weighted average entry prices for an owned account.",
+        "tags": [
+          "Positions & History (Phase 5)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/exposure": {
+      "get": {
+        "operationId": "PositionsController_getExposure",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compute net/hedged volume, gross notional exposure, margin level %, and per-symbol average entry breakdown.",
+        "tags": [
+          "Positions & History (Phase 5)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/history": {
+      "get": {
+        "operationId": "PositionsController_getHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List paginated closed positions/deals for an owned account.",
+        "tags": [
+          "Positions & History (Phase 5)"
+        ]
+      }
+    },
+    "/api/v1/trading/safety-status": {
+      "get": {
+        "operationId": "TradingController_getSafetyStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return global/live trading safety switches, emergency stop, and provider readiness.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/admin/trading/emergency-disable": {
+      "post": {
+        "operationId": "TradingController_emergencyDisable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyToggleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Immediately halt all simulated and future trade previews/confirmations across instances.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/admin/trading/emergency-clear": {
+      "post": {
+        "operationId": "TradingController_emergencyClear",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyToggleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clear runtime emergency stop (SUPER_ADMIN only). Does NOT enable live trading.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/breakeven-policy/evaluate": {
+      "post": {
+        "operationId": "TradingController_evaluateBreakevenPolicy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateBreakevenPolicyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Evaluate an explicit Auto Breakeven policy against open positions (read-only; never executes trades automatically).",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/preview": {
+      "post": {
+        "operationId": "TradingController_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkActionPreviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Generate an expiring bulk TP/SL or close preview with broker stopsLevel/freezeLevel/lot validation. No order is executed.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/confirm": {
+      "post": {
+        "operationId": "TradingController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkActionConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm and execute a previewed action on a SIMULATED MOCK demo account only. Real/live accounts are strictly blocked.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/{actionId}/cancel": {
+      "post": {
+        "operationId": "TradingController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a previewed bulk trade action before execution.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/{actionId}/reconcile": {
+      "post": {
+        "operationId": "TradingController_reconcile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reconcile an ambiguous (NEEDS_RECONCILIATION) trade action against provider state without blind retry.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions": {
+      "get": {
+        "operationId": "TradingController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List paginated bulk trade actions for an owned account.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/{actionId}": {
+      "get": {
+        "operationId": "TradingController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retrieve a specific bulk trade action and per-ticket outcomes.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "HealthController_getHealth",
@@ -2138,9 +2769,9 @@
     }
   },
   "info": {
-    "title": "Bui & Help Trading WebApp API",
-    "description": "Versioned REST API contract for the separate `bui-help-frontend` Next.js/Vercel repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / IB Verification, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator). Default local market data source is SIMULATED MOCK data — never presented as live broker quotes. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
-    "version": "0.3.0",
+    "title": "City Trader Trading WebApp API",
+    "description": "Versioned REST API contract for the separate City Trader Next.js/Vercel frontend repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / IB Verification, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket). Default local market data source is SIMULATED MOCK data — never presented as live broker quotes. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
+    "version": "0.4.0",
     "contact": {}
   },
   "tags": [],
@@ -2636,6 +3267,226 @@
         },
         "required": [
           "positions"
+        ]
+      },
+      "ConnectAccountDto": {
+        "type": "object",
+        "properties": {
+          "accountLogin": {
+            "type": "string",
+            "example": "500123456",
+            "description": "MT5 account login ID (stored safely as string)."
+          },
+          "brokerServerCode": {
+            "type": "string",
+            "example": "MOCK-DEMO-01",
+            "default": "MOCK-DEMO-01"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "MOCK",
+              "LIRUNEX_OFFICIAL",
+              "METAAPI",
+              "MT5_BRIDGE"
+            ],
+            "default": "MOCK"
+          },
+          "accountLabel": {
+            "type": "string",
+            "example": "City Trader Demo Gold"
+          },
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "DEMO",
+              "LIVE",
+              "CENT_DEMO",
+              "CENT_LIVE"
+            ],
+            "default": "DEMO"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD",
+            "description": "Account currency (USD or USC for cent accounts)."
+          },
+          "credentialSecret": {
+            "type": "string",
+            "description": "Optional credential/investor secret for future authorized providers. Encrypted with AES-256-GCM; NEVER logged or returned. Not required for MOCK accounts."
+          },
+          "externalSecretRef": {
+            "type": "string",
+            "description": "Optional external vault/MetaApi secret reference ID."
+          },
+          "enableDemoSimulation": {
+            "type": "boolean",
+            "default": true,
+            "description": "Explicit opt-in for simulated MOCK demo bulk actions only. Always forced false for real/live accounts."
+          }
+        },
+        "required": [
+          "accountLogin"
+        ]
+      },
+      "EmergencyToggleDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Suspected broker quote anomaly — halting all execution."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "EvaluateBreakevenPolicyDto": {
+        "type": "object",
+        "properties": {
+          "triggerMode": {
+            "type": "string",
+            "enum": [
+              "PROFIT_POINTS",
+              "TP1_PRICE"
+            ],
+            "default": "PROFIT_POINTS"
+          },
+          "triggerPoints": {
+            "type": "number",
+            "example": 200,
+            "description": "Minimum floating profit points before moving SL to breakeven."
+          },
+          "tp1Price": {
+            "type": "number",
+            "example": 3632,
+            "description": "Explicit TP1 price trigger when triggerMode=TP1_PRICE."
+          },
+          "offsetPoints": {
+            "type": "object",
+            "default": 10,
+            "description": "Additional points beyond openPrice to lock in."
+          },
+          "onlyImproveStopLoss": {
+            "type": "object",
+            "default": true,
+            "description": "Never loosen an already-protected Stop Loss."
+          },
+          "positionTickets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "triggerMode"
+        ]
+      },
+      "SelectedTicketModificationDto": {
+        "type": "object",
+        "properties": {
+          "positionTicket": {
+            "type": "string",
+            "example": "9000010001"
+          },
+          "stopLoss": {
+            "type": "object",
+            "nullable": true
+          },
+          "takeProfit": {
+            "type": "object",
+            "nullable": true
+          },
+          "volume": {
+            "type": "number",
+            "description": "Optional partial close volume for CLOSE_SELECTED."
+          }
+        },
+        "required": [
+          "positionTicket"
+        ]
+      },
+      "BulkActionPreviewDto": {
+        "type": "object",
+        "properties": {
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "SET_ALL_BUY_TPSL",
+              "SET_ALL_SELL_TPSL",
+              "MODIFY_SELECTED",
+              "CLOSE_SELECTED",
+              "CLOSE_PROFIT_ONLY",
+              "CLOSE_ALL",
+              "AUTO_BREAKEVEN_TP1"
+            ]
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "example": "idem-preview-001",
+            "description": "Caller-supplied idempotency key to protect against duplicate execution."
+          },
+          "symbol": {
+            "type": "string",
+            "example": "XAUUSD"
+          },
+          "stopLoss": {
+            "type": "object",
+            "nullable": true,
+            "description": "Proposed SL for SET_ALL_BUY_TPSL / SET_ALL_SELL_TPSL."
+          },
+          "takeProfit": {
+            "type": "object",
+            "nullable": true,
+            "description": "Proposed TP for SET_ALL_BUY_TPSL / SET_ALL_SELL_TPSL."
+          },
+          "positionTickets": {
+            "description": "Explicit ticket IDs for MODIFY_SELECTED / CLOSE_SELECTED / AUTO_BREAKEVEN_TP1.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "modifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedTicketModificationDto"
+            }
+          },
+          "breakevenOffsetPoints": {
+            "type": "number",
+            "default": 0,
+            "description": "Offset in symbol points beyond openPrice when previewing AUTO_BREAKEVEN_TP1."
+          }
+        },
+        "required": [
+          "actionType",
+          "idempotencyKey"
+        ]
+      },
+      "BulkActionConfirmDto": {
+        "type": "object",
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "example": "idem-confirm-001",
+            "description": "Must match the preview idempotency key or uniquely identify this confirmation."
+          },
+          "confirm": {
+            "type": "boolean",
+            "example": true,
+            "description": "Must be explicitly true to confirm execution of a previewed simulated demo action."
+          }
+        },
+        "required": [
+          "previewId",
+          "idempotencyKey",
+          "confirm"
         ]
       }
     }

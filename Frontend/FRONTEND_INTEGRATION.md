@@ -265,3 +265,55 @@ function renderSignal(signal: SignalDto) {
 
 - **Always display a `SIMULATED / MOCK` badge** whenever `signal.isSimulated === true` or `keyLevels.isSimulated === true`.
 - **Never** treat a `PENDING`/`ACTIVE` signal as an executed MT5 trade, and always show the Risk Calculator disclaimer (`estimatedRisk` is not a guaranteed maximum loss).
+
+## 7. Phase 5: MT5 Accounts, Positions, Bulk TP/SL & `/account` WebSocket (City Trader)
+
+> **Safety Contract:** Live real-money broker execution is **DISABLED** (`GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `entitlements.tradeExecution=false`). All Phase 5 working flows operate strictly on **SIMULATED MOCK demo** accounts (`isSimulated: true`) in non-production environments. Official Lirunex API access remains unconfirmed; `LIRUNEX_OFFICIAL`, `METAAPI`, and `MT5_BRIDGE` return `503 PROVIDER_NOT_CONFIGURED`.
+
+### Key REST Endpoints (`OpenAPI v0.4.0`, 68 paths / 71 operations)
+
+- `GET /api/v1/trading/safety-status` — global/live trading switches & provider readiness
+- `GET /api/v1/accounts/providers/status` — broker provider capability status
+- `POST /api/v1/accounts/connect` — link a simulated `DEMO` (`USD`) or `CENT_DEMO` (`USC`) account (requires verified email; optional `credentialSecret` is AES-256-GCM encrypted and **never** returned)
+- `GET /api/v1/accounts` & `GET /api/v1/accounts/:id` — owned accounts only (`404` on cross-user access)
+- `POST /api/v1/accounts/:id/sync` — refresh balance, equity, margin, open positions, and closed history
+- `DELETE /api/v1/accounts/:id` — soft-delete account and purge stored credentials
+- `GET /api/v1/accounts/:id/positions?refresh=true&symbol=XAUUSD&side=BUY` — open positions, pending orders, and weighted average entry prices (`summary.averageBuyEntry` / `summary.averageSellEntry`, 5-decimal string precision)
+- `GET /api/v1/accounts/:id/exposure?refresh=true` — total buy/sell volume, `netVolume`, `hedgedVolume`, `netDirection`, `grossExposureNotional`, `marginLevelPercent`, and `bySymbol` breakdown
+- `GET /api/v1/accounts/:id/history?page=1&limit=20` — paginated closed positions/deals
+- `POST /api/v1/accounts/:id/breakeven-policy/evaluate` — read-only deterministic Auto Breakeven evaluator (`autonomousExecutionEnabled: false`; returns `eligibleTickets` for explicit preview/confirm)
+- `POST /api/v1/accounts/:id/bulk-actions/preview` — expiring preview with `stopsLevel`, `freezeLevel`, lot grid, and stale-data validation (`SET_ALL_BUY_TPSL`, `SET_ALL_SELL_TPSL`, `MODIFY_SELECTED`, `CLOSE_SELECTED` including partial close, `CLOSE_PROFIT_ONLY`, `CLOSE_ALL`, `AUTO_BREAKEVEN_TP1`)
+- `POST /api/v1/accounts/:id/bulk-actions/confirm` — requires `{ previewId, idempotencyKey, confirm: true }`; optimistic concurrency prevents duplicate execution; returns per-ticket results
+- `POST /api/v1/accounts/:id/bulk-actions/:actionId/cancel` — cancel unused preview
+- `POST /api/v1/accounts/:id/bulk-actions/:actionId/reconcile` — resolve `NEEDS_RECONCILIATION` actions against provider state (**never** blindly retry uncertain trades)
+- `GET /api/v1/accounts/:id/bulk-actions` & `GET /api/v1/accounts/:id/bulk-actions/:actionId` — list and inspect trade actions
+- `POST /api/v1/admin/trading/emergency-disable` (`ADMIN`/`SUPER_ADMIN`) & `POST /api/v1/admin/trading/emergency-clear` (`SUPER_ADMIN` only) — multi-instance runtime emergency halt switch (clearing never enables live trading)
+
+### Feature Status Matrix (Phase 5)
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Auth, RBAC, IB Verification, Signals, Key Levels, Risk Calc | **IMPLEMENTED** | Phases 1–4 preserved intact |
+| Accounts, Sync, Positions, Avg Entry, Exposure, History | **SIMULATED (`MOCK`)** | Strict tenant isolation (`404` IDOR protection) |
+| Bulk TP/SL, Partial Close, Close Profit/All, Breakeven Policy, Reconciliation | **SIMULATED (`MOCK`)** | Two-step Preview → Confirm; never auto-executes |
+| Emergency Execution Disable Switch | **IMPLEMENTED** | Halts simulated & future execution across instances |
+| Private `/account` Socket.IO | **IMPLEMENTED** | Ownership-gated rooms + session revocation disconnect |
+| Python MT5 Bridge + `MT5BridgeMarketDataProvider` | **BLOCKED_AWAITING_AUTHORIZED_DEMO_ACCOUNT** | Code & unit tests pass; local terminal is logged into a `REAL` account (`trade_mode_code: 2`), not `DEMO` |
+| Official Lirunex API, MetaApi Cloud, Live Trading | **UNAVAILABLE / DISABLED** | `503 PROVIDER_NOT_CONFIGURED`; `tradeExecution=false` |
+| Economic Calendar, Telegram Bot, Trading Journal | **UNAVAILABLE (Phase 6)** | Not started |
+
+### Private `/account` Socket.IO Namespace
+
+- Connect with `io(NEXT_PUBLIC_WS_URL + '/account', { auth: { token: accessToken } })`
+- Emit `account:subscribe` `{ accountId }` (ownership verified server-side; cross-tenant attempts return `{ ok: false, error: { code: 'ACCOUNT_NOT_FOUND' } }`)
+- Ack includes `{ ok, accountId, serverEpoch, latestSequence, isSimulated, account, positions }`
+- Listen for `account:updated`, `account:positions`, `account:trade-action`, `account:deleted`, `account:status`, and `account:error`
+- On `account:deleted` or session revocation, the server removes/disconnects the socket immediately.
+
+### UI Requirements for City Trader Frontend
+
+- Render a persistent **DEMO / SIMULATED** badge when `account.isSimulated === true`.
+- Never request MT5 master/trading passwords for IB verification or `MOCK` demo linking.
+- Display the two-step **Preview → Review Skipped/Invalid Tickets → Explicit Confirm** dialog with a countdown to `previewExpiresAt`.
+- If an action returns `status: "NEEDS_RECONCILIATION"`, disable automatic retry and show a **Reconcile Status** button calling `POST .../reconcile`.
+- Preserve MT5 ticket IDs as **strings** (never `Number(ticket)`).
