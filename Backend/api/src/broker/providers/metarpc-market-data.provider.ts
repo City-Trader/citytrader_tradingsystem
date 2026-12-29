@@ -11,7 +11,12 @@ import {
 import { RawTickInput, getBucketCloseTimeMsc } from '@bui-help/trading-core';
 import { HttpStatus, Logger } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception';
+import {
+  MetaRpcOperationalMetrics,
+  MetricsService,
+} from '../../common/metrics/metrics.service';
 import { AppConfigService } from '../../config/app-config.service';
+import { CacheAndEventBus } from '../../redis/event-bus.interface';
 import {
   ConnectionListener,
   MarketDataProvider,
@@ -30,6 +35,12 @@ import {
   MetaRpcTimeframeCode,
   redactMetaRpcSecretText,
 } from '../metarpc/metarpc-client.interface';
+import { MetaRpcRateLimiterMetrics } from '../metarpc/metarpc-rate-limiter.service';
+import {
+  SymbolCacheMetrics,
+  SymbolSpecCache,
+  hashSymbolCacheTerminalScope,
+} from '../metarpc/metarpc-symbol-cache.util';
 import {
   BrokerConfirmedQuoteSession,
   buildMetaRpcTradingSession,
@@ -85,11 +96,15 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
   private readonly subscribedSymbols = new Set<string>();
   private readonly cachedSpecs = new Map<string, SymbolSpecDto>();
   private readonly cachedBrokerSessions = new Map<string, BrokerConfirmedQuoteSession | null>();
+  private readonly symbolCache: SymbolSpecCache;
 
   private state: ConnectionState;
   private connected = false;
   private hasConnectedOnce = false;
   private resolvedBrokerServer: string;
+  private activeTerminalId: string | null = null;
+  private cachedScopeServer: string | null = null;
+  private cachedScopeHash: string | null = null;
   private lastAccountInfo: MetaRpcAccountInfo | null = null;
   private lastMessage: string;
   private lastFreshTickMs: number | null = null;
@@ -105,8 +120,11 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
     private readonly config: AppConfigService,
     private readonly client: MetaRpcReadOnlyClient,
     private readonly lockService: MetaRpcTerminalLockService,
+    bus?: CacheAndEventBus,
+    private readonly metrics?: MetricsService,
   ) {
     this.resolvedBrokerServer = config.metarpcServer || config.marketBrokerServer;
+    this.symbolCache = new SymbolSpecCache(config.metarpcSymbolCacheTtlSec, bus);
     if (!config.metarpcConfigured || client.adapterKind === 'UNAVAILABLE_LICENSE_GATE') {
       this.state = ConnectionState.UNCONFIGURED;
       this.lastMessage =
@@ -216,8 +234,25 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
 
       this.lastAccountInfo = info;
       this.resolvedBrokerServer = info.server;
+      const newScopeHash = hashSymbolCacheTerminalScope(info.server, terminalId);
+      if (
+        (this.cachedScopeServer !== null && this.cachedScopeServer !== info.server) ||
+        (this.cachedScopeHash !== null && this.cachedScopeHash !== newScopeHash)
+      ) {
+        await this.symbolCache.invalidateScope({
+          provider: this.providerType,
+          brokerServer: this.cachedScopeServer ?? undefined,
+          terminalScopeHash: this.cachedScopeHash ?? undefined,
+        });
+        this.cachedSpecs.clear();
+        this.cachedBrokerSessions.clear();
+      }
+      this.activeTerminalId = terminalId;
+      this.cachedScopeServer = info.server;
+      this.cachedScopeHash = newScopeHash;
       this.connected = true;
       this.reconnectAttempts = 0;
+      this.pushOperationalMetrics();
 
       const wasReconnect = this.hasConnectedOnce;
       this.hasConnectedOnce = true;
@@ -274,7 +309,36 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
     }
   }
 
+  public getSymbolCacheMetrics(): SymbolCacheMetrics {
+    return this.symbolCache.getMetrics();
+  }
+
+  public getOperationalMetrics(): Partial<MetaRpcOperationalMetrics> {
+    const cache = this.symbolCache.getMetrics();
+    const rl = this.getClientRateLimiterMetrics();
+    return {
+      symbolCacheHits: cache.hits,
+      symbolCacheMisses: cache.misses,
+      symbolCacheInFlightCoalesced: cache.inFlightCoalesced,
+      symbolCacheStaleServes: cache.staleServes,
+      symbolCacheLastRefreshAtMs: cache.lastRefreshAtMs,
+      ...(rl
+        ? {
+            requestsPerMinute: rl.requestsPerMinute,
+            requestsByEndpoint: rl.requestsByEndpoint,
+            rateLimitRejectionsLocal: rl.rateLimitRejectionsLocal,
+            rateLimitRejectionsProvider: rl.rateLimitRejectionsProvider,
+            rateLimitRejectionsRedis: rl.rateLimitRejectionsRedis,
+            pendingQueueSize: rl.pendingQueueSize,
+            lastLatencyMs: rl.lastLatencyMs,
+            avgLatencyMs: rl.avgLatencyMs,
+          }
+        : {}),
+    };
+  }
+
   public getHealth(): ProviderHealth {
+    this.pushOperationalMetrics();
     const effectiveState = this.computeEffectiveConnectionState();
     return {
       connected: this.connected,
@@ -300,13 +364,10 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
       for (const canonicalRaw of enabledSymbols) {
         const canonical = canonicalRaw.trim().toUpperCase();
         if (!canonical) continue;
-        const brokerSymbol = resolveBrokerSymbol(canonical, symbolMap);
-        const params = await this.client.getSymbolParams(brokerSymbol);
-        if (!params) continue;
-        const brokerSession = await this.resolveBrokerQuoteSession(brokerSymbol);
-        const spec = mapMetaRpcSymbolSpec(params, canonical, this.resolvedBrokerServer, brokerSession);
-        this.cachedSpecs.set(canonical, spec);
-        results.push(spec);
+        const spec = await this.getSymbol(canonical);
+        if (spec) {
+          results.push(spec);
+        }
       }
       return results;
     }
@@ -315,9 +376,14 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
     for (const p of all) {
       const canonical = resolveCanonicalSymbol(p.name, symbolMap);
       const spec = mapMetaRpcSymbolSpec(p, canonical, this.resolvedBrokerServer);
-      this.cachedSpecs.set(canonical, spec);
-      results.push(spec);
+      const identity = this.buildSymbolCacheIdentity(canonical);
+      const cached = await this.symbolCache.put(identity, spec);
+      if (cached) {
+        this.cachedSpecs.set(canonical, spec);
+      }
+      results.push({ ...spec, isStaleSpec: false });
     }
+    this.pushOperationalMetrics();
     return results;
   }
 
@@ -326,20 +392,26 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
     this.assertConnected();
     const canonical = canonicalSymbol.trim().toUpperCase();
     const brokerSymbol = resolveBrokerSymbol(canonical, this.config.metarpcSymbolMap);
-    const params = await this.client.getSymbolParams(brokerSymbol);
-    if (!params) {
-      return this.cachedSpecs.get(canonical) ?? null;
+    const identity = this.buildSymbolCacheIdentity(canonical);
+
+    const spec = await this.symbolCache.getOrFetch(identity, async () => {
+      const params = await this.client.getSymbolParams(brokerSymbol);
+      if (!params) {
+        return null;
+      }
+      const brokerSession = await this.resolveBrokerQuoteSession(brokerSymbol);
+      return mapMetaRpcSymbolSpec(params, canonical, this.resolvedBrokerServer, brokerSession);
+    });
+
+    if (spec && !spec.isStaleSpec) {
+      this.cachedSpecs.set(canonical, spec);
     }
-    const brokerSession = await this.resolveBrokerQuoteSession(brokerSymbol);
-    const spec = mapMetaRpcSymbolSpec(params, canonical, this.resolvedBrokerServer, brokerSession);
-    this.cachedSpecs.set(canonical, spec);
+    this.pushOperationalMetrics();
     return spec;
   }
 
   public async getTradingSession(canonicalSymbol: string): Promise<TradingSessionConfig | null> {
-    const spec =
-      this.cachedSpecs.get(canonicalSymbol.trim().toUpperCase()) ??
-      (await this.getSymbol(canonicalSymbol));
+    const spec = await this.getSymbol(canonicalSymbol);
     return spec?.tradingSessions ?? null;
   }
 
@@ -700,6 +772,36 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
       this.config.metarpcInvestorPassword,
       this.config.metarpcTerminalId,
     ]);
+  }
+
+  private buildSymbolCacheIdentity(canonicalSymbol: string) {
+    const brokerServer = this.resolvedBrokerServer || this.config.metarpcServer || 'unknown';
+    const terminalScopeHash =
+      this.cachedScopeServer === brokerServer && this.cachedScopeHash
+        ? this.cachedScopeHash
+        : hashSymbolCacheTerminalScope(
+            brokerServer,
+            this.activeTerminalId || this.config.metarpcTerminalId || this.config.metarpcLogin || 'default',
+          );
+    return {
+      provider: this.providerType,
+      brokerServer,
+      terminalScopeHash,
+      canonicalSymbol: canonicalSymbol.trim().toUpperCase(),
+    };
+  }
+
+  private getClientRateLimiterMetrics(): MetaRpcRateLimiterMetrics | null {
+    const candidate = this.client as {
+      getRateLimiterMetrics?: () => MetaRpcRateLimiterMetrics | null;
+    };
+    return typeof candidate.getRateLimiterMetrics === 'function'
+      ? candidate.getRateLimiterMetrics()
+      : null;
+  }
+
+  private pushOperationalMetrics(): void {
+    this.metrics?.updateMetaRpcMetrics(this.getOperationalMetrics());
   }
 
   private emitConnection(event: {

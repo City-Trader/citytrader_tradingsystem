@@ -133,6 +133,9 @@ export const envValidationSchema = Joi.object({
   METARPC_LOCK_TTL_SEC: Joi.number().integer().min(10).max(300).default(30),
   METARPC_LOCK_RENEW_MS: Joi.number().integer().min(2000).max(120000).default(10000),
   METARPC_HISTORY_MAX_LOOKBACK_DAYS: Joi.number().integer().min(1).max(365).default(90),
+  METARPC_SYMBOL_CACHE_TTL_SEC: Joi.number().integer().min(10).max(86400).default(600),
+  METARPC_REST_MAX_REQUESTS_PER_MINUTE: Joi.number().integer().min(10).max(300).default(240),
+  METARPC_REST_RESERVED_RPM: Joi.number().integer().min(0).max(120).default(30),
 
   // Phase 4: Signal Engine, Key Levels & Risk Management
   SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY: Joi.boolean().default(false),
@@ -140,6 +143,7 @@ export const envValidationSchema = Joi.object({
   SIGNALS_REPLAY_BUFFER_SIZE: Joi.number().integer().min(50).max(5000).default(500),
   SIGNAL_EVAL_ON_CANDLE_CLOSE_ONLY: Joi.boolean().default(true),
   KEY_LEVELS_MIN_PREV_SESSION_BARS: Joi.number().integer().min(1).max(1440).default(1),
+  KEY_LEVELS_RECOMPUTE_INTERVAL_MS: Joi.number().integer().min(250).max(60000).default(2000),
   RISK_USD_TO_USC_RATE: Joi.number().positive().default(100),
 
   // Phase 5: MT5 Account Management & Simulated Demo Trade Manager
@@ -186,6 +190,7 @@ export const envValidationSchema = Joi.object({
   GLOBAL_TRADING_ENABLED: Joi.boolean().default(false),
   LIVE_TRADING_ENABLED: Joi.boolean().default(false),
   LIVE_TRADING_ACK: Joi.string().allow('').default(''),
+  METRICS_TOKEN: Joi.string().allow('').default(''),
 })
   .custom((env: Record<string, unknown>, helpers) => {
     const isProd = env.NODE_ENV === 'production';

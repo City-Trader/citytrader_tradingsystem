@@ -60,6 +60,10 @@ export interface SymbolSpecDto {
   commissionPerLot: string;
   priceBasis: PriceBasis;
   isMockSpec: boolean;
+  /** True when serving an expired cached spec because upstream refresh failed. */
+  isStaleSpec?: boolean;
+  /** ISO UTC timestamp of when this specification was last freshly fetched from upstream. */
+  specFetchedAt?: string;
   isEnabled: boolean;
   minEntitlementTier: EntitlementTier;
   tradingSessions: TradingSessionConfig;

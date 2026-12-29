@@ -34,6 +34,10 @@ export class AppConfigService {
     return this.config.get<boolean>('SWAGGER_ENABLED', !this.isProduction);
   }
 
+  get metricsToken(): string {
+    return this.config.get<string>('METRICS_TOKEN', '').trim();
+  }
+
   get corsOrigins(): string[] {
     return this.config
       .get<string>('CORS_ORIGINS', 'http://localhost:3000')
@@ -353,6 +357,10 @@ export class AppConfigService {
     return this.config.get<number>('KEY_LEVELS_MIN_PREV_SESSION_BARS', 1);
   }
 
+  get keyLevelsRecomputeIntervalMs(): number {
+    return this.config.get<number>('KEY_LEVELS_RECOMPUTE_INTERVAL_MS', 2000);
+  }
+
   get riskUsdToUscRate(): number {
     return this.config.get<number>('RISK_USD_TO_USC_RATE', 100);
   }
@@ -480,6 +488,18 @@ export class AppConfigService {
 
   get metarpcHistoryMaxLookbackDays(): number {
     return this.config.get<number>('METARPC_HISTORY_MAX_LOOKBACK_DAYS', 90);
+  }
+
+  get metarpcSymbolCacheTtlSec(): number {
+    return this.config.get<number>('METARPC_SYMBOL_CACHE_TTL_SEC', 600);
+  }
+
+  get metarpcRestMaxRequestsPerMinute(): number {
+    return this.config.get<number>('METARPC_REST_MAX_REQUESTS_PER_MINUTE', 240);
+  }
+
+  get metarpcRestReservedRpm(): number {
+    return this.config.get<number>('METARPC_REST_RESERVED_RPM', 30);
   }
 
   get metarpcConfigured(): boolean {

@@ -1,6 +1,8 @@
 import { MarketDataProviderType } from '@bui-help/shared-types';
 import { Global, Module } from '@nestjs/common';
+import { MetricsService } from '../common/metrics/metrics.service';
 import { AppConfigService } from '../config/app-config.service';
+import { CACHE_EVENT_BUS, CacheAndEventBus } from '../redis/event-bus.interface';
 import { IB_VERIFICATION_PROVIDER } from './interfaces/ib-verification-provider.interface';
 import { MARKET_DATA_PROVIDER } from './interfaces/market-data-provider.interface';
 import { TRADING_ACCOUNT_PROVIDER } from './interfaces/trading-account-provider.interface';
@@ -9,6 +11,7 @@ import {
   MetaRpcReadOnlyClient,
   MetaRpcSdkUnavailableAdapter,
 } from './metarpc/metarpc-client.interface';
+import { MetaRpcRateLimiterService } from './metarpc/metarpc-rate-limiter.service';
 import { MetaRpcRestReadOnlyAdapter } from './metarpc/metarpc-rest-readonly.adapter';
 import { MetaRpcTerminalLockService } from './metarpc/metarpc-terminal-lock.service';
 import {
@@ -37,21 +40,33 @@ import { CredentialVaultService } from './services/credential-vault.service';
 @Module({
   providers: [
     MetaRpcTerminalLockService,
+    MetaRpcRateLimiterService,
     {
       provide: METARPC_CLIENT_ADAPTER,
-      inject: [AppConfigService],
-      useFactory: (config: AppConfigService): MetaRpcReadOnlyClient =>
+      inject: [AppConfigService, MetaRpcRateLimiterService],
+      useFactory: (
+        config: AppConfigService,
+        rateLimiter: MetaRpcRateLimiterService,
+      ): MetaRpcReadOnlyClient =>
         config.metarpcEnabled && config.metarpcConfigured
-          ? new MetaRpcRestReadOnlyAdapter(config)
+          ? new MetaRpcRestReadOnlyAdapter(config, { rateLimiter })
           : new MetaRpcSdkUnavailableAdapter(),
     },
     {
       provide: MARKET_DATA_PROVIDER,
-      inject: [AppConfigService, METARPC_CLIENT_ADAPTER, MetaRpcTerminalLockService],
+      inject: [
+        AppConfigService,
+        METARPC_CLIENT_ADAPTER,
+        MetaRpcTerminalLockService,
+        CACHE_EVENT_BUS,
+        MetricsService,
+      ],
       useFactory: (
         config: AppConfigService,
         metaRpcClient: MetaRpcReadOnlyClient,
         lockService: MetaRpcTerminalLockService,
+        bus: CacheAndEventBus,
+        metrics: MetricsService,
       ) => {
         switch (config.marketDataProvider) {
           case MarketDataProviderType.LIRUNEX_OFFICIAL:
@@ -63,7 +78,7 @@ import { CredentialVaultService } from './services/credential-vault.service';
               ? new LiveMT5BridgeMarketDataProvider(config)
               : new MT5BridgeMarketDataProvider(config.marketBrokerServer);
           case MarketDataProviderType.METARPC:
-            return new MetaRpcMarketDataProvider(config, metaRpcClient, lockService);
+            return new MetaRpcMarketDataProvider(config, metaRpcClient, lockService, bus, metrics);
           case MarketDataProviderType.MOCK:
           default:
             return new MockMarketDataProvider(config);
@@ -118,6 +133,7 @@ import { CredentialVaultService } from './services/credential-vault.service';
     TRADING_ACCOUNT_PROVIDER,
     METARPC_CLIENT_ADAPTER,
     MetaRpcTerminalLockService,
+    MetaRpcRateLimiterService,
     CredentialVaultService,
     MockTradingAccountProvider,
   ],
