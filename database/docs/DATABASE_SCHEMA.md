@@ -108,9 +108,9 @@ The `priceBasis` column (`BID`, `ASK`, `LAST`) records which quote side built th
 
 ## Migration & Seed Safety
 
-- Migration SQL is stored under `packages/database/prisma/migrations/20261228000000_init/migration.sql`.
+- Migration SQL is stored under `database/prisma/migrations/20261228000000_init/migration.sql`.
 - Never run `prisma migrate reset` or destructive SQL against shared/production environments.
-- `packages/database/prisma/seed.ts` is idempotent (`upsert`) and inserts only:
+- `database/prisma/seed.ts` is idempotent (`upsert`) and inserts only:
   - Standard RBAC roles (`USER`, `IB_VERIFIED_MEMBER`, `ADMIN`, `SUPER_ADMIN`)
   - Clearly labeled `MOCK-DEMO-01` broker server
   - `XAUUSD` mock symbol specification (`isMockSpec: true`)

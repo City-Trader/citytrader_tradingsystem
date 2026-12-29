@@ -124,6 +124,14 @@ enum SignalSource {
   MANUAL
 }
 
+enum StrategyStatus {
+  DRAFT
+  APPROVED
+  ACTIVE
+  DISABLED
+  ARCHIVED
+}
+
 enum PositionSide {
   BUY
   SELL
@@ -522,57 +530,121 @@ model Candle {
 // ============================================================================
 
 model SignalStrategyVersion {
-  id                 String    @id @default(uuid()) @db.Uuid
-  code               String    @db.VarChar(64)
-  version            String    @db.VarChar(32)
-  name               String    @db.VarChar(120)
-  description        String?   @db.Text
-  configJson         Json      @map("config_json")
-  requiresOwnerRules Boolean   @default(true) @map("requires_owner_rules")
-  isActive           Boolean   @default(false) @map("is_active")
-  approvedById       String?   @map("approved_by_id") @db.Uuid
-  approvedAt         DateTime? @map("approved_at") @db.Timestamptz(3)
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                 String         @id @default(uuid()) @db.Uuid
+  code               String         @db.VarChar(64)
+  version            String         @db.VarChar(32)
+  name               String         @db.VarChar(120)
+  description        String?        @db.Text
+  status             StrategyStatus @default(DRAFT)
+  symbols            String[]       @default(["XAUUSD"])
+  timeframes         String[]       @default(["M5"])
+  executionMode      String         @default("CANDLE_CLOSE") @map("execution_mode") @db.VarChar(32)
+  simulationOnly     Boolean        @default(true) @map("simulation_only")
+  isTestFixture      Boolean        @default(false) @map("is_test_fixture")
+  configJson         Json           @map("config_json")
+  requiresOwnerRules Boolean        @default(true) @map("requires_owner_rules")
+  isActive           Boolean        @default(false) @map("is_active")
+  approvedById       String?        @map("approved_by_id") @db.Uuid
+  approvedAt         DateTime?      @map("approved_at") @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   signals Signal[]
 
   @@unique([code, version])
+  @@index([status, isActive])
   @@map("signal_strategy_versions")
 }
 
 model Signal {
-  id                String          @id @default(uuid()) @db.Uuid
-  strategyVersionId String          @map("strategy_version_id") @db.Uuid
-  brokerServerId    String          @map("broker_server_id") @db.Uuid
-  symbol            String          @db.VarChar(32)
+  id                String                 @id @default(uuid()) @db.Uuid
+  strategyVersionId String                 @map("strategy_version_id") @db.Uuid
+  brokerServerId    String                 @map("broker_server_id") @db.Uuid
+  provider          MarketDataProviderType @default(MOCK)
+  symbol            String                 @db.VarChar(32)
+  brokerSymbol      String                 @default("") @map("broker_symbol") @db.VarChar(64)
   timeframe         Timeframe
+  priceBasis        PriceBasis             @default(BID) @map("price_basis")
+  entryMode         String                 @default("CANDLE_CLOSE") @map("entry_mode") @db.VarChar(32)
   direction         SignalDirection
-  status            SignalStatus    @default(PENDING)
-  source            SignalSource    @default(STRATEGY_ENGINE)
-  pdh               Decimal?        @db.Decimal(18, 8)
-  pdl               Decimal?        @db.Decimal(18, 8)
-  mlp               Decimal?        @db.Decimal(18, 8)
-  entryLow          Decimal?        @map("entry_low") @db.Decimal(18, 8)
-  entryHigh         Decimal?        @map("entry_high") @db.Decimal(18, 8)
-  stopLoss          Decimal?        @map("stop_loss") @db.Decimal(18, 8)
-  tp1               Decimal?        @db.Decimal(18, 8)
-  tp2               Decimal?        @db.Decimal(18, 8)
-  averageEntryRef   Decimal?        @map("average_entry_ref") @db.Decimal(18, 8)
-  sessionDate       DateTime        @map("session_date") @db.Timestamptz(3)
-  expiresAt         DateTime?       @map("expires_at") @db.Timestamptz(3)
-  dedupeKey         String          @unique @map("dedupe_key") @db.VarChar(180)
-  statusHistoryJson Json            @map("status_history_json")
-  metadataJson      Json?           @map("metadata_json")
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  status            SignalStatus           @default(PENDING)
+  source            SignalSource           @default(STRATEGY_ENGINE)
+  pdh               Decimal?               @db.Decimal(18, 8)
+  pdl               Decimal?               @db.Decimal(18, 8)
+  mlp               Decimal?               @db.Decimal(18, 8)
+  entryPrice        Decimal?               @map("entry_price") @db.Decimal(18, 8)
+  entryLow          Decimal?               @map("entry_low") @db.Decimal(18, 8)
+  entryHigh         Decimal?               @map("entry_high") @db.Decimal(18, 8)
+  stopLoss          Decimal?               @map("stop_loss") @db.Decimal(18, 8)
+  tp1               Decimal?               @db.Decimal(18, 8)
+  tp2               Decimal?               @db.Decimal(18, 8)
+  averageEntryRef   Decimal?               @map("average_entry_ref") @db.Decimal(18, 8)
+  sessionDate       DateTime               @map("session_date") @db.Timestamptz(3)
+  sourceCandleTime  DateTime?              @map("source_candle_time") @db.Timestamptz(3)
+  sourceEventId     String?                @map("source_event_id") @db.VarChar(180)
+  activatedAt       DateTime?              @map("activated_at") @db.Timestamptz(3)
+  expiresAt         DateTime?              @map("expires_at") @db.Timestamptz(3)
+  closedAt          DateTime?              @map("closed_at") @db.Timestamptz(3)
+  isSimulated       Boolean                @default(true) @map("is_simulated")
+  dataQualityStatus String                 @default("COMPLETE") @map("data_quality_status") @db.VarChar(32)
+  dedupeKey         String                 @unique @map("dedupe_key") @db.VarChar(180)
+  version           Int                    @default(1)
+  statusHistoryJson Json                   @map("status_history_json")
+  metadataJson      Json?                  @map("metadata_json")
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  strategyVersion SignalStrategyVersion @relation(fields: [strategyVersionId], references: [id], onDelete: Restrict)
-  brokerServer    BrokerServer          @relation(fields: [brokerServerId], references: [id], onDelete: Restrict)
+  strategyVersion SignalStrategyVersion  @relation(fields: [strategyVersionId], references: [id], onDelete: Restrict)
+  brokerServer    BrokerServer           @relation(fields: [brokerServerId], references: [id], onDelete: Restrict)
+  lifecycleEvents SignalLifecycleEvent[]
+  outboxEvents    SignalOutboxEvent[]
 
   @@index([symbol, status, createdAt(sort: Desc)])
+  @@index([symbol, timeframe, status, createdAt(sort: Desc)])
   @@index([strategyVersionId, sessionDate])
   @@map("signals")
+}
+
+model SignalLifecycleEvent {
+  id              String        @id @default(uuid()) @db.Uuid
+  signalId        String        @map("signal_id") @db.Uuid
+  sequence        BigInt        @default(autoincrement())
+  fromStatus      SignalStatus? @map("from_status")
+  toStatus        SignalStatus  @map("to_status")
+  triggerPrice    Decimal?      @map("trigger_price") @db.Decimal(18, 8)
+  sourceTimestamp DateTime      @map("source_timestamp") @db.Timestamptz(3)
+  sourceEventId   String        @map("source_event_id") @db.VarChar(180)
+  reason          String        @db.VarChar(255)
+  isSimulated     Boolean       @default(true) @map("is_simulated")
+  metadataJson    Json?         @map("metadata_json")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  signal Signal @relation(fields: [signalId], references: [id], onDelete: Cascade)
+
+  @@unique([signalId, sourceEventId, toStatus])
+  @@index([signalId, sequence])
+  @@map("signal_lifecycle_events")
+}
+
+model SignalOutboxEvent {
+  id              String    @id @default(uuid()) @db.Uuid
+  sequence        BigInt    @unique @default(autoincrement())
+  signalId        String    @map("signal_id") @db.Uuid
+  eventType       String    @map("event_type") @db.VarChar(64)
+  symbol          String    @db.VarChar(32)
+  timeframe       Timeframe
+  strategyCode    String    @map("strategy_code") @db.VarChar(64)
+  payloadJson     Json      @map("payload_json")
+  publishedAt     DateTime? @map("published_at") @db.Timestamptz(3)
+  publishAttempts Int       @default(0) @map("publish_attempts")
+  lastError       String?   @map("last_error") @db.Text
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  signal Signal @relation(fields: [signalId], references: [id], onDelete: Cascade)
+
+  @@index([publishedAt, sequence])
+  @@index([symbol, timeframe, sequence])
+  @@map("signal_outbox_events")
 }
 
 // ============================================================================
