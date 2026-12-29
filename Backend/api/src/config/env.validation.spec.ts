@@ -1,4 +1,5 @@
 import { envValidationSchema } from './env.validation';
+import { createSwaggerAuthMiddleware, parseTrustProxy } from './swagger-auth.util';
 
 describe('envValidationSchema production guardrails', () => {
   const validProdEnv = {
@@ -166,5 +167,170 @@ describe('envValidationSchema production guardrails', () => {
         METARPC_SYMBOL_MAP_JSON: '{"XAUUSD":"XAUUSDm"}',
       }).error,
     ).toBeUndefined();
+  });
+
+  it('enforces Phase 7E staging hardening, trust proxy, Swagger token, and dev seed guardrails', () => {
+    const validStagingEnv = {
+      ...validProdEnv,
+      NODE_ENV: 'staging',
+      SWAGGER_ENABLED: true,
+      SWAGGER_PROTECT_TOKEN: 'staging-swagger-token-2026-secure',
+      TRUST_PROXY: '1',
+      HTTP_JSON_LIMIT: '1mb',
+      SEED_DEV_ACCOUNTS: false,
+      DEMO_SIMULATED_TRADING_ENABLED: false,
+      CREDENTIAL_ENCRYPTION_KEY: 'staging-aes-256-gcm-encryption-key-32plus-chars!',
+    };
+
+    expect(envValidationSchema.validate(validStagingEnv).error).toBeUndefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, TRUST_PROXY: 'loopback' }).error,
+    ).toBeUndefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, TRUST_PROXY: 'true' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, TRUST_PROXY: '*' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, SWAGGER_PROTECT_TOKEN: 'too-short' })
+        .error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, HTTP_JSON_LIMIT: 'unlimited' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, SEED_DEV_ACCOUNTS: true }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, MARKET_STORE_DRIVER: 'memory' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, CACHE_DRIVER: 'memory' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, MARKET_WS_PUBLIC_MOCK: true }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, EMAIL_PROVIDER: 'DEV' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, CORS_ORIGINS: '*' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, CREDENTIAL_ENCRYPTION_KEY: 'short' })
+        .error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validStagingEnv, JWT_ACCESS_SECRET: 'short-secret' })
+        .error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({
+        ...validStagingEnv,
+        JWT_REFRESH_SECRET: validStagingEnv.JWT_ACCESS_SECRET,
+      }).error,
+    ).toBeDefined();
+
+    // Production also rejects SEED_DEV_ACCOUNTS=true.
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, SEED_DEV_ACCOUNTS: true }).error,
+    ).toBeDefined();
+
+    // Development requires DEV_SEED_PASSWORD (>= 12 chars) when SEED_DEV_ACCOUNTS=true.
+    expect(
+      envValidationSchema.validate({ NODE_ENV: 'development', SEED_DEV_ACCOUNTS: true }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({
+        NODE_ENV: 'development',
+        SEED_DEV_ACCOUNTS: true,
+        DEV_SEED_PASSWORD: 'short',
+      }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({
+        NODE_ENV: 'development',
+        SEED_DEV_ACCOUNTS: true,
+        DEV_SEED_PASSWORD: 'StrongLocalDevPassword!2026',
+      }).error,
+    ).toBeUndefined();
+  });
+
+  it('parses explicit trust proxy settings and enforces constant-time Swagger token protection', () => {
+    expect(parseTrustProxy('')).toBeNull();
+    expect(parseTrustProxy('false')).toBeNull();
+    expect(parseTrustProxy('1')).toBe(1);
+    expect(parseTrustProxy('loopback')).toBe('loopback');
+    expect(parseTrustProxy('10.0.0.1, 172.16.0.0/12')).toEqual(['10.0.0.1', '172.16.0.0/12']);
+
+    const mw = createSwaggerAuthMiddleware('secret-swagger-token-123456');
+    const makeRes = () => {
+      const state = { status: 200, body: null as unknown };
+      const res = {
+        status(code: number) {
+          state.status = code;
+          return res;
+        },
+        json(payload: unknown) {
+          state.body = payload;
+          return res;
+        },
+      };
+      return { res, state };
+    };
+
+    // Missing token -> 401
+    {
+      const { res, state } = makeRes();
+      const next = jest.fn();
+      mw({ headers: {} } as never, res as never, next);
+      expect(state.status).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+    }
+    // Wrong token -> 401
+    {
+      const { res, state } = makeRes();
+      const next = jest.fn();
+      mw(
+        { headers: { authorization: 'Bearer wrong-token-1234567890123' } } as never,
+        res as never,
+        next,
+      );
+      expect(state.status).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+    }
+    // Length mismatch -> 401
+    {
+      const { res, state } = makeRes();
+      const next = jest.fn();
+      mw({ headers: { 'x-swagger-token': 'short' } } as never, res as never, next);
+      expect(state.status).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+    }
+    // Valid Bearer -> next()
+    {
+      const { res, state } = makeRes();
+      const next = jest.fn();
+      mw(
+        { headers: { authorization: 'Bearer secret-swagger-token-123456' } } as never,
+        res as never,
+        next,
+      );
+      expect(state.status).toBe(200);
+      expect(next).toHaveBeenCalledTimes(1);
+    }
+    // Valid X-Swagger-Token -> next()
+    {
+      const { res, state } = makeRes();
+      const next = jest.fn();
+      mw(
+        { headers: { 'x-swagger-token': 'secret-swagger-token-123456' } } as never,
+        res as never,
+        next,
+      );
+      expect(state.status).toBe(200);
+      expect(next).toHaveBeenCalledTimes(1);
+    }
   });
 });
