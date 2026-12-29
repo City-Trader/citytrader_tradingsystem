@@ -49,7 +49,8 @@ Preserved untouched:
 | `METARPC_INVESTOR_PASSWORD` | `""` | Read-only investor password (preferred over trading password) |
 | `METARPC_SYMBOL_MAP_JSON` | `{}` | JSON map `{ "XAUUSD": "<brokerSuffixSymbol>" }` |
 | `METARPC_CALL_TIMEOUT_MS` | `10000` | Unary gRPC call deadline |
-| `METARPC_RECONNECT_MAX_MS` | `30000` | Max exponential backoff delay |
+| `METARPC_RECONNECT_MAX_MS` | `30000` | Max exponential backoff delay (`±20%` jitter applied) |
+| `METARPC_MAX_RECONNECT_ATTEMPTS` | `10` | Bounded retry cap before staying `DISCONNECTED` |
 | `METARPC_LOCK_TTL_SEC` | `30` | Distributed terminal ownership lock TTL |
 | `METARPC_LOCK_RENEW_MS` | `10000` | Lock heartbeat interval |
 | `METARPC_HISTORY_MAX_LOOKBACK_DAYS` | `90` | Bounded open-time overlap cap for history sync |

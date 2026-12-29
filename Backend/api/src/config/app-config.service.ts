@@ -466,6 +466,10 @@ export class AppConfigService {
     return this.config.get<number>('METARPC_RECONNECT_MAX_MS', 30000);
   }
 
+  get metarpcMaxReconnectAttempts(): number {
+    return this.config.get<number>('METARPC_MAX_RECONNECT_ATTEMPTS', 10);
+  }
+
   get metarpcLockTtlSec(): number {
     return this.config.get<number>('METARPC_LOCK_TTL_SEC', 30);
   }

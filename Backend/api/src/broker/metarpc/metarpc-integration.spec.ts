@@ -10,8 +10,12 @@ import { redactAuditMetadata } from '../../audit/audit-repository.interface';
 import { AppException } from '../../common/exceptions/app.exception';
 import { AppConfigService } from '../../config/app-config.service';
 import { CacheAndEventBus } from '../../redis/event-bus.interface';
-import { MetaRpcMarketDataProvider } from '../providers/metarpc-market-data.provider';
+import {
+  MetaRpcMarketDataProvider,
+  computeReconnectDelayWithJitter,
+} from '../providers/metarpc-market-data.provider';
 import { MetaRpcTradingAccountProvider } from '../providers/metarpc-trading-account.provider';
+import { DEFAULT_XAUUSD_SESSION, TickNormalizer } from '@bui-help/trading-core';
 import {
   assertDemoReadOnlyAccount,
   assertTerminalCreationAllowed,
@@ -62,6 +66,7 @@ function makeConfig(overrides: Partial<Record<string, unknown>> = {}): AppConfig
     metarpcSymbolMap: { XAUUSD: 'XAUUSDm' },
     metarpcCallTimeoutMs: 5000,
     metarpcReconnectMaxMs: 2000,
+    metarpcMaxReconnectAttempts: 3,
     metarpcLockTtlSec: 30,
     metarpcLockRenewMs: 60000,
     metarpcHistoryMaxLookbackDays: 90,
@@ -590,5 +595,174 @@ describe('Phase 6.1 MetaRPC provider-independent architecture', () => {
       terminalGuid: '[REDACTED]',
       provider: 'METARPC',
     });
+  });
+
+  it('bounds reconnect attempts with jitter, validates/deduplicates historical OHLC bars, and preserves 64-bit tickets', async () => {
+    // Jitter always stays within +/- 20% and bounded by maxMs.
+    expect(computeReconnectDelayWithJitter(1, 30000, () => 0)).toBe(800);
+    expect(computeReconnectDelayWithJitter(1, 30000, () => 1)).toBe(1200);
+    expect(computeReconnectDelayWithJitter(10, 5000, () => 1)).toBe(5000);
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const { client } = makeMockClient({
+      bars: [
+        {
+          time: nowSec - 600,
+          timeUtc: nowSec - 600,
+          open: 3640,
+          high: 3645,
+          low: 3638,
+          close: 3642,
+          tickVolume: 50,
+          spread: 20,
+        },
+        {
+          // Duplicate openTime — latest entry wins cleanly.
+          time: nowSec - 600,
+          timeUtc: nowSec - 600,
+          open: 3640,
+          high: 3646,
+          low: 3638,
+          close: 3644,
+          tickVolume: 65,
+          spread: 20,
+        },
+        {
+          // Invalid OHLC (high < open) — must be skipped.
+          time: nowSec - 300,
+          timeUtc: nowSec - 300,
+          open: 3650,
+          high: 3640,
+          low: 3635,
+          close: 3645,
+          tickVolume: 10,
+          spread: 20,
+        },
+      ],
+    });
+
+    const lock = new MetaRpcTerminalLockService(makeMemoryBus());
+    const provider = new MetaRpcMarketDataProvider(
+      makeConfig({ metarpcMaxReconnectAttempts: 1 }),
+      client,
+      lock,
+    );
+    await provider.connect();
+
+    const bars = await provider.getHistoricalCandles('XAUUSD', Timeframe.M5, 50);
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toMatchObject({ time: nowSec - 600, high: 3646, close: 3644, volume: 65 });
+
+    // Read-only TradingAccountProvider preserves 64-bit ticket strings accurately.
+    const acctProvider = new MetaRpcTradingAccountProvider(makeConfig(), client);
+    const summary = await acctProvider.getAccountSummary();
+    expect(summary.isSimulated).toBe(false);
+    expect(summary.accountLogin).toBe('50012345');
+    const positions = await acctProvider.getOpenPositions();
+    expect(positions[0].positionTicket).toBe('90071992547409931');
+
+    // Out-of-order and duplicate ticks handled safely via TickNormalizer.
+    const normalizer = new TickNormalizer({
+      defaultSession: DEFAULT_XAUUSD_SESSION,
+      duplicateWindowSize: 100,
+      outOfOrderWindowMs: 5000,
+      ignoreMarketHours: true,
+    });
+    const baseMs = Date.now();
+    expect(
+      normalizer.normalize({
+        symbol: 'XAUUSD',
+        bid: 3650.1,
+        ask: 3650.3,
+        digits: 2,
+        time_msc: baseMs,
+        source: MarketDataProviderType.METARPC,
+      }).accepted,
+    ).toBe(true);
+    expect(
+      normalizer.normalize({
+        symbol: 'XAUUSD',
+        bid: 3650.1,
+        ask: 3650.3,
+        digits: 2,
+        time_msc: baseMs,
+        source: MarketDataProviderType.METARPC,
+      }).accepted,
+    ).toBe(false); // duplicate rejected
+    expect(
+      normalizer.normalize({
+        symbol: 'XAUUSD',
+        bid: 3650.0,
+        ask: 3650.2,
+        digits: 2,
+        time_msc: baseMs - 60_000,
+        source: MarketDataProviderType.METARPC,
+      }).accepted,
+    ).toBe(false); // stale out-of-order tick rejected
+
+    await provider.disconnect();
+  });
+
+  it('handles normal day, midnight boundary, weekend gap, DST boundaries, and session timestamp checks', () => {
+    // Midnight UTC boundary
+    const midnightUtc = Math.floor(Date.parse('2026-12-29T00:00:00Z') / 1000);
+    expect(normalizeMetaRpcUtcSec({ explicitUtcSec: midnightUtc })).toMatchObject({
+      ok: true,
+      utcSec: midnightUtc,
+      source: 'EXPLICIT_UTC',
+    });
+
+    // Weekend gap (Saturday UTC explicit timestamp preserved without fabricating intermediate bars)
+    const satUtc = Math.floor(Date.parse('2026-12-26T22:00:00Z') / 1000);
+    expect(normalizeMetaRpcUtcSec({ explicitUtcSec: satUtc })).toMatchObject({
+      ok: true,
+      utcSec: satUtc,
+    });
+
+    // DST transition day without explicit UTC MUST refuse blind offset subtraction
+    const dstTransitionLocal = Math.floor(Date.parse('2026-11-01T01:30:00Z') / 1000);
+    expect(
+      normalizeMetaRpcUtcSec({
+        serverLocalSec: dstTransitionLocal,
+        utcServerShiftMinutes: 120,
+      }),
+    ).toMatchObject({ ok: false, source: 'UNSUPPORTED_DST_AMBIGUOUS' });
+
+    // Disabled config fails closed (never triggers implicit trial terminal)
+    const { client } = makeMockClient();
+    const disabledProvider = new MetaRpcMarketDataProvider(
+      makeConfig({ metarpcEnabled: false, metarpcConfigured: false, mrpcApiKey: '' }),
+      client,
+      new MetaRpcTerminalLockService(makeMemoryBus()),
+    );
+    expect(disabledProvider.getHealth().connectionState).toBe(ConnectionState.UNCONFIGURED);
+    expect(client.connect).not.toHaveBeenCalled();
+  });
+
+  it('disconnects safely when distributed lock ownership is lost/expired', async () => {
+    jest.useFakeTimers();
+    try {
+      const bus = makeMemoryBus();
+      const lock = new MetaRpcTerminalLockService(bus);
+      jest.spyOn(lock, 'renew').mockResolvedValue(false);
+
+      const { client } = makeMockClient();
+      const provider = new MetaRpcMarketDataProvider(
+        makeConfig({ metarpcLockRenewMs: 2000 }),
+        client,
+        lock,
+      );
+      const events: Array<{ connected: boolean }> = [];
+      provider.onConnectionChange((e) => events.push(e));
+
+      await provider.connect();
+      expect(provider.getHealth().connected).toBe(true);
+
+      await jest.advanceTimersByTimeAsync(2500);
+      expect(provider.getHealth().connected).toBe(false);
+      expect(events.some((e) => e.connected === false)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

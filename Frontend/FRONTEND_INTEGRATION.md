@@ -372,3 +372,14 @@ function renderSignal(signal: SignalDto) {
   - UI must display `CONNECTING` until the backend confirms a validated, fresh, non-simulated `DEMO` quote.
 - `GET /api/v1/trading/safety-status` now includes `METARPC` in `providers[]` with `configured: false`, `isSimulated: false`, and `supportsLiveTrading: false` until approved.
 - No breaking changes to any existing Phase 1–6 REST endpoints or Socket.IO payloads. `VIP_MEMBER` remains independent of IB verification and broker affiliation.
+
+### Illustrative Contract Examples (MOCK / Non-Live — NOT Verified Broker Payloads)
+
+> **Warning:** All values below are **illustrative schema examples only**, not live Lirunex, Exness, or MetaRPC market captures.
+
+- **Provider Status (`UNCONFIGURED`):** `{ "provider": "METARPC", "connectionState": "UNCONFIGURED", "isSimulated": false, "quoteAgeMs": null, "dataWarning": "Feed state is UNCONFIGURED. Do not treat cached data as LIVE." }`
+- **Stale Quote State:** `{ "symbol": "XAUUSD", "brokerSymbol": "XAUUSD", "bid": 3650.2, "ask": 3650.45, "spread": 0.25, "digits": 2, "time_msc": 1767000000000, "ageMs": 22500, "connectionState": "STALE", "isSimulated": false }`
+- **Disconnected State:** `{ "provider": "METARPC", "connectionState": "DISCONNECTED", "isSimulated": false, "quoteAgeMs": 45000, "dataWarning": "Feed state is DISCONNECTED. Do not treat cached data as LIVE." }`
+- **Historical Candle Entry (`M5`):** `{ "time": 1767000000, "open": 3648.0, "high": 3652.0, "low": 3647.0, "close": 3650.0, "volume": 120, "isClosed": true }`
+- **Unavailable Signal (`USER` without `VIP_MEMBER`):** `{ "success": false, "error": { "code": "VIP_MEMBERSHIP_REQUIRED", "message": "Active VIP membership is required to access custom signals." } }`
+- **Confirmed Broker Symbol Spec Shape:** `{ "canonicalSymbol": "XAUUSD", "brokerSymbol": "XAUUSDm", "provider": "METARPC", "digits": 2, "point": "0.01", "tickSize": "0.01", "tickValue": "1.00000", "contractSize": "100.0000", "minLot": "0.0100", "maxLot": "100.0000", "lotStep": "0.0100", "stopsLevelPoints": 10, "freezeLevelPoints": 5, "isMockSpec": false }`
