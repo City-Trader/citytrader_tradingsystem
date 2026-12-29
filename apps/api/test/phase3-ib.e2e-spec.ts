@@ -77,10 +77,10 @@ describe('Phase 3: IB Verification, Admin Review, RBAC & Audit (e2e)', () => {
     identityRepo = app.get<IdentityRepository>(IDENTITY_REPOSITORY);
 
     const bus = app.get<CacheAndEventBus>(CACHE_EVENT_BUS);
-    if (bus.mode === 'redis') {
+    if (process.env.NODE_ENV === 'test' && bus.mode === 'redis') {
       const client = bus.getCommandClient();
       if (client) {
-        const keys = await client.keys('*throttle:*');
+        const keys = await client.keys('throttle:*');
         if (keys.length > 0) {
           await client.del(...keys);
         }
