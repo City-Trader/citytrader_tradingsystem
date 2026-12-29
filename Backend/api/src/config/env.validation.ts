@@ -15,6 +15,14 @@ export const envValidationSchema = Joi.object({
   LOG_LEVEL: Joi.string().valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent').default('info'),
   LOG_PRETTY: Joi.boolean().default(false),
   SWAGGER_ENABLED: Joi.boolean().default(true),
+  SWAGGER_PROTECT_TOKEN: Joi.string().allow('').default(''),
+  TRUST_PROXY: Joi.string().allow('').default(''),
+  HTTP_JSON_LIMIT: Joi.string()
+    .pattern(/^\d+(b|kb|mb)$/i)
+    .default('1mb'),
+
+  SEED_DEV_ACCOUNTS: Joi.boolean().default(false),
+  DEV_SEED_PASSWORD: Joi.string().allow('').default(''),
 
   CORS_ORIGINS: Joi.string().default('http://localhost:3000,http://127.0.0.1:3000'),
   CORS_PREVIEW_ORIGIN_REGEX: Joi.string().allow('').default(''),
@@ -172,6 +180,7 @@ export const envValidationSchema = Joi.object({
   CALENDAR_MAX_RANGE_DAYS: Joi.number().integer().min(1).max(90).default(31),
 
   NEWS_ALERT_RECONCILE_MS: Joi.number().integer().min(10000).max(3600000).default(60000),
+  NEWS_ALERT_MAX_RULES_PER_USER: Joi.number().integer().min(1).max(100).default(20),
   VIP_RECONCILE_INTERVAL_MS: Joi.number().integer().min(60000).max(86400000).default(900000),
   WORKERS_EMBEDDED_ENABLED: Joi.boolean().default(false),
 
@@ -194,48 +203,78 @@ export const envValidationSchema = Joi.object({
 })
   .custom((env: Record<string, unknown>, helpers) => {
     const isProd = env.NODE_ENV === 'production';
+    const isStaging = env.NODE_ENV === 'staging';
+    const isDeployed = isProd || isStaging;
+
+    if (
+      env.SEED_DEV_ACCOUNTS === true &&
+      !isDeployed &&
+      String(env.DEV_SEED_PASSWORD ?? '').trim().length < 12
+    ) {
+      return helpers.error('any.invalid', {
+        message: 'DEV_SEED_PASSWORD (>= 12 chars) is required when SEED_DEV_ACCOUNTS=true.',
+      });
+    }
 
     if (
       env.REFRESH_COOKIE_SAME_SITE === 'none' &&
-      (env.REFRESH_COOKIE_SECURE === false || (!isProd && env.REFRESH_COOKIE_SECURE !== true))
+      (env.REFRESH_COOKIE_SECURE === false || (!isDeployed && env.REFRESH_COOKIE_SECURE !== true))
     ) {
       return helpers.error('any.invalid', {
         message: 'REFRESH_COOKIE_SAME_SITE=none requires REFRESH_COOKIE_SECURE=true.',
       });
     }
 
-    if (isProd) {
+    if (isDeployed) {
+      const envLabel = isProd ? 'production' : 'staging';
+      if (env.SEED_DEV_ACCOUNTS === true) {
+        return helpers.error('any.invalid', {
+          message: `SEED_DEV_ACCOUNTS=true is forbidden in ${envLabel}.`,
+        });
+      }
+      const trustProxy = String(env.TRUST_PROXY ?? '').trim().toLowerCase();
+      if (trustProxy === 'true' || trustProxy === '*') {
+        return helpers.error('any.invalid', {
+          message: `TRUST_PROXY must be an explicit hop count, IP/CIDR list, or loopback/uniquelocal preset (not "${trustProxy}") in ${envLabel}.`,
+        });
+      }
+      const swaggerToken = String(env.SWAGGER_PROTECT_TOKEN ?? '').trim();
+      if (swaggerToken !== '' && swaggerToken.length < 16) {
+        return helpers.error('any.invalid', {
+          message: `SWAGGER_PROTECT_TOKEN must be at least 16 characters when configured in ${envLabel}.`,
+        });
+      }
       if (env.MARKET_STORE_DRIVER === 'memory') {
         return helpers.error('any.invalid', {
-          message: 'MARKET_STORE_DRIVER=memory is forbidden in production.',
+          message: `MARKET_STORE_DRIVER=memory is forbidden in ${envLabel}.`,
         });
       }
       if (env.CACHE_DRIVER === 'memory') {
         return helpers.error('any.invalid', {
-          message: 'CACHE_DRIVER=memory is forbidden in production.',
+          message: `CACHE_DRIVER=memory is forbidden in ${envLabel}.`,
         });
       }
       if (env.MARKET_WS_PUBLIC_MOCK === true) {
         return helpers.error('any.invalid', {
-          message: 'MARKET_WS_PUBLIC_MOCK=true is forbidden in production.',
+          message: `MARKET_WS_PUBLIC_MOCK=true is forbidden in ${envLabel}.`,
         });
       }
       if (env.MARKET_ACCESS_POLICY === MarketAccessPolicy.PUBLIC_MOCK) {
         return helpers.error('any.invalid', {
-          message: 'MARKET_ACCESS_POLICY=PUBLIC_MOCK is forbidden in production.',
+          message: `MARKET_ACCESS_POLICY=PUBLIC_MOCK is forbidden in ${envLabel}.`,
         });
       }
       if (env.IB_VERIFICATION_PROVIDER === 'MOCK') {
         return helpers.error('any.invalid', {
-          message: 'IB_VERIFICATION_PROVIDER=MOCK is forbidden in production.',
+          message: `IB_VERIFICATION_PROVIDER=MOCK is forbidden in ${envLabel}.`,
         });
       }
       if (env.SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY === true) {
         return helpers.error('any.invalid', {
-          message: 'SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY=true is forbidden in production.',
+          message: `SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY=true is forbidden in ${envLabel}.`,
         });
       }
-      if (env.DEMO_SIMULATED_TRADING_ENABLED === true) {
+      if (isProd && env.DEMO_SIMULATED_TRADING_ENABLED === true) {
         return helpers.error('any.invalid', {
           message: 'DEMO_SIMULATED_TRADING_ENABLED=true is forbidden in production.',
         });
@@ -247,45 +286,45 @@ export const envValidationSchema = Joi.object({
       ) {
         return helpers.error('any.invalid', {
           message:
-            'CREDENTIAL_ENCRYPTION_KEY must be a strong secret (>= 32 chars) in production.',
+            `CREDENTIAL_ENCRYPTION_KEY must be a strong secret (>= 32 chars) in ${envLabel}.`,
         });
       }
       if (env.TELEGRAM_ENABLED === true && env.TELEGRAM_DELIVERY_MODE === 'MOCK') {
         return helpers.error('any.invalid', {
-          message: 'TELEGRAM_DELIVERY_MODE=MOCK is forbidden when TELEGRAM_ENABLED=true in production.',
+          message: `TELEGRAM_DELIVERY_MODE=MOCK is forbidden when TELEGRAM_ENABLED=true in ${envLabel}.`,
         });
       }
       if (env.TELEGRAM_ENABLED === true && env.TELEGRAM_DELIVERY_MODE === 'POLLING') {
         return helpers.error('any.invalid', {
-          message: 'TELEGRAM_DELIVERY_MODE=POLLING is forbidden in production; use WEBHOOK over HTTPS.',
+          message: `TELEGRAM_DELIVERY_MODE=POLLING is forbidden in ${envLabel}; use WEBHOOK over HTTPS.`,
         });
       }
       if (env.TELEGRAM_ENABLED === true && env.TELEGRAM_DELIVERY_MODE === 'WEBHOOK') {
         if (!String(env.TELEGRAM_BOT_TOKEN ?? '').trim() || String(env.TELEGRAM_WEBHOOK_SECRET ?? '').trim().length < 16) {
           return helpers.error('any.invalid', {
-            message: 'TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET (>= 16 chars) are required for Telegram webhook in production.',
+            message: `TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET (>= 16 chars) are required for Telegram webhook in ${envLabel}.`,
           });
         }
       }
       if (env.EMAIL_PROVIDER === 'DEV' || env.EMAIL_PROVIDER === 'TEST') {
         return helpers.error('any.invalid', {
-          message: 'EMAIL_PROVIDER=DEV/TEST is forbidden in production. Configure SMTP.',
+          message: `EMAIL_PROVIDER=DEV/TEST is forbidden in ${envLabel}. Configure SMTP.`,
         });
       }
       if (env.EMAIL_PROVIDER === 'SMTP' && !String(env.SMTP_HOST ?? '').trim()) {
         return helpers.error('any.invalid', {
-          message: 'SMTP_HOST is required when EMAIL_PROVIDER=SMTP in production.',
+          message: `SMTP_HOST is required when EMAIL_PROVIDER=SMTP in ${envLabel}.`,
         });
       }
       if (env.REFRESH_COOKIE_SECURE === false) {
         return helpers.error('any.invalid', {
-          message: 'REFRESH_COOKIE_SECURE=false is forbidden in production.',
+          message: `REFRESH_COOKIE_SECURE=false is forbidden in ${envLabel}.`,
         });
       }
       const cors = String(env.CORS_ORIGINS ?? '');
       if (cors.split(',').some((o) => o.trim() === '*')) {
         return helpers.error('any.invalid', {
-          message: 'Wildcard CORS_ORIGINS (*) is forbidden in production.',
+          message: `Wildcard CORS_ORIGINS (*) is forbidden in ${envLabel}.`,
         });
       }
       const previewRegex = String(env.CORS_PREVIEW_ORIGIN_REGEX ?? '').trim();
@@ -310,7 +349,7 @@ export const envValidationSchema = Joi.object({
         accessSecret.includes('dev-only')
       ) {
         return helpers.error('any.invalid', {
-          message: 'JWT_ACCESS_SECRET must be a strong secret (>= 32 chars) in production.',
+          message: `JWT_ACCESS_SECRET must be a strong secret (>= 32 chars) in ${envLabel}.`,
         });
       }
       const refreshSecret = String(env.JWT_REFRESH_SECRET ?? '');
@@ -320,17 +359,17 @@ export const envValidationSchema = Joi.object({
         refreshSecret.includes('dev-only')
       ) {
         return helpers.error('any.invalid', {
-          message: 'JWT_REFRESH_SECRET must be a strong secret (>= 32 chars) in production.',
+          message: `JWT_REFRESH_SECRET must be a strong secret (>= 32 chars) in ${envLabel}.`,
         });
       }
       if (accessSecret === refreshSecret) {
         return helpers.error('any.invalid', {
-          message: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in production.',
+          message: `JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in ${envLabel}.`,
         });
       }
       if (!env.DATABASE_URL || String(env.DATABASE_URL).trim() === '') {
         return helpers.error('any.invalid', {
-          message: 'DATABASE_URL is required in production.',
+          message: `DATABASE_URL is required in ${envLabel}.`,
         });
       }
     }
@@ -341,7 +380,7 @@ export const envValidationSchema = Joi.object({
       });
     }
 
-    if (env.MARKET_STORE_DRIVER === 'prisma' && !env.DATABASE_URL && isProd) {
+    if (env.MARKET_STORE_DRIVER === 'prisma' && !env.DATABASE_URL && isDeployed) {
       return helpers.error('any.invalid', {
         message: 'DATABASE_URL must be configured when MARKET_STORE_DRIVER=prisma.',
       });

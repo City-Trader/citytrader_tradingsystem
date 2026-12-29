@@ -42,7 +42,7 @@ Source of truth: `database/prisma/schema.prisma` (7 migrations through `20261229
 | Signals & Strategies | `SignalStrategyVersion`, `Signal`, `SignalLifecycleEvent`, `SignalOutboxEvent` | `/signals*`, `/admin/strategies*` | VIP Signals & Admin Strategy Registry |
 | Positions & Trade Manager | `PositionSnapshot`, `TradeAction`, `TradeActionItem` | `/accounts/{id}/{positions,exposure,history,bulk-actions*,breakeven-policy/*}` | Positions, Exposure, `MOCK` Bulk TP/SL Simulator |
 | Economic Calendar | `EconomicEvent` | `/economic-calendar/*` | Economic Calendar & Admin Manual Sync |
-| Notifications & Alerts | `Notification`, `NotificationPreference`, `NotificationDelivery`, `NewsAlertRule` | `/notifications/*` *(no CRUD controller for `NewsAlertRule` yet)* | Notification Bell, Drawer, Preferences |
+| Notifications & Alerts | `Notification`, `NotificationPreference`, `NotificationDelivery`, `NewsAlertRule` | `/notifications/*`, `/news-alerts/rules*` | Notification Bell, Drawer, Preferences & Custom Alert Rules |
 | Telegram | `TelegramAccount`, `TelegramLinkChallenge`, `TelegramUpdateReceipt` | `/telegram/{link,status}` (`/webhook` is backend-only) | Settings → Telegram Linking |
 | VIP Membership | `Membership`, `MembershipHistory`, `MembershipSyncAttempt` | `/membership/{me,status}`, `/admin/memberships*` | VIP Membership & Admin Approvals |
 | Trading Journal | `JournalEntry`, `JournalImportJob`, `JournalImportItem` | `/journal/{entries*,import*,export}` | Journal CRUD, CSV & Broker-History Import |
@@ -56,8 +56,7 @@ Source of truth: `database/prisma/schema.prisma` (7 migrations through `20261229
 
 - **Provider isolation:** `Candle`, Redis quote caches, and `SymbolSpecCache` key records by `(provider, brokerServer, terminalScopeHash, symbol)` so `MOCK`, `MT5_BRIDGE`, and `METARPC` data never mix.
 - **Tenant isolation:** Every owned resource (`BrokerAccount`, `PositionSnapshot`, `TradeAction`, `JournalEntry`, `JournalImportJob`, `Notification`, `TelegramAccount`, `Membership`) is scoped by `userId` in backend services and returns `404` on cross-tenant access attempts.
-- **Missing Backend APIs (Backend CR Required):**
-  1. `PATCH /api/v1/admin/users/{id}/roles` and `PATCH /api/v1/admin/users/{id}/status` — permissions (`roles:manage`, `users:manage`) exist in `ROLE_PERMISSIONS`, controller endpoints do not.
-  2. `/api/v1/news-alerts/rules` CRUD — Prisma model `NewsAlertRule` exists without an HTTP controller.
-  3. Frontend CI job in `.github/workflows/ci.yml` (`npm ci`, lint, typecheck, `next build` in `Frontend/`).
-  4. Removal/archival of unused `Backend/api/src/websocket/private-namespaces.gateway.ts`.
+- **Remaining Infrastructure / Cleanup CRs (Non-Blocking):**
+  1. Frontend CI job in `.github/workflows/ci.yml` (`npm ci`, lint, typecheck, `next build` in `Frontend/`).
+  2. Removal/archival of unused `Backend/api/src/websocket/private-namespaces.gateway.ts`.
+  *(Resolved in Phase 7B/7C: `PATCH /api/v1/admin/users/{id}/roles`, `POST /api/v1/admin/users/{id}/{suspend,reactivate}`, and `/api/v1/news-alerts/rules` CRUD are now implemented and exported in OpenAPI `v0.5.3`.)*

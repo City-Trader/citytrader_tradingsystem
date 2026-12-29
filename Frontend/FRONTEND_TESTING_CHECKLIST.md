@@ -71,5 +71,12 @@ Run against **Backend `http://localhost:4000`** in both `MOCK` mode and (when au
 ## 8. Admin Console
 
 - [ ] `ADMIN` can inspect users, audit logs, memberships, jobs, manual calendar events, and trigger emergency stop.
-- [ ] `SUPER_ADMIN`-only buttons (`strategies/:id/approve`, `emergency-clear`) are hidden/disabled for regular `ADMIN`.
+- [ ] `SUPER_ADMIN`-only controls (`users/:id/roles`, `users/:id/suspend`, `users/:id/reactivate`, `strategies/:id/approve`, `emergency-clear`) are hidden/disabled for regular `ADMIN` (backend returns `403`).
+- [ ] Role update & suspend modals require a `reason` (min 5 chars), handle `409 CONFLICT` / `409 INVALID_MEMBERSHIP_TRANSITION` cleanly, and confirm suspended users cannot log in (`403 ACCOUNT_DISABLED`).
 - [ ] Deprecated legacy IB views are read-only archive only (not required for user onboarding).
+
+## 9. Custom News Alert Rules (`Phase 7C`)
+
+- [ ] Create/list/update/delete custom rules via `/api/v1/news-alerts/rules` with valid ISO currencies, offsets `[0,5,15,30,60,120,1440]`, and channels `IN_APP` / `TELEGRAM`.
+- [ ] Cross-tenant rule access returns `404`; exceeding per-user cap returns `400 VALIDATION_ERROR`.
+- [ ] `TELEGRAM` channel displays fail-closed notice when Telegram is disabled or unlinked.

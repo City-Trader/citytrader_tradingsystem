@@ -8,6 +8,7 @@ export const MEMBERSHIP_REPOSITORY = Symbol('MEMBERSHIP_REPOSITORY');
 
 export interface MembershipRepository {
   getOrCreateForUser(userId: string): Promise<MembershipDto>;
+  findByUserId(userId: string): Promise<MembershipDto | null>;
   findById(id: string): Promise<MembershipDto | null>;
   listAll(page: number, limit: number, status?: MembershipStatus): Promise<{ items: MembershipDto[]; total: number }>;
   findExpiredActive(now: Date): Promise<MembershipDto[]>;

@@ -14,6 +14,10 @@ export class AppConfigService {
     return this.nodeEnv === 'production';
   }
 
+  get isDeployed(): boolean {
+    return this.nodeEnv === 'production' || this.nodeEnv === 'staging';
+  }
+
   get appName(): string {
     return this.config.get<string>('APP_NAME', 'bui-help-trading-api');
   }
@@ -32,6 +36,22 @@ export class AppConfigService {
 
   get swaggerEnabled(): boolean {
     return this.config.get<boolean>('SWAGGER_ENABLED', !this.isProduction);
+  }
+
+  get swaggerProtectToken(): string {
+    return this.config.get<string>('SWAGGER_PROTECT_TOKEN', '').trim();
+  }
+
+  get trustProxy(): string {
+    return this.config.get<string>('TRUST_PROXY', '').trim();
+  }
+
+  get httpJsonLimit(): string {
+    return this.config.get<string>('HTTP_JSON_LIMIT', '1mb').trim();
+  }
+
+  get seedDevAccounts(): boolean {
+    return this.config.get<boolean>('SEED_DEV_ACCOUNTS', false);
   }
 
   get metricsToken(): string {
@@ -278,7 +298,7 @@ export class AppConfigService {
 
   get wsPublicMockAllowed(): boolean {
     return (
-      !this.isProduction &&
+      !this.isDeployed &&
       this.marketDataProvider === MarketDataProviderType.MOCK &&
       this.config.get<boolean>('MARKET_WS_PUBLIC_MOCK', true)
     );
@@ -555,6 +575,10 @@ export class AppConfigService {
 
   get newsAlertReconcileMs(): number {
     return this.config.get<number>('NEWS_ALERT_RECONCILE_MS', 60000);
+  }
+
+  get newsAlertMaxRulesPerUser(): number {
+    return this.config.get<number>('NEWS_ALERT_MAX_RULES_PER_USER', 20);
   }
 
   get vipReconcileIntervalMs(): number {

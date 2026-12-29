@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "City Trader Trading WebApp API (Phase 1-6.1)",
+    "name": "City Trader Trading WebApp API (Phase 1-7)",
     "description": "REST API collection for Next.js frontend integration (base URL /api/v1). OpenAPI v0.5.1 (109 paths / 117 ops). Additive Phase 6.1A: METARPC provider enum & CONNECTING/UNCONFIGURED states (SDK install & live demo PoC BLOCKED). Default market feed is SIMULATED MOCK data; live trading and unapproved strategies are disabled.\nPhase 6.1 Option B contract v0.5.2: additive OhlcCandle (isIncomplete, isSeededFromHistory, isReconciled), market:candle-corrected WS event, BrokerAccountDto (lastMarginLevel, lastPendingOrderCount), and POST /api/v1/journal/import/broker-history (503 when MOCK; EMPTY_HISTORY or COMPLETED when METARPC).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -1208,7 +1208,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"Drill complete \u2014 live trading stays disabled\"\n}"
+              "raw": "{\n  \"reason\": \"Drill complete — live trading stays disabled\"\n}"
             }
           }
         }
@@ -1851,6 +1851,241 @@
               ]
             },
             "url": "{{baseUrl}}/api/v1/admin/jobs/failed?limit=50"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 7 - Admin User Management",
+      "item": [
+        {
+          "name": "Update User Roles (SUPER_ADMIN)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roles\": [\n    \"USER\",\n    \"ADMIN\"\n  ],\n  \"reason\": \"Promoted after security review.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}",
+                "roles"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Suspend User (SUPER_ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Account suspended pending review.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}/suspend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}",
+                "suspend"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reactivate User (SUPER_ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Security review completed.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}",
+                "reactivate"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 7 - News Alert Rules",
+      "item": [
+        {
+          "name": "List Rules",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/news-alerts/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "news-alerts",
+                "rules"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Rule",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"High-Impact USD CPI\",\n  \"currencies\": [\n    \"USD\"\n  ],\n  \"categories\": [\n    \"INFLATION\"\n  ],\n  \"minimumImpact\": \"HIGH\",\n  \"reminderOffsetsMinutes\": [\n    60,\n    15,\n    0\n  ],\n  \"channels\": [\n    \"IN_APP\"\n  ],\n  \"isEnabled\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/news-alerts/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "news-alerts",
+                "rules"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Rule",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/news-alerts/rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "news-alerts",
+                "rules",
+                "{{ruleId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Rule",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isEnabled\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/news-alerts/rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "news-alerts",
+                "rules",
+                "{{ruleId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Rule",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/news-alerts/rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "news-alerts",
+                "rules",
+                "{{ruleId}}"
+              ]
+            }
           }
         }
       ]
