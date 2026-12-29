@@ -18,7 +18,7 @@ NEXT_PUBLIC_WS_URL=https://api.example.com
   - `NEXT_PUBLIC_WS_URL=http://localhost:4000`
 - **Swagger UI (non-prod):** `http://localhost:4000/api/docs`
 - **OpenAPI JSON (live):** `http://localhost:4000/api/docs-json`
-- **Versioned OpenAPI artifact (cross-repo):** `docs/frontend-handoff/openapi.v1.json` (exported by `pnpm openapi:export` and uploaded on every GitHub Actions CI run).
+- **Versioned OpenAPI artifact (cross-repo):** `docs/Frontend/openapi.v1.json` (exported by `pnpm openapi:export` and uploaded on every GitHub Actions CI run).
 
 ### Generating TypeScript API Types in `bui-help-frontend`
 

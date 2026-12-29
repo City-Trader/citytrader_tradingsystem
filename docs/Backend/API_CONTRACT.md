@@ -39,7 +39,7 @@
 
 ## Implemented Endpoints (Phase 1, Phase 2 & Phase 3)
 
-**OpenAPI Contract Version:** `0.2.0` (`docs/frontend-handoff/openapi.v1.json`) — all 8 Phase 1–2 paths preserved verbatim.
+**OpenAPI Contract Version:** `0.2.0` (`docs/Frontend/openapi.v1.json`) — all 8 Phase 1–2 paths preserved verbatim.
 
 ### Authentication (`/api/v1/auth`)
 

@@ -61,13 +61,13 @@ jobs:
       - name: Export & verify OpenAPI contract
         run: |
           pnpm openapi:export
-          test -s docs/frontend-handoff/openapi.v1.json
+          test -s docs/Frontend/openapi.v1.json
 
       - name: Upload versioned OpenAPI artifact
         uses: actions/upload-artifact@v4
         with:
           name: openapi-contract-v1
-          path: docs/frontend-handoff/openapi.v1.json
+          path: docs/Frontend/openapi.v1.json
           retention-days: 30
 
   integration:

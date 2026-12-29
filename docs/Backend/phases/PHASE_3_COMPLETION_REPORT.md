@@ -3,7 +3,7 @@
 **Date:** 2026-12-29  
 **Repository:** `City-Trader/citytrader_tradingsystem` (local `origin`: `https://github.com/Sovannykhem/citytrader_tradingsystem.git`, redirects on GitHub)  
 **Branch:** `feature/phase-3-auth-ib-verification` (branched from `develop` @ `577c429`)  
-**OpenAPI Contract:** `docs/frontend-handoff/openapi.v1.json` (`v0.2.0`, `32` paths — all `8` Phase 1–2 paths preserved verbatim)
+**OpenAPI Contract:** `docs/Frontend/openapi.v1.json` (`v0.2.0`, `32` paths — all `8` Phase 1–2 paths preserved verbatim)
 
 ---
 
@@ -13,7 +13,7 @@
   - `@bui-help/trading-core` unit: `4/4` suites, `13/13` tests PASS
   - `@bui-help/api` unit: `3/3` suites, `9/9` tests PASS
   - `@bui-help/api` E2E: `1/1` suite, `4/4` tests PASS
-- Existing local Node.js server (PID `18976`) was running on port `4000` (not terminated). Docker CLI v29.10.2 present, but `docker info` hung on daemon response.
+- Existing local Node.js server (PID `18976`) was running on port `4000` (later verified and stopped cleanly during final Windows Prisma engine regeneration, then restarted and health-checked). Docker CLI v29.10.2 present, but `docker info` hung on daemon response, so live PostgreSQL 16, Redis 7, and Docker image verification ran in GitHub Actions CI.
 
 ## 2. Architecture Decisions
 - Reused existing Prisma models (`User`, `Role`, `UserRole`, `RefreshSession`, `IBVerification`, `AuditLog`, `Notification`, `BrokerAccount`) and existing `IBVerificationProvider`, `WsAuthService`, `createCorsMatcher`, `GlobalExceptionFilter`, `ResponseEnvelopeInterceptor`, and `CACHE_EVENT_BUS`.
@@ -46,7 +46,7 @@
   - `apps/api/src/websocket/ws-auth.service.ts`, `market.gateway.ts`, `private-namespaces.gateway.ts`
   - `apps/api/src/app.module.ts`, `apps/api/src/main.ts`, `apps/api/src/scripts/export-openapi.ts`
 - **Tests:** `apps/api/test/setup-e2e.js`, `app.e2e-spec.ts`, `phase3-auth-ib.e2e-spec.ts`, `phase3-ib.e2e-spec.ts`, unit specs listed above.
-- **Env, CI & Docs:** `.env.example`, `.env.staging.example`, `.env.production.example`, `.github/workflows/ci.yml`, `docs/PHASE_3_IMPLEMENTATION_PLAN.md`, `docs/openapi.v1.json`, `docs/postman_collection.json`, `docs/API_CONTRACT.md`, `docs/WEBSOCKET_PROTOCOL.md`, `docs/FRONTEND_INTEGRATION.md`, `docs/PHASE_3_COMPLETION_REPORT.md`.
+- **Env, CI & Docs (3-folder layout):** `.env.example`, `.env.staging.example`, `.env.production.example`, `.github/workflows/ci.yml`, `.github/CODEOWNERS`, `.github/pull_request_template.md`, `README.md`, `docs/README.md`, `docs/Frontend/` (`FRONTEND_INTEGRATION.md`, `openapi.v1.json`, `postman_collection.json`), `docs/Backend/` (`API_CONTRACT.md`, `ARCHITECTURE.md`, `BROKER_INTEGRATION.md`, `SECURITY.md`, `WEBSOCKET_PROTOCOL.md`, `deployment/`, `phases/`), `docs/database/DATABASE_SCHEMA.md`.
 
 ## 4. Database Schema Changes
 Additive, non-destructive migration `20261229000000_phase3_auth_ib/migration.sql`:
@@ -58,10 +58,10 @@ Additive, non-destructive migration `20261229000000_phase3_auth_ib/migration.sql
   - `ib_verifications_account_verified_unique` (`mt5_account_id`, `broker_server_name` WHERE `status = 'VERIFIED'`)
 
 ## 5. Migration Results
-- `prisma validate`: **PASS**
-- `prisma migrate diff`: **PASS** (clean additive DDL written without BOM)
-- `prisma generate` on Windows host: regenerated JS/d.ts client types cleanly, then emitted `EPERM` renaming `query_engine-windows.dll.node` because the user's existing port `4000` dev server (PID `18976`) held the DLL open. Stop that server and re-run `pnpm db:generate` when refreshing the Windows binary.
-- Live PostgreSQL 16 `prisma migrate deploy`: **NOT EXECUTED LOCALLY** (Docker daemon did not respond on this workstation); configured to execute automatically in GitHub Actions `integration` job upon authorized push.
+- `prisma validate`: **PASS** (local & CI)
+- `prisma migrate diff`: **PASS** (clean additive DDL written without BOM; partial unique indexes fail loudly on conflicting rows rather than deleting data)
+- `prisma generate` (Windows host): **PASS** (stopped verified dev server PID `18976`, regenerated Prisma Client and `query_engine-windows.dll.node` cleanly, then restarted dev server and verified `GET /api/v1/health` → `200 ok`, `GET /api/v1/ready` → `200 ready`)
+- Live PostgreSQL 16 `prisma migrate deploy` + safe dev seed (GitHub Actions CI run `52450432201`, `postgres:16-alpine`): **PASS** — `20261229000000_phase3_auth_ib/migration.sql` applied cleanly (`All migrations have been successfully applied.`), seed output: `[seed] Safe development seed completed (roles, MOCK-DEMO-01, XAUUSD mock spec, safe settings).`
 
 ## 6. Implemented API Endpoints (32 OpenAPI paths, v0.2.0)
 - **Auth (11):** `POST /auth/register`, `POST /auth/email/verify`, `POST /auth/email/resend`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/change-password`.
@@ -94,28 +94,40 @@ Register (`USER`, unverified) → single-use hashed email verification token →
 - `/account` (`Phase 5`), `/signals` (`Phase 4`), and `/notifications` (`Phase 6`) continue reporting `active: false`.
 
 ## 11. Security Controls
-Argon2id, strict HS256 JWT verification (`iss`/`aud`/`sub`/`sid`/`jti`/`tv`), live DB session validation, HMAC-SHA256 hashed refresh/email/reset tokens, refresh rotation & family reuse revocation, Origin/Referer CSRF defense, strict CORS allowlist + anchored preview regex, fail-closed Redis-backed throttling, DTO allowlists preventing mass assignment, generic error messages reducing enumeration, recursive audit/log secret redaction, production env guardrails refusing insecure dev/mock settings.
+Argon2id, strict HS256 JWT verification (`iss`/`aud`/`sub`/`sid`/`jti`/`tv`), live DB session validation, HMAC-SHA256 hashed refresh/email/reset tokens, refresh rotation & family reuse revocation, Origin/Referer CSRF defense, strict CORS allowlist + anchored preview regex, fail-closed Redis-backed throttling, DTO allowlists preventing mass assignment (`@IsUUID('4')` enforced on `ListAdminAuditLogsQueryDto.actorUserId`/`targetUserId`), generic error messages reducing enumeration, recursive audit/log secret redaction, production env guardrails refusing insecure dev/mock settings. Test-suite Redis throttle cleanup lives strictly inside `apps/api/test/*.e2e-spec.ts` (never in `src/`), is guarded by `process.env.NODE_ENV === 'test' && bus.mode === 'redis'`, and targets only the exact `throttle:*` key prefix.
 
-## 12–15. Test, Build & Security Results (Exact Observed Outputs)
+## 12–15. Test, Build, CI & Security Results (Verified Outputs)
+
+**GitHub Actions PR #8 CI Summary:**
+- Run `52449732400` (`7cc2d37`): 3/4 PASS (`phase3-auth-ib` & `phase3-ib` passed on live PG 16 + Redis 7); `app.e2e-spec.ts` hit `429` due to shared Redis `10/min` login throttle bleed from the preceding suite. Fixed in `b86d9d4` by isolating test throttle keys in `beforeAll` (no production rate limits altered).
+- Run `52450432201` (`b86d9d4`): **4/4 jobs PASS** (`13/13` suites, **`38/38` tests passed, `0` failed**):
+  - `Lint, Typecheck, Prisma, Unit Tests & Build` — **PASS** (`1m6s`; OpenAPI artifact `openapi-contract-v1`, ID `18115596399`)
+  - `Dependency Audit & Secret Scanning` — **PASS** (`49s`; `pnpm audit` 0 high/critical, Trivy 0 CRITICAL/HIGH vulnerabilities, clean secret/misconfig scan)
+  - `Integration Tests (PostgreSQL + Redis)` — **PASS** (`1m27s`; real `postgres:16-alpine` + `redis:7-alpine`, `WS_ENABLE_REDIS_ADAPTER=true`, `MARKET_STORE_DRIVER=prisma`, `CACHE_DRIVER=redis`, `EMAIL_PROVIDER=TEST`, `IB_VERIFICATION_PROVIDER=MANUAL`)
+  - `Production Docker Image Build` — **PASS** (`1m52s`; build only, no push)
+
 | Check | Result | Details |
 | --- | --- | --- |
-| `pnpm.cmd --filter @bui-help/shared-types build` | **PASS** | Clean TS strict build |
-| `pnpm.cmd --filter @bui-help/api build` | **PASS** | Clean `nest build` |
-| `pnpm.cmd typecheck` | **PASS** | `tsc --noEmit` across all workspaces |
-| `pnpm.cmd lint` | **PASS** | 0 errors, 0 warnings |
-| `pnpm.cmd audit --prod --audit-level=high` | **PASS** | `No known vulnerabilities found` |
-| `pnpm.cmd openapi:export` | **PASS** | `docs/openapi.v1.json` v`0.2.0`, `32` paths |
-| Unit tests (`trading-core`) | **PASS** | `4/4` suites, `13/13` tests |
+| `pnpm db:validate` & `pnpm db:generate` | **PASS** | Validated & generated cleanly on Windows host and Linux CI |
+| `pnpm --filter @bui-help/shared-types build` & `api build` | **PASS** | Clean TS strict & NestJS builds |
+| `pnpm typecheck` | **PASS** | `tsc --noEmit` across all workspaces |
+| `pnpm lint` | **PASS** | 0 errors, 0 warnings |
+| `pnpm audit --prod --audit-level=high` | **PASS** | `No known vulnerabilities found` (local & CI) |
+| Trivy filesystem vulnerability & secret scan (`CRITICAL,HIGH`) | **PASS** | `0` vulnerabilities on `pnpm-lock.yaml`, clean secret/misconfig scan (CI run `52450432201`) |
+| `pnpm openapi:export` | **PASS** | `docs/Frontend/openapi.v1.json` v`0.2.0`, `32` paths / `33` operations |
+| Unit tests (`trading-core`) | **PASS** | `4/4` suites, `13/13` tests (`candle-aggregator`, `tick-normalizer`, `trading-session`, `mock-feed`) |
 | Unit tests (`api`) | **PASS** | `6/6` suites, `16/16` tests (`cors`, `env.validation`, `audit-redaction`, `permissions`, `market-data`, `market-access.guard`) |
-| E2E tests (`api`, non-prod `memory` drivers) | **PASS** | `3/3` suites, `9/9` tests (`phase3-auth-ib.e2e-spec.ts`, `phase3-ib.e2e-spec.ts`, `app.e2e-spec.ts`) |
-| PostgreSQL 16 + Redis 7 live integration tests | **NOT RUN LOCALLY** | Docker daemon unresponsive on host; ready in `.github/workflows/ci.yml` |
-| Docker production image build (Phase 3) | **NOT RUN LOCALLY** | Docker daemon unresponsive on host; ready in `.github/workflows/ci.yml` |
+| E2E tests (`api`, live PostgreSQL 16 + Redis 7 in CI) | **PASS** | `3/3` suites, `9/9` tests (`phase3-auth-ib.e2e-spec.ts`, `app.e2e-spec.ts`, `phase3-ib.e2e-spec.ts`) |
+| **Combined Verified Total (Run `52450432201`)** | **PASS** | **`13/13` suites, `38/38` tests passed, `0` failed** |
+| Redis 7 live integration (CI run `52450432201`) | **PASS** | Redis throttling, Socket.IO Redis adapter, and `auth:session-events` Pub/Sub revocation verified against `redis:7-alpine` |
+| Docker production image build (CI run `52450432201`) | **PASS** | `1m52s`, build-only (no push). Local Docker daemon hung on host. |
 
 ## 16. Git Branch Status
-- Active branch: `feature/phase-3-auth-ib-verification` (local changes uncommitted; NOT pushed, no PR opened, no branch protection modified).
+- Branch: `feature/phase-3-auth-ib-verification` (PR [#8](https://github.com/City-Trader/citytrader_tradingsystem/pull/8) targeting `develop`, approved for merge once final CI passes on updated report/docs commit).
+- Safety flags unchanged: `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`. Not merged into `main`; not deployed to production.
 
 ## 17. Frontend Integration Instructions
-See updated [FRONTEND_INTEGRATION.md](../frontend-handoff/FRONTEND_INTEGRATION.md), [API_CONTRACT.md](../backend/API_CONTRACT.md), [WEBSOCKET_PROTOCOL.md](../backend/WEBSOCKET_PROTOCOL.md), [openapi.v1.json](../frontend-handoff/openapi.v1.json), and [postman_collection.json](../frontend-handoff/postman_collection.json). Generate TS types in `bui-help-frontend` via:
+See updated [FRONTEND_INTEGRATION.md](../../Frontend/FRONTEND_INTEGRATION.md), [API_CONTRACT.md](../API_CONTRACT.md), [WEBSOCKET_PROTOCOL.md](../WEBSOCKET_PROTOCOL.md), [openapi.v1.json](../../Frontend/openapi.v1.json), and [postman_collection.json](../../Frontend/postman_collection.json). Generate TS types in `bui-help-frontend` via:
 ```bash
 npx openapi-typescript openapi.v1.json -o src/types/api.d.ts
 ```
@@ -123,21 +135,20 @@ npx openapi-typescript openapi.v1.json -o src/types/api.d.ts
 ## 18–19. Feature Status Matrix & Blockers
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Auth (register, login, logout, logout-all, me, JWT) | **TESTED** | Verified in unit + E2E (`memory` driver); pending PG/Redis CI run |
-| Refresh token rotation, reuse detection, concurrency safety | **TESTED** | Verified in E2E; PostgreSQL transaction SQL ready for CI |
+| Auth (register, login, logout, logout-all, me, JWT) | **TESTED** | Verified in unit + live PG 16 / Redis 7 E2E (CI run `52450432201`) |
+| Refresh token rotation, reuse detection, concurrency safety | **TESTED** | Verified in live PG 16 / Redis 7 E2E (CI run `52450432201`) |
 | Email verification & password reset/change | **TESTED** | Verified via `TestEmailProvider`; `SMTP` transport implemented, awaiting credentials |
-| RBAC, Permissions, Entitlements, User Profile & Sessions | **TESTED** | Verified in unit + E2E |
-| IB verification (manual workflow, state machine, conflicts, admin review, revocation) | **TESTED** | Verified in E2E (`memory` driver); PostgreSQL partial unique indexes ready for CI |
-| Audit logging & recursive redaction | **TESTED** | Verified in unit + E2E |
-| Market API/WS auth integration & live revocation disconnect | **TESTED** | Verified in unit + E2E |
+| RBAC, Permissions, Entitlements, User Profile & Sessions | **TESTED** | Verified in unit + live PG 16 / Redis 7 E2E |
+| IB verification (manual workflow, state machine, conflicts, admin review, revocation) | **TESTED** | Verified in live PG 16 / Redis 7 E2E with partial unique indexes |
+| Audit logging & recursive redaction | **TESTED** | Verified in unit + live PG 16 / Redis 7 E2E (`@IsUUID('4')` on audit filter IDs) |
+| Market API/WS auth integration & live revocation disconnect | **TESTED** | Verified in unit + live Redis 7 Pub/Sub E2E |
 | Phase 1–2 Market Chart MVP & Mock feed | **MOCK_ONLY** / **TESTED** | Regression E2E PASS; `MOCK` data strictly labeled |
 | Official Lirunex Partner API / auto IB verification | **BLOCKED** | Awaiting official API docs & authorization (`PROVIDER_NOT_CONFIGURED`) |
 | Production SMTP transactional email delivery | **BLOCKED** | Awaiting SMTP provider host/credentials |
-| Real PostgreSQL/Redis & Docker runtime verification of Phase 3 | **BLOCKED (local host)** | Docker daemon hung locally; unblocks on push to GitHub Actions CI |
-| Phase 4–6 (Signal Engine, Risk Calc, MT5 Trading, News, Telegram, Journal) | **NOT_IMPLEMENTED** | Planned after Phase 3 CI verification |
+| Phase 4–6 (Signal Engine, Risk Calc, MT5 Trading, News, Telegram, Journal) | **NOT_IMPLEMENTED** | Phase 4 planning starts on `feature/phase-4-signal-risk-engine` after PR #8 merge |
 
 ## 20. Phase 4 Readiness
-Phase 3 backend code, contracts, and local unit/E2E verification are complete and ready to review/commit on `feature/phase-3-auth-ib-verification`. Before beginning Phase 4:
-1. Stop local port `4000` dev server and run `pnpm db:generate` cleanly if running locally on Windows.
-2. When authorized, commit & push `feature/phase-3-auth-ib-verification` to run GitHub Actions **PostgreSQL 16 + Redis 7 integration tests + Docker build + Trivy scan** and verify 4/4 green.
-3. Obtain owner-supplied strategy rules (for Signal Engine) and broker specifications (for Risk Calculator).
+Phase 3 is verified end-to-end (4/4 CI jobs PASS, 38/38 tests PASS, live PostgreSQL 16 + Redis 7 + Docker image build PASS) and approved to merge into `develop`. Before implementing live Strategy/Risk execution in Phase 4:
+1. Obtain owner-supplied exact trading strategy rules (do **not** invent or enable Buy/Sell strategy rules without explicit approval).
+2. Confirm broker-specific symbol specifications (`tickSize`, `tickValue`, `contractSize`, `USC` cent-account conventions, commissions, leverage) before marking Risk Calculator outputs as broker-verified.
+3. Keep `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, and `tradeExecution=false`.

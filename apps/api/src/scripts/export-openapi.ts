@@ -18,7 +18,7 @@ async function exportOpenApi(): Promise<void> {
   await app.init();
 
   const document = createSwaggerDocument(app);
-  const outPath = resolve(__dirname, '../../../../docs/frontend-handoff/openapi.v1.json');
+  const outPath = resolve(__dirname, '../../../../docs/Frontend/openapi.v1.json');
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
 

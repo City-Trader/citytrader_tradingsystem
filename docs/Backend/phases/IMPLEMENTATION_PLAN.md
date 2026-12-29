@@ -63,7 +63,7 @@ Source: `Bui_Help_WebApp_Technical_Specification.docx` (Draft v1.0, 28 Dec 2026)
   - Rooms per `symbol:timeframe`, per-client subscription limits, Redis pub/sub fan-out (with Socket.IO Redis adapter ready), monotonic sequence numbers, bounded replay buffer, backpressure/slow-client guard.
   - `/account`, `/signals`, `/notifications`: authenticated namespaces enforcing JWT; unauthorized connections rejected cleanly.
 - [ ] Write unit, integration, and WebSocket E2E tests (including candle boundary rollover, duplicate/late ticks, closed-market gaps, reconnect recovery, error envelopes, latency benchmark).
-- [ ] Complete frontend integration documentation (`docs/backend/API_CONTRACT.md`, `docs/backend/WEBSOCKET_PROTOCOL.md`, `docs/frontend-handoff/FRONTEND_INTEGRATION.md`, `docs/phases/TEST_REPORT.md`, `README.md`).
+- [ ] Complete frontend integration documentation (`docs/Backend/API_CONTRACT.md`, `docs/Backend/WEBSOCKET_PROTOCOL.md`, `docs/Frontend/FRONTEND_INTEGRATION.md`, `docs/Backend/phases/TEST_REPORT.md`, `README.md`).
 
 ### Phase 3: Authentication & IB Verification *(Planned)*
 - [ ] Argon2id registration/login, email verification token flow, password reset flow.

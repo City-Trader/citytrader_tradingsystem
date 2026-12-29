@@ -16,9 +16,9 @@ Independent private backend repository (Modular Monolith) built with **NestJS**,
 | **Database (PostgreSQL + Prisma)** | `packages/database/` | Prisma schema (all models), SQL migrations, idempotent dev seed |
 | **Trading Domain Core** | `packages/trading-core/` | Decimal helpers, DST/session math, tick normalizer, candle aggregator, deterministic mock feed |
 | **Shared API/WS Contracts** | `packages/shared-types/` | Shared TypeScript enums, REST envelopes, DTOs, WS event types |
-| **Frontend (Separate Repo)** | *(external repo)* | `bui-help-frontend` (Next.js → Vercel); consumes [docs/frontend-handoff/](docs/frontend-handoff/) |
+| **Frontend (Separate Repo)** | *(external repo)* | `bui-help-frontend` (Next.js → Vercel); consumes [docs/Frontend/](docs/Frontend/) |
 | **Infrastructure & CI/CD** | `.github/`, `nginx/`, `docker-compose.yml`, `apps/api/Dockerfile`, `.env*.example` | GitHub Actions CI, reverse proxy TLS/WSS config, Docker stacks, env templates |
-| **Documentation (By Role)** | `docs/` | Organized into `backend/`, `database/`, `frontend-handoff/`, `deployment/`, `phases/` |
+| **Documentation (3 Folders)** | `docs/` | Organized into `Frontend/`, `Backend/` (with `deployment/` & `phases/`), and `database/` |
 
 ```text
 citytrader_tradingsystem/
@@ -30,11 +30,11 @@ citytrader_tradingsystem/
 │   └── shared-types/          # Shared — TypeScript API/WS/domain contracts
 ├── docs/
 │   ├── README.md              # Documentation index
-│   ├── backend/               # Architecture, REST API, WebSocket, Broker, Security
-│   ├── database/              # ERD & schema documentation
-│   ├── frontend-handoff/      # Next.js guide, OpenAPI v0.2.0, Postman collection
-│   ├── deployment/            # VPS/Railway/Render deployment & Git workflow
-│   └── phases/                # Implementation plans & test/completion reports
+│   ├── Frontend/              # Next.js guide, OpenAPI v0.2.0, Postman collection
+│   ├── Backend/               # Architecture, REST API, WebSocket, Broker, Security
+│   │   ├── deployment/        # VPS/Railway/Render deployment & Git workflow
+│   │   └── phases/            # Implementation plans & test/completion reports
+│   └── database/              # ERD & schema documentation
 ├── nginx/nginx.conf           # Production reverse proxy template (TLS/WSS/rate limits)
 ├── .github/                   # GitHub Actions CI/CD, PR template, CODEOWNERS, Dependabot
 ├── docker-compose.yml         # PostgreSQL + Redis + NestJS API development stack
@@ -72,8 +72,8 @@ On Windows PowerShell where `.ps1` execution policy is restricted, invoke `pnpm.
 ## Key Documentation (Start Here)
 
 - **Index:** [docs/README.md](docs/README.md)
-- **Backend:** [ARCHITECTURE.md](docs/backend/ARCHITECTURE.md) · [API_CONTRACT.md](docs/backend/API_CONTRACT.md) · [WEBSOCKET_PROTOCOL.md](docs/backend/WEBSOCKET_PROTOCOL.md) · [BROKER_INTEGRATION.md](docs/backend/BROKER_INTEGRATION.md) · [SECURITY.md](docs/backend/SECURITY.md)
+- **Frontend:** [FRONTEND_INTEGRATION.md](docs/Frontend/FRONTEND_INTEGRATION.md) · [openapi.v1.json](docs/Frontend/openapi.v1.json) · [postman_collection.json](docs/Frontend/postman_collection.json)
+- **Backend:** [ARCHITECTURE.md](docs/Backend/ARCHITECTURE.md) · [API_CONTRACT.md](docs/Backend/API_CONTRACT.md) · [WEBSOCKET_PROTOCOL.md](docs/Backend/WEBSOCKET_PROTOCOL.md) · [BROKER_INTEGRATION.md](docs/Backend/BROKER_INTEGRATION.md) · [SECURITY.md](docs/Backend/SECURITY.md)
+- **Deployment & Git:** [DEPLOYMENT.md](docs/Backend/deployment/DEPLOYMENT.md) · [GIT_WORKFLOW.md](docs/Backend/deployment/GIT_WORKFLOW.md)
+- **Phases & Reports:** [IMPLEMENTATION_PLAN.md](docs/Backend/phases/IMPLEMENTATION_PLAN.md) · [TEST_REPORT.md](docs/Backend/phases/TEST_REPORT.md) · [PHASE_3_COMPLETION_REPORT.md](docs/Backend/phases/PHASE_3_COMPLETION_REPORT.md)
 - **Database:** [DATABASE_SCHEMA.md](docs/database/DATABASE_SCHEMA.md)
-- **Frontend Handoff:** [FRONTEND_INTEGRATION.md](docs/frontend-handoff/FRONTEND_INTEGRATION.md) · [openapi.v1.json](docs/frontend-handoff/openapi.v1.json) · [postman_collection.json](docs/frontend-handoff/postman_collection.json)
-- **Deployment & Git:** [DEPLOYMENT.md](docs/deployment/DEPLOYMENT.md) · [GIT_WORKFLOW.md](docs/deployment/GIT_WORKFLOW.md)
-- **Phases & Reports:** [IMPLEMENTATION_PLAN.md](docs/phases/IMPLEMENTATION_PLAN.md) · [TEST_REPORT.md](docs/phases/TEST_REPORT.md) · [PHASE_3_COMPLETION_REPORT.md](docs/phases/PHASE_3_COMPLETION_REPORT.md)
