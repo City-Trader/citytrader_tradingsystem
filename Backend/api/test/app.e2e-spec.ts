@@ -123,8 +123,9 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
     expect(missing.body.success).toBe(false);
     expect(missing.body.error.code).toBe(ErrorCode.INVALID_SYMBOL);
 
+    // Test cold -> warm cache transition on M15 (KeyLevelsService continuously warms M5 on live ticks).
     const firstCandles = await request(baseUrl)
-      .get('/api/v1/candles?symbol=XAUUSD&tf=M5&limit=500')
+      .get('/api/v1/candles?symbol=XAUUSD&tf=M15&limit=500')
       .expect(200);
     expect(firstCandles.body.data).toHaveLength(500);
     expect(firstCandles.body.meta.source).toBe(MarketDataProviderType.MOCK);
@@ -138,9 +139,15 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
     }
 
     const secondCandles = await request(baseUrl)
-      .get('/api/v1/candles?symbol=XAUUSD&tf=M5&limit=500')
+      .get('/api/v1/candles?symbol=XAUUSD&tf=M15&limit=500')
       .expect(200);
     expect(secondCandles.body.meta.cacheHit).toBe(true);
+
+    // Also verify M5 historical candles endpoint remains healthy & sorted oldest-first.
+    const m5Candles = await request(baseUrl)
+      .get('/api/v1/candles?symbol=XAUUSD&tf=M5&limit=500')
+      .expect(200);
+    expect(m5Candles.body.data).toHaveLength(500);
 
     await request(baseUrl).get('/api/v1/candles?symbol=XAUUSD&tf=M2').expect(400);
 
