@@ -72,6 +72,10 @@ export class MemoryBusService implements CacheAndEventBus, OnModuleInit {
     return { ok: true, mode: 'memory', detail: 'Non-production in-memory cache/bus active.' };
   }
 
+  public getCommandClient(): null {
+    return null;
+  }
+
   public getRedisAdapterClients(): null {
     return null;
   }

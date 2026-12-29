@@ -13,5 +13,6 @@ export interface CacheAndEventBus {
   subscribe(channel: string, handler: EventHandler): Promise<void>;
   unsubscribe(channel: string, handler: EventHandler): Promise<void>;
   checkHealth(): Promise<{ ok: boolean; mode: 'redis' | 'memory'; detail?: string }>;
+  getCommandClient(): Redis | null;
   getRedisAdapterClients(): { pubClient: Redis; subClient: Redis } | null;
 }

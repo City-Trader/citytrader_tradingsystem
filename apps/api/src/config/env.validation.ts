@@ -1,4 +1,8 @@
-import { MarketDataProviderType, PriceBasis } from '@bui-help/shared-types';
+import {
+  MarketAccessPolicy,
+  MarketDataProviderType,
+  PriceBasis,
+} from '@bui-help/shared-types';
 import Joi from 'joi';
 
 const LIVE_TRADING_ACK_PHRASE = 'I_APPROVE_LIVE_TRADING_IN_PRODUCTION';
@@ -7,6 +11,7 @@ export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'test', 'staging', 'production').default('development'),
   APP_NAME: Joi.string().default('bui-help-trading-api'),
   APP_PORT: Joi.number().port().default(4000),
+  APP_FRONTEND_URL: Joi.string().uri({ scheme: ['http', 'https'] }).default('http://localhost:3000'),
   LOG_LEVEL: Joi.string().valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent').default('info'),
   LOG_PRETTY: Joi.boolean().default(false),
   SWAGGER_ENABLED: Joi.boolean().default(true),
@@ -15,8 +20,43 @@ export const envValidationSchema = Joi.object({
   CORS_PREVIEW_ORIGIN_REGEX: Joi.string().allow('').default(''),
   THROTTLE_TTL_MS: Joi.number().integer().min(1000).default(60000),
   THROTTLE_LIMIT: Joi.number().integer().min(1).default(120),
-  JWT_ACCESS_SECRET: Joi.string().min(16).default('dev-only-jwt-secret-change-in-production-32chars'),
+
+  // JWT & Refresh Session Security (Phase 3)
+  JWT_ACCESS_SECRET: Joi.string()
+    .min(16)
+    .default('dev-only-jwt-access-secret-change-in-production-32chars'),
+  JWT_REFRESH_SECRET: Joi.string()
+    .min(16)
+    .default('dev-only-jwt-refresh-secret-change-in-production-32chars'),
+  JWT_ISSUER: Joi.string().min(1).default('bui-help-trading-api'),
+  JWT_AUDIENCE: Joi.string().min(1).default('bui-help-trading-web'),
+  JWT_ACCESS_TTL: Joi.string().default(''),
   JWT_ACCESS_EXPIRES_IN: Joi.string().default('15m'),
+  JWT_REFRESH_TTL: Joi.string().default('7d'),
+
+  REFRESH_COOKIE_NAME: Joi.string().default('buihelp_refresh_token'),
+  REFRESH_COOKIE_SAME_SITE: Joi.string().valid('lax', 'strict', 'none').default('lax'),
+  REFRESH_COOKIE_SECURE: Joi.boolean().optional(),
+  REFRESH_COOKIE_DOMAIN: Joi.string().allow('').default(''),
+
+  // Email & Challenge Tokens (Phase 3)
+  EMAIL_PROVIDER: Joi.string().valid('DEV', 'SMTP', 'TEST').default('DEV'),
+  EMAIL_TOKEN_TTL_MIN: Joi.number().integer().min(1).max(1440).default(30),
+  EMAIL_RESEND_COOLDOWN_SEC: Joi.number().integer().min(1).max(3600).default(60),
+  EMAIL_MAX_ATTEMPTS: Joi.number().integer().min(1).max(20).default(5),
+  PASSWORD_RESET_TTL_MIN: Joi.number().integer().min(1).max(1440).default(30),
+  SMTP_HOST: Joi.string().allow('').default(''),
+  SMTP_PORT: Joi.number().port().default(587),
+  SMTP_SECURE: Joi.boolean().default(false),
+  SMTP_USER: Joi.string().allow('').default(''),
+  SMTP_PASSWORD: Joi.string().allow('').default(''),
+  EMAIL_FROM: Joi.string().allow('').default('noreply@buihelp.local'),
+
+  // IB Verification (Phase 3)
+  IB_VERIFICATION_PROVIDER: Joi.string()
+    .valid('MANUAL', 'LIRUNEX_PARTNER_API', 'MOCK')
+    .default('MANUAL'),
+  IB_SUBMIT_RATE_LIMIT_PER_HOUR: Joi.number().integer().min(1).max(100).default(5),
 
   MARKET_STORE_DRIVER: Joi.string().valid('prisma', 'memory').default('prisma'),
   CACHE_DRIVER: Joi.string().valid('redis', 'memory').default('redis'),
@@ -31,6 +71,9 @@ export const envValidationSchema = Joi.object({
   MARKET_DATA_PROVIDER: Joi.string()
     .valid(...Object.values(MarketDataProviderType))
     .default(MarketDataProviderType.MOCK),
+  MARKET_ACCESS_POLICY: Joi.string()
+    .valid(...Object.values(MarketAccessPolicy))
+    .optional(),
   MARKET_BROKER_SERVER: Joi.string().default('MOCK-DEMO-01'),
   MARKET_PRICE_BASIS: Joi.string()
     .valid(...Object.values(PriceBasis))
@@ -74,6 +117,15 @@ export const envValidationSchema = Joi.object({
   .custom((env: Record<string, unknown>, helpers) => {
     const isProd = env.NODE_ENV === 'production';
 
+    if (
+      env.REFRESH_COOKIE_SAME_SITE === 'none' &&
+      (env.REFRESH_COOKIE_SECURE === false || (!isProd && env.REFRESH_COOKIE_SECURE !== true))
+    ) {
+      return helpers.error('any.invalid', {
+        message: 'REFRESH_COOKIE_SAME_SITE=none requires REFRESH_COOKIE_SECURE=true.',
+      });
+    }
+
     if (isProd) {
       if (env.MARKET_STORE_DRIVER === 'memory') {
         return helpers.error('any.invalid', {
@@ -88,6 +140,31 @@ export const envValidationSchema = Joi.object({
       if (env.MARKET_WS_PUBLIC_MOCK === true) {
         return helpers.error('any.invalid', {
           message: 'MARKET_WS_PUBLIC_MOCK=true is forbidden in production.',
+        });
+      }
+      if (env.MARKET_ACCESS_POLICY === MarketAccessPolicy.PUBLIC_MOCK) {
+        return helpers.error('any.invalid', {
+          message: 'MARKET_ACCESS_POLICY=PUBLIC_MOCK is forbidden in production.',
+        });
+      }
+      if (env.IB_VERIFICATION_PROVIDER === 'MOCK') {
+        return helpers.error('any.invalid', {
+          message: 'IB_VERIFICATION_PROVIDER=MOCK is forbidden in production.',
+        });
+      }
+      if (env.EMAIL_PROVIDER === 'DEV' || env.EMAIL_PROVIDER === 'TEST') {
+        return helpers.error('any.invalid', {
+          message: 'EMAIL_PROVIDER=DEV/TEST is forbidden in production. Configure SMTP.',
+        });
+      }
+      if (env.EMAIL_PROVIDER === 'SMTP' && !String(env.SMTP_HOST ?? '').trim()) {
+        return helpers.error('any.invalid', {
+          message: 'SMTP_HOST is required when EMAIL_PROVIDER=SMTP in production.',
+        });
+      }
+      if (env.REFRESH_COOKIE_SECURE === false) {
+        return helpers.error('any.invalid', {
+          message: 'REFRESH_COOKIE_SECURE=false is forbidden in production.',
         });
       }
       const cors = String(env.CORS_ORIGINS ?? '');
@@ -111,14 +188,29 @@ export const envValidationSchema = Joi.object({
           });
         }
       }
-      const secret = String(env.JWT_ACCESS_SECRET ?? '');
+      const accessSecret = String(env.JWT_ACCESS_SECRET ?? '');
       if (
-        secret.length < 32 ||
-        secret.includes('replace-with') ||
-        secret.includes('dev-only')
+        accessSecret.length < 32 ||
+        accessSecret.includes('replace-with') ||
+        accessSecret.includes('dev-only')
       ) {
         return helpers.error('any.invalid', {
           message: 'JWT_ACCESS_SECRET must be a strong secret (>= 32 chars) in production.',
+        });
+      }
+      const refreshSecret = String(env.JWT_REFRESH_SECRET ?? '');
+      if (
+        refreshSecret.length < 32 ||
+        refreshSecret.includes('replace-with') ||
+        refreshSecret.includes('dev-only')
+      ) {
+        return helpers.error('any.invalid', {
+          message: 'JWT_REFRESH_SECRET must be a strong secret (>= 32 chars) in production.',
+        });
+      }
+      if (accessSecret === refreshSecret) {
+        return helpers.error('any.invalid', {
+          message: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in production.',
         });
       }
       if (!env.DATABASE_URL || String(env.DATABASE_URL).trim() === '') {

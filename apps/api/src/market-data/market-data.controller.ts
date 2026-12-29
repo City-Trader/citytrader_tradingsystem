@@ -1,6 +1,7 @@
 import { ErrorCode, Timeframe } from '@bui-help/shared-types';
-import { Controller, Get, HttpStatus, Query } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { MarketAccessGuard } from '../auth/guards/market-access.guard';
 import { GetCandlesQueryDto } from '../candles/dto/get-candles-query.dto';
 import { AppException } from '../common/exceptions/app.exception';
 import { withMeta } from '../common/interceptors/response-envelope.interceptor';
@@ -8,6 +9,7 @@ import { GetQuotesQueryDto } from './dto/get-quotes-query.dto';
 import { MarketDataService } from './market-data.service';
 
 @ApiTags('Market Data')
+@UseGuards(MarketAccessGuard)
 @Controller()
 export class MarketDataController {
   constructor(private readonly marketDataService: MarketDataService) {}
