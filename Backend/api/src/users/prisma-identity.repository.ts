@@ -235,6 +235,181 @@ export class PrismaIdentityRepository implements IdentityRepository {
     await this.prisma.userRole.deleteMany({ where: { userId, roleId: role.id } });
   }
 
+  public async updateUserRolesAtomic(params: {
+    userId: string;
+    roles: RoleName[];
+    grantedById: string;
+    now: Date;
+    revokeSessions: boolean;
+    revokeReason: string;
+  }): Promise<{ user: UserEntity; beforeRoles: RoleName[]; revokedSessions: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize SUPER_ADMIN cardinality checks across concurrent requests.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7001001)`;
+
+      const existing = await tx.user.findUnique({
+        where: { id: params.userId },
+        include: USER_INCLUDE,
+      });
+      if (!existing) {
+        throw new AppException(ErrorCode.NOT_FOUND, 'User not found.', HttpStatus.NOT_FOUND);
+      }
+
+      const beforeRoles = existing.roles.map((r) => r.role.name as RoleName);
+      const nextRoles = Array.from(new Set(params.roles));
+
+      const wasActiveSuper =
+        existing.status === UserStatus.ACTIVE && beforeRoles.includes(RoleName.SUPER_ADMIN);
+      const staysSuper = nextRoles.includes(RoleName.SUPER_ADMIN);
+      if (wasActiveSuper && !staysSuper) {
+        const activeSuperCount = await tx.user.count({
+          where: {
+            status: UserStatus.ACTIVE,
+            roles: { some: { role: { name: RoleName.SUPER_ADMIN } } },
+          },
+        });
+        if (activeSuperCount <= 1) {
+          throw new AppException(
+            ErrorCode.CONFLICT,
+            'Cannot remove SUPER_ADMIN from the final active SUPER_ADMIN account.',
+            HttpStatus.CONFLICT,
+          );
+        }
+      }
+
+      // Preserve VIP membership lifecycle consistency inside the same transaction.
+      const hadVip = beforeRoles.includes(RoleName.VIP_MEMBER);
+      const wantsVip = nextRoles.includes(RoleName.VIP_MEMBER);
+      if (hadVip !== wantsVip) {
+        const membership = await tx.membership.findUnique({
+          where: { userId: params.userId },
+          select: { status: true },
+        });
+        if (wantsVip && membership?.status !== 'ACTIVE') {
+          throw new AppException(
+            ErrorCode.INVALID_MEMBERSHIP_TRANSITION,
+            'Grant VIP_MEMBER through /admin/memberships/:id/approve to keep membership records consistent.',
+            HttpStatus.CONFLICT,
+          );
+        }
+        if (!wantsVip && membership?.status === 'ACTIVE') {
+          throw new AppException(
+            ErrorCode.INVALID_MEMBERSHIP_TRANSITION,
+            'Revoke VIP_MEMBER through /admin/memberships/:id/revoke to keep membership and Telegram sync consistent.',
+            HttpStatus.CONFLICT,
+          );
+        }
+      }
+
+      // Upsert requested roles and replace assignments cleanly.
+      const roleRows = await Promise.all(
+        nextRoles.map((name) =>
+          tx.role.upsert({
+            where: { name },
+            update: {},
+            create: { name },
+          }),
+        ),
+      );
+      await tx.userRole.deleteMany({ where: { userId: params.userId } });
+      if (roleRows.length > 0) {
+        await tx.userRole.createMany({
+          data: roleRows.map((r) => ({
+            userId: params.userId,
+            roleId: r.id,
+            grantedById: params.grantedById,
+          })),
+        });
+      }
+
+      let revokedSessions = 0;
+      if (params.revokeSessions) {
+        await tx.user.update({
+          where: { id: params.userId },
+          data: { tokenVersion: { increment: 1 } },
+        });
+        const rev = await tx.refreshSession.updateMany({
+          where: { userId: params.userId, revokedAt: null },
+          data: { revokedAt: params.now, revokeReason: params.revokeReason },
+        });
+        revokedSessions = rev.count;
+      }
+
+      const reloaded = await tx.user.findUniqueOrThrow({
+        where: { id: params.userId },
+        include: USER_INCLUDE,
+      });
+      return { user: mapUser(reloaded), beforeRoles, revokedSessions };
+    });
+  }
+
+  public async suspendUserAtomic(params: {
+    userId: string;
+    reason: string;
+    now: Date;
+  }): Promise<{ user: UserEntity; beforeStatus: UserStatus; revokedSessions: number }> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7001001)`;
+
+      const existing = await tx.user.findUnique({
+        where: { id: params.userId },
+        include: USER_INCLUDE,
+      });
+      if (!existing) {
+        throw new AppException(ErrorCode.NOT_FOUND, 'User not found.', HttpStatus.NOT_FOUND);
+      }
+
+      const beforeStatus = existing.status as UserStatus;
+      const roles = existing.roles.map((r) => r.role.name as RoleName);
+      if (beforeStatus === UserStatus.ACTIVE && roles.includes(RoleName.SUPER_ADMIN)) {
+        const activeSuperCount = await tx.user.count({
+          where: {
+            status: UserStatus.ACTIVE,
+            roles: { some: { role: { name: RoleName.SUPER_ADMIN } } },
+          },
+        });
+        if (activeSuperCount <= 1) {
+          throw new AppException(
+            ErrorCode.CONFLICT,
+            'Cannot suspend the final active SUPER_ADMIN account.',
+            HttpStatus.CONFLICT,
+          );
+        }
+      }
+
+      const updated = await tx.user.update({
+        where: { id: params.userId },
+        data: { status: UserStatus.SUSPENDED, tokenVersion: { increment: 1 } },
+        include: USER_INCLUDE,
+      });
+      const rev = await tx.refreshSession.updateMany({
+        where: { userId: params.userId, revokedAt: null },
+        data: { revokedAt: params.now, revokeReason: params.reason || 'ACCOUNT_SUSPENDED' },
+      });
+
+      return { user: mapUser(updated), beforeStatus, revokedSessions: rev.count };
+    });
+  }
+
+  public async reactivateUserAtomic(params: {
+    userId: string;
+    now: Date;
+  }): Promise<{ user: UserEntity; beforeStatus: UserStatus }> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.user.findUnique({ where: { id: params.userId } });
+      if (!existing) {
+        throw new AppException(ErrorCode.NOT_FOUND, 'User not found.', HttpStatus.NOT_FOUND);
+      }
+      const beforeStatus = existing.status as UserStatus;
+      const updated = await tx.user.update({
+        where: { id: params.userId },
+        data: { status: UserStatus.ACTIVE },
+        include: USER_INCLUDE,
+      });
+      return { user: mapUser(updated), beforeStatus };
+    });
+  }
+
   // ---- Refresh Sessions ----
 
   public async createSession(input: CreateSessionInput): Promise<RefreshSessionEntity> {

@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -28,12 +29,18 @@ import {
   RejectOrRevokeIbDto,
 } from '../ib-verification/dto/ib-verification.dto';
 import { IbVerificationService } from '../ib-verification/ib-verification.service';
+import {
+  MEMBERSHIP_REPOSITORY,
+  MembershipRepository,
+} from '../membership/membership-repository.interface';
 import { UsersService } from '../users/users.service';
 import {
   ListAdminAuditLogsQueryDto,
   ListAdminIbQueryDto,
   ListAdminUsersQueryDto,
 } from './dto/admin-query.dto';
+import { AdminUserReasonDto, UpdateUserRolesDto } from './dto/admin-user-management.dto';
+import { Inject } from '@nestjs/common';
 
 @ApiTags('Admin')
 @ApiBearerAuth()
@@ -45,6 +52,7 @@ export class AdminController {
     private readonly ibService: IbVerificationService,
     private readonly usersService: UsersService,
     private readonly auditService: AuditService,
+    @Inject(MEMBERSHIP_REPOSITORY) private readonly membershipRepo: MembershipRepository,
   ) {}
 
   @Get('ib-verifications')
@@ -147,6 +155,78 @@ export class AdminController {
       limit: query.limit,
       total: res.total,
       totalPages: Math.max(1, Math.ceil(res.total / query.limit)),
+    });
+  }
+
+  @Patch('users/:id/roles')
+  @Roles(RoleName.SUPER_ADMIN)
+  @Permissions('roles:manage')
+  @ApiOperation({
+    summary: 'Replace user roles (SUPER_ADMIN only; revokes sessions and disconnects WS on change)',
+  })
+  public async updateUserRoles(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: UpdateUserRolesDto,
+    @CurrentUser() admin: AuthenticatedPrincipal,
+    @Req() req: RequestWithId,
+  ) {
+    const membership = await this.membershipRepo.findByUserId(id);
+    return this.usersService.updateUserRolesForAdmin(
+      id,
+      dto.roles,
+      dto.reason,
+      {
+        userId: admin.userId,
+        roles: admin.roles,
+        requestId: req.requestId ?? 'unknown',
+        ipAddress: req.ip ?? null,
+        userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+      },
+      membership?.status ?? null,
+    );
+  }
+
+  @Post('users/:id/suspend')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  @Permissions('users:manage')
+  @ApiOperation({
+    summary: 'Suspend user account (SUPER_ADMIN only; revokes all sessions and disconnects WS)',
+  })
+  public async suspendUser(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: AdminUserReasonDto,
+    @CurrentUser() admin: AuthenticatedPrincipal,
+    @Req() req: RequestWithId,
+  ) {
+    return this.usersService.suspendUserForAdmin(id, dto.reason, {
+      userId: admin.userId,
+      roles: admin.roles,
+      requestId: req.requestId ?? 'unknown',
+      ipAddress: req.ip ?? null,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+    });
+  }
+
+  @Post('users/:id/reactivate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  @Permissions('users:manage')
+  @ApiOperation({
+    summary: 'Reactivate a suspended user account (SUPER_ADMIN only; does not restore sessions)',
+  })
+  public async reactivateUser(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: AdminUserReasonDto,
+    @CurrentUser() admin: AuthenticatedPrincipal,
+    @Req() req: RequestWithId,
+  ) {
+    return this.usersService.reactivateUserForAdmin(id, dto.reason, {
+      userId: admin.userId,
+      roles: admin.roles,
+      requestId: req.requestId ?? 'unknown',
+      ipAddress: req.ip ?? null,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
     });
   }
 

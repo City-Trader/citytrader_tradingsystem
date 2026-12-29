@@ -38,6 +38,11 @@ export class MemoryMembershipRepository implements MembershipRepository {
     return this.clone(rec);
   }
 
+  public async findByUserId(userId: string): Promise<MembershipDto | null> {
+    const found = this.byUserId.get(userId);
+    return found ? this.clone(found) : null;
+  }
+
   public async findById(id: string): Promise<MembershipDto | null> {
     const found = this.byId.get(id);
     return found ? this.clone(found) : null;

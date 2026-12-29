@@ -172,4 +172,202 @@ export class UsersService {
       items: res.items.map((u) => this.toSafeUser(u)),
     };
   }
+
+  public async updateUserRolesForAdmin(
+    targetUserId: string,
+    roles: RoleName[],
+    reason: string,
+    actor: {
+      userId: string;
+      roles: RoleName[];
+      requestId: string;
+      ipAddress?: string | null;
+      userAgent?: string | null;
+    },
+    membershipStatus?: string | null,
+  ): Promise<SafeUserDto> {
+    if (actor.userId === targetUserId) {
+      throw new AppException(
+        ErrorCode.FORBIDDEN,
+        'Administrators cannot modify their own roles.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    const nextRoles = Array.from(new Set(roles));
+    if (nextRoles.length === 0) {
+      throw new AppException(
+        ErrorCode.VALIDATION_ERROR,
+        'At least one role must remain assigned to a user.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const existing = await this.repo.findUserById(targetUserId);
+    if (!existing) {
+      throw new AppException(ErrorCode.NOT_FOUND, 'User not found.', HttpStatus.NOT_FOUND);
+    }
+
+    // Refuse assigning deprecated legacy IB_VERIFIED_MEMBER role as a new grant.
+    if (
+      nextRoles.includes(RoleName.IB_VERIFIED_MEMBER) &&
+      !existing.roles.includes(RoleName.IB_VERIFIED_MEMBER)
+    ) {
+      throw new AppException(
+        ErrorCode.VALIDATION_ERROR,
+        'IB_VERIFIED_MEMBER is deprecated and cannot be newly assigned.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // Keep VIP_MEMBER synchronized with Membership lifecycle (works in both memory and Prisma modes).
+    const hadVip = existing.roles.includes(RoleName.VIP_MEMBER);
+    const wantsVip = nextRoles.includes(RoleName.VIP_MEMBER);
+    if (hadVip !== wantsVip) {
+      if (wantsVip && membershipStatus !== 'ACTIVE') {
+        throw new AppException(
+          ErrorCode.INVALID_MEMBERSHIP_TRANSITION,
+          'Grant VIP_MEMBER through /admin/memberships/:id/approve to keep membership records consistent.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      if (!wantsVip && membershipStatus === 'ACTIVE') {
+        throw new AppException(
+          ErrorCode.INVALID_MEMBERSHIP_TRANSITION,
+          'Revoke VIP_MEMBER through /admin/memberships/:id/revoke to keep membership and Telegram sync consistent.',
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
+
+    const changed =
+      existing.roles.length !== nextRoles.length ||
+      existing.roles.some((r) => !nextRoles.includes(r));
+
+    const result = await this.repo.updateUserRolesAtomic({
+      userId: targetUserId,
+      roles: nextRoles,
+      grantedById: actor.userId,
+      now: new Date(),
+      revokeSessions: changed,
+      revokeReason: 'ADMIN_ROLE_CHANGED',
+    });
+
+    if (changed) {
+      await this.bus.publish(
+        AUTH_EVENTS_CHANNEL,
+        JSON.stringify({ userId: targetUserId, reason: 'ADMIN_ROLE_CHANGED' }),
+      );
+    }
+
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.roles.join(','),
+      targetUserId,
+      action: 'ADMIN_USER_ROLES_UPDATED',
+      resourceType: 'USER',
+      resourceId: targetUserId,
+      outcome: AuditOutcome.SUCCESS,
+      correlationId: actor.requestId,
+      ipAddress: actor.ipAddress ?? null,
+      userAgent: actor.userAgent ?? null,
+      metadata: {
+        beforeRoles: result.beforeRoles,
+        afterRoles: result.user.roles,
+        revokedSessions: result.revokedSessions,
+        reason: reason.trim(),
+      },
+    });
+
+    return this.toSafeUser(result.user);
+  }
+
+  public async suspendUserForAdmin(
+    targetUserId: string,
+    reason: string,
+    actor: {
+      userId: string;
+      roles: RoleName[];
+      requestId: string;
+      ipAddress?: string | null;
+      userAgent?: string | null;
+    },
+  ): Promise<SafeUserDto> {
+    if (actor.userId === targetUserId) {
+      throw new AppException(
+        ErrorCode.FORBIDDEN,
+        'Administrators cannot suspend their own account.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    const result = await this.repo.suspendUserAtomic({
+      userId: targetUserId,
+      reason: 'ACCOUNT_SUSPENDED',
+      now: new Date(),
+    });
+
+    await this.bus.publish(
+      AUTH_EVENTS_CHANNEL,
+      JSON.stringify({ userId: targetUserId, reason: 'ACCOUNT_SUSPENDED' }),
+    );
+
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.roles.join(','),
+      targetUserId,
+      action: 'ADMIN_USER_SUSPENDED',
+      resourceType: 'USER',
+      resourceId: targetUserId,
+      outcome: AuditOutcome.SUCCESS,
+      correlationId: actor.requestId,
+      ipAddress: actor.ipAddress ?? null,
+      userAgent: actor.userAgent ?? null,
+      metadata: {
+        beforeStatus: result.beforeStatus,
+        afterStatus: result.user.status,
+        revokedSessions: result.revokedSessions,
+        reason: reason.trim(),
+      },
+    });
+
+    return this.toSafeUser(result.user);
+  }
+
+  public async reactivateUserForAdmin(
+    targetUserId: string,
+    reason: string,
+    actor: {
+      userId: string;
+      roles: RoleName[];
+      requestId: string;
+      ipAddress?: string | null;
+      userAgent?: string | null;
+    },
+  ): Promise<SafeUserDto> {
+    const result = await this.repo.reactivateUserAtomic({
+      userId: targetUserId,
+      now: new Date(),
+    });
+
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.roles.join(','),
+      targetUserId,
+      action: 'ADMIN_USER_REACTIVATED',
+      resourceType: 'USER',
+      resourceId: targetUserId,
+      outcome: AuditOutcome.SUCCESS,
+      correlationId: actor.requestId,
+      ipAddress: actor.ipAddress ?? null,
+      userAgent: actor.userAgent ?? null,
+      metadata: {
+        beforeStatus: result.beforeStatus,
+        afterStatus: result.user.status,
+        reason: reason.trim(),
+      },
+    });
+
+    return this.toSafeUser(result.user);
+  }
 }

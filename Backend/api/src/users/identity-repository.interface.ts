@@ -97,6 +97,23 @@ export interface IdentityRepository {
   setUserStatus(userId: string, status: UserStatus): Promise<UserEntity>;
   assignRole(userId: string, role: RoleName, grantedById?: string): Promise<void>;
   removeRole(userId: string, role: RoleName): Promise<void>;
+  updateUserRolesAtomic(params: {
+    userId: string;
+    roles: RoleName[];
+    grantedById: string;
+    now: Date;
+    revokeSessions: boolean;
+    revokeReason: string;
+  }): Promise<{ user: UserEntity; beforeRoles: RoleName[]; revokedSessions: number }>;
+  suspendUserAtomic(params: {
+    userId: string;
+    reason: string;
+    now: Date;
+  }): Promise<{ user: UserEntity; beforeStatus: UserStatus; revokedSessions: number }>;
+  reactivateUserAtomic(params: {
+    userId: string;
+    now: Date;
+  }): Promise<{ user: UserEntity; beforeStatus: UserStatus }>;
 
   // Refresh Sessions
   createSession(input: CreateSessionInput): Promise<RefreshSessionEntity>;

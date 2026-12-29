@@ -166,6 +166,104 @@ export class MemoryIdentityRepository implements IdentityRepository {
     }
   }
 
+  private countActiveSuperAdmins(): number {
+    let count = 0;
+    for (const u of this.users.values()) {
+      if (u.status === UserStatus.ACTIVE && u.roles.includes(RoleName.SUPER_ADMIN)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  public async updateUserRolesAtomic(params: {
+    userId: string;
+    roles: RoleName[];
+    grantedById: string;
+    now: Date;
+    revokeSessions: boolean;
+    revokeReason: string;
+  }): Promise<{ user: UserEntity; beforeRoles: RoleName[]; revokedSessions: number }> {
+    const user = this.users.get(params.userId);
+    if (!user) {
+      throw new AppException(ErrorCode.NOT_FOUND, 'User not found.', HttpStatus.NOT_FOUND);
+    }
+    const beforeRoles = [...user.roles];
+    const nextRoles = Array.from(new Set(params.roles));
+
+    const wasActiveSuper =
+      user.status === UserStatus.ACTIVE && beforeRoles.includes(RoleName.SUPER_ADMIN);
+    const staysSuper = nextRoles.includes(RoleName.SUPER_ADMIN);
+    if (wasActiveSuper && !staysSuper && this.countActiveSuperAdmins() <= 1) {
+      throw new AppException(
+        ErrorCode.CONFLICT,
+        'Cannot remove SUPER_ADMIN from the final active SUPER_ADMIN account.',
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    user.roles = nextRoles;
+    user.updatedAt = params.now;
+    let revokedSessions = 0;
+    if (params.revokeSessions) {
+      user.tokenVersion += 1;
+      revokedSessions = await this.revokeAllUserSessions(
+        params.userId,
+        params.revokeReason,
+        params.now,
+      );
+    }
+    return { user: this.cloneUser(user), beforeRoles, revokedSessions };
+  }
+
+  public async suspendUserAtomic(params: {
+    userId: string;
+    reason: string;
+    now: Date;
+  }): Promise<{ user: UserEntity; beforeStatus: UserStatus; revokedSessions: number }> {
+    const user = this.users.get(params.userId);
+    if (!user) {
+      throw new AppException(ErrorCode.NOT_FOUND, 'User not found.', HttpStatus.NOT_FOUND);
+    }
+    const beforeStatus = user.status;
+    if (
+      beforeStatus === UserStatus.ACTIVE &&
+      user.roles.includes(RoleName.SUPER_ADMIN) &&
+      this.countActiveSuperAdmins() <= 1
+    ) {
+      throw new AppException(
+        ErrorCode.CONFLICT,
+        'Cannot suspend the final active SUPER_ADMIN account.',
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    user.status = UserStatus.SUSPENDED;
+    user.tokenVersion += 1;
+    user.updatedAt = params.now;
+    const revokedSessions = await this.revokeAllUserSessions(
+      params.userId,
+      params.reason || 'ACCOUNT_SUSPENDED',
+      params.now,
+    );
+    return { user: this.cloneUser(user), beforeStatus, revokedSessions };
+  }
+
+  public async reactivateUserAtomic(params: {
+    userId: string;
+    now: Date;
+  }): Promise<{ user: UserEntity; beforeStatus: UserStatus }> {
+    const user = this.users.get(params.userId);
+    if (!user) {
+      throw new AppException(ErrorCode.NOT_FOUND, 'User not found.', HttpStatus.NOT_FOUND);
+    }
+    const beforeStatus = user.status;
+    user.status = UserStatus.ACTIVE;
+    user.updatedAt = params.now;
+    // Never restores previously revoked sessions.
+    return { user: this.cloneUser(user), beforeStatus };
+  }
+
   public async createSession(input: CreateSessionInput): Promise<RefreshSessionEntity> {
     const session: RefreshSessionEntity = {
       id: randomUUID(),

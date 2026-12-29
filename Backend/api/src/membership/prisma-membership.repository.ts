@@ -88,6 +88,17 @@ export class PrismaMembershipRepository implements MembershipRepository {
     return toDto(row);
   }
 
+  public async findByUserId(userId: string): Promise<MembershipDto | null> {
+    const row = await this.prisma.membership.findUnique({
+      where: { userId },
+      include: {
+        history: { orderBy: { createdAt: 'desc' }, take: 20 },
+        syncAttempts: { orderBy: { attemptedAt: 'desc' }, take: 20 },
+      },
+    });
+    return row ? toDto(row) : null;
+  }
+
   public async findById(id: string): Promise<MembershipDto | null> {
     const row = await this.prisma.membership.findUnique({
       where: { id },
