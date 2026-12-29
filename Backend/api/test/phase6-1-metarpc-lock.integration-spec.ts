@@ -1,5 +1,9 @@
+import { ErrorCode } from '@bui-help/shared-types';
+import { HttpStatus } from '@nestjs/common';
 import Redis from 'ioredis';
+import { MetaRpcRateLimiterService } from '../src/broker/metarpc/metarpc-rate-limiter.service';
 import { MetaRpcTerminalLockService } from '../src/broker/metarpc/metarpc-terminal-lock.service';
+import { AppConfigService } from '../src/config/app-config.service';
 import { CacheAndEventBus } from '../src/redis/event-bus.interface';
 
 describe('Phase 6.1A: MetaRPC Distributed Terminal Lock (integration)', () => {
@@ -92,6 +96,135 @@ describe('Phase 6.1A: MetaRPC Distributed Terminal Lock (integration)', () => {
         expect(await svcB.acquire(key, 20)).not.toBeNull();
         await redis.del(key);
       } finally {
+        await redis.quit();
+      }
+    },
+  );
+
+  (runLiveRedis ? it : it.skip)(
+    'enforces sliding 60s window across minute boundaries, multi-instance quota, CRITICAL reserve, and cooldown propagation on live Redis 7',
+    async () => {
+      const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
+      const terminalId = `ci-rl-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const scope = MetaRpcRateLimiterService.hashTerminalScope('ci-demo', terminalId);
+      const winKey = `metarpc:rl:win:${scope}`;
+      const cdKey = `metarpc:rl:cooldown:${scope}`;
+      try {
+        const redisBus: CacheAndEventBus = {
+          mode: 'redis',
+          get: (k) => redis.get(k),
+          set: async (k, v, ttl) => {
+            if (ttl) await redis.set(k, v, 'EX', ttl);
+            else await redis.set(k, v);
+          },
+          del: async (k) => {
+            await redis.del(k);
+          },
+          publish: async () => undefined,
+          subscribe: async () => undefined,
+          unsubscribe: async () => undefined,
+          checkHealth: async () => ({ ok: true, mode: 'redis' }),
+          getCommandClient: () => redis,
+          getRedisAdapterClients: () => null,
+        };
+        const cfg = {
+          metarpcRestMaxRequestsPerMinute: 12,
+          metarpcRestReservedRpm: 2,
+        } as AppConfigService;
+        const limiterA = new MetaRpcRateLimiterService(cfg, redisBus);
+        const limiterB = new MetaRpcRateLimiterService(cfg, redisBus);
+
+        // Place requests right at a minute boundary (t=59,900 and t=60,050) to prove zero boundary burst.
+        const minuteBase = Math.floor(Date.now() / 60_000) * 60_000;
+        const tBefore = minuteBase + 59_900;
+        const tAfter = minuteBase + 60_050;
+
+        for (let i = 0; i < 5; i += 1) {
+          await limiterA.acquireSlot({
+            server: 'ci-demo',
+            terminalId,
+            endpoint: '/SymbolParamsMany',
+            priority: 'NORMAL',
+            deadlineMs: 200,
+            nowFn: () => tBefore,
+          });
+          await limiterB.acquireSlot({
+            server: 'ci-demo',
+            terminalId,
+            endpoint: '/SymbolParamsMany',
+            priority: 'NORMAL',
+            deadlineMs: 200,
+            nowFn: () => tAfter,
+          });
+        }
+
+        // 11th NORMAL call just after calendar minute rollover must STILL be rejected!
+        await expect(
+          limiterA.acquireSlot({
+            server: 'ci-demo',
+            terminalId,
+            endpoint: '/SymbolParamsMany',
+            priority: 'NORMAL',
+            deadlineMs: 200,
+            nowFn: () => tAfter + 50,
+          }),
+        ).rejects.toMatchObject({
+          code: ErrorCode.RATE_LIMITED,
+          status: HttpStatus.TOO_MANY_REQUESTS,
+        });
+
+        // Reserved CRITICAL capacity remains usable across instances.
+        await limiterB.acquireSlot({
+          server: 'ci-demo',
+          terminalId,
+          endpoint: '/CheckConnect',
+          priority: 'CRITICAL',
+          deadlineMs: 200,
+          nowFn: () => tAfter + 50,
+        });
+        await limiterA.acquireSlot({
+          server: 'ci-demo',
+          terminalId,
+          endpoint: '/QuoteHistory/Bars',
+          priority: 'CRITICAL',
+          deadlineMs: 200,
+          nowFn: () => tAfter + 50,
+        });
+
+        // Verify raw terminal ID never appears in any Redis rate-limiter key.
+        const rlKeys = await redis.keys('metarpc:rl:*');
+        expect(rlKeys.some((k) => k.includes(terminalId))).toBe(false);
+
+        // Once sliding 60s window expires (tBefore + 60,001), NORMAL calls succeed again.
+        await limiterA.acquireSlot({
+          server: 'ci-demo',
+          terminalId,
+          endpoint: '/SymbolParamsMany',
+          priority: 'NORMAL',
+          deadlineMs: 200,
+          nowFn: () => tBefore + 60_001,
+        });
+
+        // Provider cooldown written by Instance A must block Instance B immediately.
+        await limiterA.reportProviderThrottle({
+          server: 'ci-demo',
+          terminalId,
+          retryAfterMs: 3000,
+        });
+        await expect(
+          limiterB.acquireSlot({
+            server: 'ci-demo',
+            terminalId,
+            endpoint: '/CheckConnect',
+            priority: 'CRITICAL',
+            deadlineMs: 200,
+          }),
+        ).rejects.toMatchObject({
+          code: ErrorCode.RATE_LIMITED,
+          status: HttpStatus.TOO_MANY_REQUESTS,
+        });
+      } finally {
+        await redis.del(winKey, cdKey);
         await redis.quit();
       }
     },
