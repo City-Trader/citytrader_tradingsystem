@@ -1,4 +1,5 @@
 import {
+  ConnectionState,
   MarketDataProviderType,
   OhlcCandle,
   ProviderCapabilities,
@@ -26,6 +27,7 @@ export interface ProviderHealth {
   brokerServer: string;
   capabilities: ProviderCapabilities;
   message: string;
+  connectionState?: ConnectionState;
 }
 
 export interface MarketDataProvider {
