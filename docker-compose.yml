@@ -39,7 +39,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: Backend/api/Dockerfile
       target: dev
     container_name: buihelp-api
     restart: unless-stopped

@@ -1,3 +1,5 @@
 packages:
-  - "apps/*"
-  - "packages/*"
+  - "Backend/api"
+  - "Backend/trading-core"
+  - "Backend/shared-types"
+  - "database"

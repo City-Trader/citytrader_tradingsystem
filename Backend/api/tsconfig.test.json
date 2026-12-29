@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "types": ["jest", "node"],
+    "noEmit": true,
+    "paths": {
+      "@bui-help/shared-types": ["../shared-types/src/index.ts"],
+      "@bui-help/trading-core": ["../trading-core/src/index.ts"],
+      "@bui-help/database": ["../../database/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

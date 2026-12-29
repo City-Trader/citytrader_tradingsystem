@@ -14,6 +14,6 @@ updates:
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
-    directory: "/apps/api"
+    directory: "/Backend/api"
     schedule:
       interval: "weekly"

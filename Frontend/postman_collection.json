@@ -1,0 +1,355 @@
+{
+  "info": {
+    "name": "Bui & Help Trading WebApp API (Phase 1-4)",
+    "description": "REST API collection for Next.js frontend integration (base URL /api/v1). OpenAPI v0.3.0 (50 paths / 52 ops). Default market feed is SIMULATED MOCK data; live trading and unapproved strategies are disabled.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "symbol", "value": "XAUUSD" },
+    { "key": "tf", "value": "M5" },
+    { "key": "ibId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        { "name": "Health Check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+        { "name": "Readiness Probe", "request": { "method": "GET", "url": "{{baseUrl}}/ready" } },
+        { "name": "Prometheus Metrics", "request": { "method": "GET", "url": "{{baseUrl}}/metrics" } }
+      ]
+    },
+    {
+      "name": "Authentication (Phase 3)",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Example User\",\n  \"email\": \"user@example.com\",\n  \"password\": \"ExamplePassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Verify Email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"token\": \"paste-verification-token\"\n}" },
+            "url": "{{baseUrl}}/auth/email/verify"
+          }
+        },
+        {
+          "name": "Resend Email Verification",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"user@example.com\"\n}" },
+            "url": "{{baseUrl}}/auth/email/resend"
+          }
+        },
+        {
+          "name": "Login (Sets HttpOnly Refresh Cookie)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"ExamplePassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        { "name": "Refresh Token (Cookie)", "request": { "method": "POST", "url": "{{baseUrl}}/auth/refresh" } },
+        { "name": "Logout (Cookie)", "request": { "method": "POST", "url": "{{baseUrl}}/auth/logout" } },
+        {
+          "name": "Logout All Sessions",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/auth/logout-all"
+          }
+        },
+        {
+          "name": "Current Auth Profile (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"user@example.com\"\n}" },
+            "url": "{{baseUrl}}/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"paste-reset-token\",\n  \"newPassword\": \"NewStrongPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/reset-password"
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"ExamplePassword123!\",\n  \"newPassword\": \"NewStrongPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/change-password"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users & Sessions (Phase 3)",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/users/me"
+          }
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Updated Name\",\n  \"timezone\": \"Asia/Phnom_Penh\",\n  \"preferredLocale\": \"km\"\n}"
+            },
+            "url": "{{baseUrl}}/users/me"
+          }
+        },
+        {
+          "name": "List My Active Sessions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/users/me/sessions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "IB Verification (Phase 3)",
+      "item": [
+        {
+          "name": "Submit IB Verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mt5AccountId\": \"569324144\",\n  \"brokerServer\": \"Example-MT5-Server\",\n  \"email\": \"user@example.com\"\n}"
+            },
+            "url": "{{baseUrl}}/ib/verify"
+          }
+        },
+        {
+          "name": "Get My IB Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/ib/status"
+          }
+        },
+        {
+          "name": "Get My IB History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/ib/history"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin (Phase 3)",
+      "item": [
+        {
+          "name": "List IB Verifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/admin/ib-verifications?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Approve IB Verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"evidenceReference\": \"IB-PORTAL-REF-2026-001\",\n  \"notes\": \"Verified under authorized IB records.\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/ib-verifications/{{ibId}}/approve"
+          }
+        },
+        {
+          "name": "Reject IB Verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Account not found under IB partner records.\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/ib-verifications/{{ibId}}/reject"
+          }
+        },
+        {
+          "name": "Revoke IB Verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Account moved outside authorized IB group.\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/ib-verifications/{{ibId}}/revoke"
+          }
+        },
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/admin/users?page=1&limit=20"
+          }
+        },
+        {
+          "name": "List Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/admin/audit-logs?page=1&limit=50"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Market Data (Phase 2 MVP)",
+      "item": [
+        { "name": "List Symbols", "request": { "method": "GET", "url": "{{baseUrl}}/symbols" } },
+        { "name": "Get XAUUSD Spec", "request": { "method": "GET", "url": "{{baseUrl}}/symbols/{{symbol}}" } },
+        {
+          "name": "Get Historical Candles (500 bars)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/candles?symbol={{symbol}}&tf={{tf}}&limit=500"
+          }
+        },
+        {
+          "name": "Get Latest Quote",
+          "request": { "method": "GET", "url": "{{baseUrl}}/quotes?symbol={{symbol}}" }
+        },
+        {
+          "name": "Get Market Status & Capabilities",
+          "request": { "method": "GET", "url": "{{baseUrl}}/market/status" }
+        }
+      ]
+    },
+    {
+      "name": "Key Levels & Indicators (Phase 4)",
+      "item": [
+        { "name": "List Key Levels", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/key-levels" } },
+        { "name": "Get Symbol Key Levels", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/key-levels/{{symbol}}?timeframe={{tf}}" } },
+        { "name": "List Indicators", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/indicators?timeframe={{tf}}" } },
+        { "name": "Get Symbol Indicators", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/indicators/{{symbol}}?timeframe={{tf}}&smaPeriod=20&emaPeriod=20&atrPeriod=14&rsiPeriod=14" } }
+      ]
+    },
+    {
+      "name": "Signals (Phase 4 - IB Verified)",
+      "item": [
+        { "name": "List Signals", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals?page=1&limit=25" } },
+        { "name": "List Active Signals", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/active" } },
+        { "name": "List Signal History", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/history" } },
+        { "name": "Get Signal Detail", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/{{signalId}}" } },
+        { "name": "Get Signal Lifecycle Events", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/{{signalId}}/events" } }
+      ]
+    },
+    {
+      "name": "Risk Calculator (Phase 4)",
+      "item": [
+        { "name": "Get Symbol Risk Specs", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/risk/symbol-specs/{{symbol}}" } },
+        {
+          "name": "Estimate Risk (USD / Confirmed USC)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"symbol\": \"XAUUSD\",\n  \"direction\": \"BUY\",\n  \"mode\": \"RISK_PERCENTAGE\",\n  \"entryPrice\": \"3640.00\",\n  \"stopLossPrice\": \"3635.00\",\n  \"tp1Price\": \"3647.50\",\n  \"tp2Price\": \"3650.00\",\n  \"accountEquity\": \"20000.00\",\n  \"accountCurrency\": \"USC\",\n  \"accountCurrencyConfirmed\": true,\n  \"riskPercentage\": \"0.50\"\n}"
+            },
+            "url": "{{baseUrl}}/risk/estimate"
+          }
+        },
+        {
+          "name": "Weighted Average Entry",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"positions\": [\n    { \"symbol\": \"XAUUSD\", \"direction\": \"BUY\", \"volume\": \"0.10\", \"entryPrice\": \"3630.00\", \"contractSize\": \"100\" },\n    { \"symbol\": \"XAUUSD\", \"direction\": \"BUY\", \"volume\": \"0.30\", \"entryPrice\": \"3650.00\", \"contractSize\": \"100\" }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/risk/average-entry"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Strategies (Phase 4)",
+      "item": [
+        { "name": "List Strategies", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/admin/strategies" } },
+        { "name": "Create Draft Strategy", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{accessToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"code\": \"owner-custom-v1\",\n  \"version\": \"1.0.0\",\n  \"name\": \"Owner Custom Strategy (Draft)\",\n  \"symbols\": [\"XAUUSD\"],\n  \"timeframes\": [\"M5\"],\n  \"requiresOwnerRules\": true,\n  \"simulationOnly\": true\n}" }, "url": "{{baseUrl}}/admin/strategies" } }
+      ]
+    }
+  ]
+}
