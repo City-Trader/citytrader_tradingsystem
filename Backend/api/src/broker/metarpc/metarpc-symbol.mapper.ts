@@ -4,10 +4,68 @@ import {
   PriceBasis,
   SymbolCategory,
   SymbolSpecDto,
+  TradingSessionConfig,
 } from '@bui-help/shared-types';
-import { DEFAULT_XAUUSD_SESSION } from '@bui-help/trading-core';
 import { MetaRpcQuote, MetaRpcSymbolParams } from './metarpc-client.interface';
 import { normalizeMetaRpcTickTimeMs } from './metarpc-time.util';
+
+export interface BrokerConfirmedQuoteSession {
+  from: string;
+  to: string;
+  utcServerShiftMinutes?: number;
+}
+
+function extractHourMinute(iso: string): string | null {
+  const m = iso.match(/T(\d{2}:\d{2})/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Builds truthful session metadata for non-simulated MetaRPC broker symbols.
+ * Never emits "Default mock ..." descriptions on real broker responses.
+ */
+export function buildMetaRpcTradingSession(
+  brokerServer: string,
+  confirmedQuoteSession?: BrokerConfirmedQuoteSession | null,
+): TradingSessionConfig {
+  const shiftMinutes = confirmedQuoteSession?.utcServerShiftMinutes ?? 120;
+  const shiftHours = Math.round(shiftMinutes / 60);
+  const timezone = shiftHours === 0 ? 'UTC' : `Etc/GMT${shiftHours > 0 ? '-' : '+'}${Math.abs(shiftHours)}`;
+
+  const fromHm = confirmedQuoteSession ? extractHourMinute(confirmedQuoteSession.from) : null;
+  const toHm = confirmedQuoteSession ? extractHourMinute(confirmedQuoteSession.to) : null;
+
+  if (fromHm && toHm && fromHm !== toHm) {
+    const toHourBroker = Number(toHm.slice(0, 2));
+    const fromHourBroker = Number(fromHm.slice(0, 2));
+    const toHourUtc = (toHourBroker - shiftHours + 24) % 24;
+    const fromHourUtc = (fromHourBroker - shiftHours + 24) % 24;
+    return {
+      timezone,
+      dailyRolloverHour: 0,
+      weeklyCloseDayUtc: 5,
+      weeklyCloseHourUtc: toHourUtc,
+      weeklyOpenDayUtc: 0,
+      weeklyOpenHourUtc: fromHourUtc,
+      ...(toHourUtc !== fromHourUtc
+        ? { dailyBreakStartHourUtc: toHourUtc, dailyBreakEndHourUtc: fromHourUtc }
+        : {}),
+      description: `Broker-reported MT5 quote session on ${brokerServer}: Mon-Fri ${fromHm}-${toHm} server time (${timezone}, offset ${shiftHours >= 0 ? '+' : ''}${shiftHours}h UTC).`,
+    };
+  }
+
+  return {
+    timezone,
+    dailyRolloverHour: 0,
+    weeklyCloseDayUtc: 5,
+    weeklyCloseHourUtc: 22,
+    weeklyOpenDayUtc: 0,
+    weeklyOpenHourUtc: 22,
+    dailyBreakStartHourUtc: 22,
+    dailyBreakEndHourUtc: 23,
+    description: `Broker quote session schedule not confirmed via API for ${brokerServer}; using baseline ${timezone} daily rollover (00:00 server time).`,
+  };
+}
 
 export function resolveBrokerSymbol(
   canonicalSymbol: string,
@@ -42,6 +100,7 @@ export function mapMetaRpcSymbolSpec(
   params: MetaRpcSymbolParams,
   canonicalSymbol: string,
   brokerServer: string,
+  confirmedQuoteSession?: BrokerConfirmedQuoteSession | null,
 ): SymbolSpecDto {
   const digits = Number.isFinite(params.digits) && params.digits >= 0 ? Math.trunc(params.digits) : 2;
   const point = params.point > 0 ? params.point : Math.pow(10, -digits);
@@ -70,7 +129,7 @@ export function mapMetaRpcSymbolSpec(
     isMockSpec: false,
     isEnabled: params.exists !== false,
     minEntitlementTier: EntitlementTier.AUTHENTICATED,
-    tradingSessions: DEFAULT_XAUUSD_SESSION,
+    tradingSessions: buildMetaRpcTradingSession(brokerServer, confirmedQuoteSession),
   };
 }
 
