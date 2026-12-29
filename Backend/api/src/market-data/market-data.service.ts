@@ -27,7 +27,7 @@ import {
   ProviderConnectionEvent,
 } from '../broker/interfaces/market-data-provider.interface';
 import { CandlesService } from '../candles/candles.service';
-import { MetricsService } from '../common/metrics/metrics.service';
+import { MetaRpcOperationalMetrics, MetricsService } from '../common/metrics/metrics.service';
 import { AppConfigService } from '../config/app-config.service';
 import { CACHE_EVENT_BUS, CacheAndEventBus } from '../redis/event-bus.interface';
 import { SymbolsService } from '../symbols/symbols.service';
@@ -741,6 +741,12 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
       reconnectCount: this.reconnectCount,
       connected: this.providerConnected,
     });
+    const opCandidate = this.provider as {
+      getOperationalMetrics?: () => Partial<MetaRpcOperationalMetrics>;
+    };
+    if (typeof opCandidate.getOperationalMetrics === 'function') {
+      this.metrics.updateMetaRpcMetrics(opCandidate.getOperationalMetrics());
+    }
   }
 
   private seriesKey(symbol: string, timeframe: Timeframe): string {

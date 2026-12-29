@@ -20,6 +20,22 @@ export interface MarketMetricsSnapshot {
   connected: boolean;
 }
 
+export interface MetaRpcOperationalMetrics {
+  requestsPerMinute: number;
+  requestsByEndpoint: Record<string, number>;
+  rateLimitRejectionsLocal: number;
+  rateLimitRejectionsProvider: number;
+  rateLimitRejectionsRedis: number;
+  pendingQueueSize: number;
+  lastLatencyMs: number;
+  avgLatencyMs: number;
+  symbolCacheHits: number;
+  symbolCacheMisses: number;
+  symbolCacheInFlightCoalesced: number;
+  symbolCacheStaleServes: number;
+  symbolCacheLastRefreshAtMs: number | null;
+}
+
 @Injectable()
 export class MetricsService {
   private readonly httpCounters = new Map<string, HttpCounter>();
@@ -75,6 +91,43 @@ export class MetricsService {
   public setInfraHealth(dbOk: boolean, redisOk: boolean): void {
     this.dbHealthy = dbOk ? 1 : 0;
     this.redisHealthy = redisOk ? 1 : 0;
+  }
+
+  private keyLevelsRecomputeCount = 0;
+  private keyLevelsCoalescedCount = 0;
+  private metaRpcMetrics: MetaRpcOperationalMetrics = {
+    requestsPerMinute: 0,
+    requestsByEndpoint: {},
+    rateLimitRejectionsLocal: 0,
+    rateLimitRejectionsProvider: 0,
+    rateLimitRejectionsRedis: 0,
+    pendingQueueSize: 0,
+    lastLatencyMs: 0,
+    avgLatencyMs: 0,
+    symbolCacheHits: 0,
+    symbolCacheMisses: 0,
+    symbolCacheInFlightCoalesced: 0,
+    symbolCacheStaleServes: 0,
+    symbolCacheLastRefreshAtMs: null,
+  };
+
+  public incrementKeyLevelsRecompute(): void {
+    this.keyLevelsRecomputeCount += 1;
+  }
+
+  public incrementKeyLevelsCoalesced(): void {
+    this.keyLevelsCoalescedCount += 1;
+  }
+
+  public getKeyLevelsStats(): { recomputeCount: number; coalescedCount: number } {
+    return {
+      recomputeCount: this.keyLevelsRecomputeCount,
+      coalescedCount: this.keyLevelsCoalescedCount,
+    };
+  }
+
+  public updateMetaRpcMetrics(snapshot: Partial<MetaRpcOperationalMetrics>): void {
+    this.metaRpcMetrics = { ...this.metaRpcMetrics, ...snapshot };
   }
 
   public updateMarketMetrics(snapshot: MarketMetricsSnapshot): void {
@@ -143,7 +196,51 @@ export class MetricsService {
       '# HELP buihelp_market_reconnects_total Total upstream market feed reconnect attempts.',
       '# TYPE buihelp_market_reconnects_total counter',
       `buihelp_market_reconnects_total ${this.market.reconnectCount}`,
+      '# HELP buihelp_key_levels_recomputations_total Total key-level recomputations executed.',
+      '# TYPE buihelp_key_levels_recomputations_total counter',
+      `buihelp_key_levels_recomputations_total ${this.keyLevelsRecomputeCount}`,
+      '# HELP buihelp_key_levels_coalesced_total Forming candle key-level updates coalesced.',
+      '# TYPE buihelp_key_levels_coalesced_total counter',
+      `buihelp_key_levels_coalesced_total ${this.keyLevelsCoalescedCount}`,
+      '# HELP buihelp_metarpc_rest_requests_per_minute MetaRPC REST requests in trailing 60s window.',
+      '# TYPE buihelp_metarpc_rest_requests_per_minute gauge',
+      `buihelp_metarpc_rest_requests_per_minute ${this.metaRpcMetrics.requestsPerMinute}`,
+      '# HELP buihelp_metarpc_rest_pending_queue_size Pending MetaRPC REST rate-limiter queue depth.',
+      '# TYPE buihelp_metarpc_rest_pending_queue_size gauge',
+      `buihelp_metarpc_rest_pending_queue_size ${this.metaRpcMetrics.pendingQueueSize}`,
+      '# HELP buihelp_metarpc_rest_latency_ms Last MetaRPC REST call duration in milliseconds.',
+      '# TYPE buihelp_metarpc_rest_latency_ms gauge',
+      `buihelp_metarpc_rest_latency_ms ${this.metaRpcMetrics.lastLatencyMs}`,
+      '# HELP buihelp_metarpc_rest_latency_avg_ms Average MetaRPC REST call duration in milliseconds.',
+      '# TYPE buihelp_metarpc_rest_latency_avg_ms gauge',
+      `buihelp_metarpc_rest_latency_avg_ms ${this.metaRpcMetrics.avgLatencyMs}`,
+      '# HELP buihelp_metarpc_rate_limit_rejections_total MetaRPC rate-limit rejections by source.',
+      '# TYPE buihelp_metarpc_rate_limit_rejections_total counter',
+      `buihelp_metarpc_rate_limit_rejections_total{source="local"} ${this.metaRpcMetrics.rateLimitRejectionsLocal}`,
+      `buihelp_metarpc_rate_limit_rejections_total{source="provider"} ${this.metaRpcMetrics.rateLimitRejectionsProvider}`,
+      `buihelp_metarpc_rate_limit_rejections_total{source="redis_unavailable"} ${this.metaRpcMetrics.rateLimitRejectionsRedis}`,
+      '# HELP buihelp_symbol_cache_hits_total Symbol metadata cache hits.',
+      '# TYPE buihelp_symbol_cache_hits_total counter',
+      `buihelp_symbol_cache_hits_total ${this.metaRpcMetrics.symbolCacheHits}`,
+      '# HELP buihelp_symbol_cache_misses_total Symbol metadata cache misses.',
+      '# TYPE buihelp_symbol_cache_misses_total counter',
+      `buihelp_symbol_cache_misses_total ${this.metaRpcMetrics.symbolCacheMisses}`,
+      '# HELP buihelp_symbol_cache_coalesced_total Concurrent duplicate symbol metadata fetches prevented.',
+      '# TYPE buihelp_symbol_cache_coalesced_total counter',
+      `buihelp_symbol_cache_coalesced_total ${this.metaRpcMetrics.symbolCacheInFlightCoalesced}`,
+      '# HELP buihelp_symbol_cache_stale_serves_total Expired symbol specs served as stale fallback.',
+      '# TYPE buihelp_symbol_cache_stale_serves_total counter',
+      `buihelp_symbol_cache_stale_serves_total ${this.metaRpcMetrics.symbolCacheStaleServes}`,
+      '# HELP buihelp_symbol_cache_last_refresh_timestamp_ms Epoch ms of latest symbol spec refresh.',
+      '# TYPE buihelp_symbol_cache_last_refresh_timestamp_ms gauge',
+      `buihelp_symbol_cache_last_refresh_timestamp_ms ${this.metaRpcMetrics.symbolCacheLastRefreshAtMs ?? -1}`,
     );
+
+    for (const [endpoint, count] of Object.entries(this.metaRpcMetrics.requestsByEndpoint)) {
+      lines.push(
+        `buihelp_metarpc_rest_requests_total{endpoint="${escapeLabel(endpoint)}"} ${count}`,
+      );
+    }
 
     return `${lines.join('\n')}\n`;
   }

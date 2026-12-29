@@ -6,8 +6,9 @@ import {
   Timeframe,
 } from '@bui-help/shared-types';
 import { computeKeyLevels } from '@bui-help/trading-core';
-import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { AppConfigService } from '../config/app-config.service';
+import { MetricsService } from '../common/metrics/metrics.service';
 import { MARKET_CHANNELS, MarketDataService } from '../market-data/market-data.service';
 import { CACHE_EVENT_BUS, CacheAndEventBus, EventHandler } from '../redis/event-bus.interface';
 import { SymbolsService } from '../symbols/symbols.service';
@@ -22,12 +23,18 @@ export class KeyLevelsService implements OnModuleInit, OnModuleDestroy {
   private readonly lastFingerprints = new Map<string, string>();
   private readonly subscribedChannels = new Set<string>();
   private readonly busHandler: EventHandler;
+  private readonly pendingFormingTimers = new Map<string, NodeJS.Timeout>();
+  private readonly pendingReasons = new Map<string, MarketKeyLevelsEvent['reason'] | undefined>();
+  private readonly inFlightKeys = new Set<string>();
+  private readonly rerunRequestedKeys = new Set<string>();
+  private readonly lastRunAtMs = new Map<string, number>();
 
   constructor(
     private readonly config: AppConfigService,
     private readonly symbolsService: SymbolsService,
     private readonly marketData: MarketDataService,
     @Inject(CACHE_EVENT_BUS) private readonly bus: CacheAndEventBus,
+    @Optional() private readonly metrics?: MetricsService,
   ) {
     this.busHandler = (channel, payload) => {
       void this.handleMarketEvent(channel, payload);
@@ -58,6 +65,11 @@ export class KeyLevelsService implements OnModuleInit, OnModuleDestroy {
   }
 
   public async onModuleDestroy(): Promise<void> {
+    for (const timer of this.pendingFormingTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.pendingFormingTimers.clear();
+    this.pendingReasons.clear();
     for (const ch of this.subscribedChannels) {
       await this.bus.unsubscribe(ch, this.busHandler);
     }
@@ -138,11 +150,7 @@ export class KeyLevelsService implements OnModuleInit, OnModuleDestroy {
       if (channel === MARKET_CHANNELS.status) {
         const specs = await this.symbolsService.listSymbols({ enabled: true });
         for (const spec of specs) {
-          await this.recomputeAndPublishIfChanged(
-            spec.canonicalSymbol,
-            Timeframe.M5,
-            'STATUS_CHANGE',
-          );
+          await this.scheduleRecompute(spec.canonicalSymbol, Timeframe.M5, true, 'STATUS_CHANGE');
         }
         return;
       }
@@ -152,19 +160,93 @@ export class KeyLevelsService implements OnModuleInit, OnModuleDestroy {
         const cacheKey = this.buildCacheKey(evt.symbol, evt.timeframe);
         await this.bus.del(cacheKey);
         this.lastFingerprints.delete(cacheKey);
-        await this.recomputeAndPublishIfChanged(evt.symbol, evt.timeframe, 'RECONCILIATION');
+        await this.scheduleRecompute(evt.symbol, evt.timeframe, true, 'RECONCILIATION');
         return;
       }
 
       if (channel.startsWith('market:candle:')) {
         const evt = JSON.parse(rawPayload) as MarketCandleEvent;
-        await this.recomputeAndPublishIfChanged(evt.symbol, evt.timeframe);
+        // Closed candles execute immediately; forming ticks coalesce within configured interval.
+        await this.scheduleRecompute(evt.symbol, evt.timeframe, Boolean(evt.isClosed));
       }
     } catch (error) {
       this.logger.debug(
         { channel, err: error instanceof Error ? error.message : error },
         'Skipped key-level recompute on transient error.',
       );
+    }
+  }
+
+  private async scheduleRecompute(
+    symbol: string,
+    timeframe: Timeframe,
+    immediate: boolean,
+    explicitReason?: MarketKeyLevelsEvent['reason'],
+  ): Promise<void> {
+    const key = this.buildCacheKey(symbol, timeframe);
+    const intervalMs = Math.max(250, this.config.keyLevelsRecomputeIntervalMs ?? 2000);
+
+    if (this.inFlightKeys.has(key)) {
+      // Bound queued work to exactly 1 pending follow-up execution (never unbounded).
+      this.rerunRequestedKeys.add(key);
+      if (explicitReason) this.pendingReasons.set(key, explicitReason);
+      this.metrics?.incrementKeyLevelsCoalesced();
+      return;
+    }
+
+    if (immediate) {
+      const existingTimer = this.pendingFormingTimers.get(key);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        this.pendingFormingTimers.delete(key);
+      }
+      this.pendingReasons.delete(key);
+      await this.runSerializedRecompute(key, symbol, timeframe, explicitReason);
+      return;
+    }
+
+    const lastRun = this.lastRunAtMs.get(key) ?? 0;
+    const elapsed = Date.now() - lastRun;
+    if (elapsed >= intervalMs && !this.pendingFormingTimers.has(key)) {
+      await this.runSerializedRecompute(key, symbol, timeframe, explicitReason);
+      return;
+    }
+
+    if (this.pendingFormingTimers.has(key)) {
+      this.metrics?.incrementKeyLevelsCoalesced();
+      return;
+    }
+
+    const delayMs = Math.max(50, intervalMs - elapsed);
+    const timer = setTimeout(() => {
+      this.pendingFormingTimers.delete(key);
+      const pendingReason = this.pendingReasons.get(key);
+      this.pendingReasons.delete(key);
+      void this.runSerializedRecompute(key, symbol, timeframe, pendingReason);
+    }, delayMs);
+    timer.unref?.();
+    this.pendingFormingTimers.set(key, timer);
+    this.metrics?.incrementKeyLevelsCoalesced();
+  }
+
+  private async runSerializedRecompute(
+    key: string,
+    symbol: string,
+    timeframe: Timeframe,
+    explicitReason?: MarketKeyLevelsEvent['reason'],
+  ): Promise<void> {
+    this.inFlightKeys.add(key);
+    try {
+      this.lastRunAtMs.set(key, Date.now());
+      this.metrics?.incrementKeyLevelsRecompute();
+      await this.recomputeAndPublishIfChanged(symbol, timeframe, explicitReason);
+    } finally {
+      this.inFlightKeys.delete(key);
+      if (this.rerunRequestedKeys.delete(key)) {
+        const nextReason = this.pendingReasons.get(key);
+        this.pendingReasons.delete(key);
+        void this.runSerializedRecompute(key, symbol, timeframe, nextReason);
+      }
     }
   }
 
