@@ -300,6 +300,36 @@ export class AppConfigService {
     return this.config.get<boolean>('LIVE_TRADING_ENABLED', false);
   }
 
+  get tradingAccountProvider(): MarketDataProviderType {
+    return this.config.get<MarketDataProviderType>(
+      'TRADING_ACCOUNT_PROVIDER',
+      MarketDataProviderType.MOCK,
+    );
+  }
+
+  get credentialEncryptionKey(): string {
+    return this.config.get<string>('CREDENTIAL_ENCRYPTION_KEY', '').trim();
+  }
+
+  get credentialEncryptionKeyVersion(): number {
+    return this.config.get<number>('CREDENTIAL_ENCRYPTION_KEY_VERSION', 1);
+  }
+
+  get tradingPreviewTtlSec(): number {
+    return this.config.get<number>('TRADING_PREVIEW_TTL_SEC', 60);
+  }
+
+  get tradingMaxDataAgeMs(): number {
+    return this.config.get<number>('TRADING_MAX_DATA_AGE_MS', 30000);
+  }
+
+  get demoSimulatedTradingEnabled(): boolean {
+    return (
+      !this.isProduction &&
+      this.config.get<boolean>('DEMO_SIMULATED_TRADING_ENABLED', true)
+    );
+  }
+
   get signalsEnableTestFixtureStrategy(): boolean {
     return (
       !this.isProduction &&
@@ -341,10 +371,23 @@ export class AppConfigService {
   }
 
   get mt5BridgeConfigured(): boolean {
-    return Boolean(
-      this.config.get<string>('MT5_BRIDGE_URL') &&
-        this.config.get<string>('MT5_BRIDGE_HMAC_SECRET'),
-    );
+    return Boolean(this.mt5BridgeUrl && this.mt5BridgeHmacSecret);
+  }
+
+  get mt5BridgeUrl(): string {
+    return this.config.get<string>('MT5_BRIDGE_URL', '').trim();
+  }
+
+  get mt5BridgeHmacSecret(): string {
+    return this.config.get<string>('MT5_BRIDGE_HMAC_SECRET', '').trim();
+  }
+
+  get mt5BridgeTimeoutMs(): number {
+    return this.config.get<number>('MT5_BRIDGE_TIMEOUT_MS', 5000);
+  }
+
+  get mt5BridgeReconnectMaxMs(): number {
+    return this.config.get<number>('MT5_BRIDGE_RECONNECT_MAX_MS', 30000);
   }
 
   get throttleTtlMs(): number {
