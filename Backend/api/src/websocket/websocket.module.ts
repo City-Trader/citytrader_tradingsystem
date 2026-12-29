@@ -6,12 +6,20 @@ import { PositionsModule } from '../positions/positions.module';
 import { SignalsModule } from '../signals/signals.module';
 import { AccountGateway } from './account.gateway';
 import { MarketGateway } from './market.gateway';
-import { NotificationsGateway } from './private-namespaces.gateway';
+import { NotificationsGateway } from './notifications.gateway';
 import { SignalsGateway } from './signals.gateway';
 import { WsAuthService } from './ws-auth.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [AccountsModule, PositionsModule, CandlesModule, MarketDataModule, SignalsModule],
+  imports: [
+    AccountsModule,
+    PositionsModule,
+    CandlesModule,
+    MarketDataModule,
+    SignalsModule,
+    NotificationsModule,
+  ],
   providers: [
     WsAuthService,
     MarketGateway,
@@ -19,6 +27,6 @@ import { WsAuthService } from './ws-auth.service';
     SignalsGateway,
     NotificationsGateway,
   ],
-  exports: [WsAuthService, MarketGateway, SignalsGateway, AccountGateway],
+  exports: [WsAuthService, MarketGateway, SignalsGateway, AccountGateway, NotificationsGateway],
 })
 export class WebsocketModule {}

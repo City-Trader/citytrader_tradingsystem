@@ -12,6 +12,8 @@
     "build": "pnpm --filter @bui-help/shared-types build && pnpm --filter @bui-help/trading-core build && pnpm --filter @bui-help/database build && pnpm --filter @bui-help/api build",
     "dev": "pnpm --filter @bui-help/api dev",
     "start": "pnpm --filter @bui-help/api start:prod",
+    "worker:dev": "pnpm --filter @bui-help/api worker:dev",
+    "worker:start": "pnpm --filter @bui-help/api worker:start",
     "lint": "eslint \"Backend/*/src/**/*.ts\" \"Backend/api/test/**/*.ts\" \"database/src/**/*.ts\"",
     "format": "prettier --write \"Backend/*/src/**/*.ts\" \"Backend/api/test/**/*.ts\" \"database/src/**/*.ts\"",
     "typecheck": "pnpm -r exec tsc --noEmit",
