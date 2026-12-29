@@ -84,38 +84,6 @@ function reportPhase(
   );
 }
 
-@WebSocketGateway({ namespace: WS_NAMESPACES.ACCOUNT })
-export class AccountGateway
-  implements OnGatewayInit, OnGatewayConnection, OnModuleInit, OnModuleDestroy
-{
-  private readonly logger = new Logger(AccountGateway.name);
-  private server?: Namespace;
-  private readonly handler: EventHandler = (_ch, payload) =>
-    disconnectRevokedSockets(this.server, payload);
-
-  constructor(
-    private readonly wsAuth: WsAuthService,
-    @Inject(CACHE_EVENT_BUS) private readonly bus: CacheAndEventBus,
-  ) {}
-
-  public async onModuleInit(): Promise<void> {
-    await this.bus.subscribe(AUTH_EVENTS_CHANNEL, this.handler);
-  }
-
-  public async onModuleDestroy(): Promise<void> {
-    await this.bus.unsubscribe(AUTH_EVENTS_CHANNEL, this.handler);
-  }
-
-  public afterInit(server: Namespace): void {
-    this.server = server;
-    installPrivateAuthMiddleware(this.wsAuth, server);
-  }
-
-  public handleConnection(client: Socket): void {
-    reportPhase(this.logger, client, WS_NAMESPACES.ACCOUNT, 'Phase 5');
-  }
-}
-
 @WebSocketGateway({ namespace: WS_NAMESPACES.NOTIFICATIONS })
 export class NotificationsGateway
   implements OnGatewayInit, OnGatewayConnection, OnModuleInit, OnModuleDestroy
