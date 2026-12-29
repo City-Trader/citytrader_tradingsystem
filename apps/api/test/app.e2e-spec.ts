@@ -21,6 +21,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { EMAIL_PROVIDER } from '../src/email/email-provider.interface';
 import { TestEmailProvider } from '../src/email/email-providers';
+import { CACHE_EVENT_BUS, CacheAndEventBus } from '../src/redis/event-bus.interface';
 import { ConfiguredIoAdapter } from '../src/websocket/configured-io.adapter';
 
 const TEST_JWT_SECRET =
@@ -57,6 +58,17 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
     emailProvider = app.get<TestEmailProvider>(EMAIL_PROVIDER);
+
+    const bus = app.get<CacheAndEventBus>(CACHE_EVENT_BUS);
+    if (bus.mode === 'redis') {
+      const client = bus.getCommandClient();
+      if (client) {
+        const keys = await client.keys('*throttle:*');
+        if (keys.length > 0) {
+          await client.del(...keys);
+        }
+      }
+    }
   });
 
   afterEach(() => {
