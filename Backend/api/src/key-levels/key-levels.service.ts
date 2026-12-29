@@ -1,5 +1,6 @@
 import {
   KeyLevelsDto,
+  MarketCandleCorrectedEvent,
   MarketCandleEvent,
   MarketKeyLevelsEvent,
   Timeframe,
@@ -40,6 +41,11 @@ export class KeyLevelsService implements OnModuleInit, OnModuleDestroy {
         const ch = MARKET_CHANNELS.candle(spec.canonicalSymbol, Timeframe.M5);
         this.subscribedChannels.add(ch);
         await this.bus.subscribe(ch, this.busHandler);
+        for (const tf of [Timeframe.M5, Timeframe.D1]) {
+          const corrCh = MARKET_CHANNELS.candleCorrection(spec.canonicalSymbol, tf);
+          this.subscribedChannels.add(corrCh);
+          await this.bus.subscribe(corrCh, this.busHandler);
+        }
       }
       this.subscribedChannels.add(MARKET_CHANNELS.status);
       await this.bus.subscribe(MARKET_CHANNELS.status, this.busHandler);
@@ -138,6 +144,15 @@ export class KeyLevelsService implements OnModuleInit, OnModuleDestroy {
             'STATUS_CHANGE',
           );
         }
+        return;
+      }
+
+      if (channel.startsWith('market:candle-corrected:')) {
+        const evt = JSON.parse(rawPayload) as MarketCandleCorrectedEvent;
+        const cacheKey = this.buildCacheKey(evt.symbol, evt.timeframe);
+        await this.bus.del(cacheKey);
+        this.lastFingerprints.delete(cacheKey);
+        await this.recomputeAndPublishIfChanged(evt.symbol, evt.timeframe, 'RECONCILIATION');
         return;
       }
 

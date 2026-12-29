@@ -218,4 +218,269 @@ describe('CandleAggregator', () => {
     expect(flushed[0].isClosed).toBe(true);
     expect(aggregator.getActiveCandle('XAUUSD', Timeframe.M1)).toBeNull();
   });
+
+  it('preserves broker open, high/low, and non-double-counted volume for forming H4 and D1 candles', () => {
+    const h4OpenMs = Date.UTC(2026, 11, 29, 10, 0, 0); // 12:00 UTC+2 broker H4
+    const d1OpenMs = Date.UTC(2026, 11, 28, 22, 0, 0); // 00:00 UTC+2 broker D1
+    const snapMs = Date.UTC(2026, 11, 29, 12, 19, 0);
+
+    const normalizer = new TickNormalizer({
+      defaultSession: DEFAULT_XAUUSD_SESSION,
+      ignoreMarketHours: false,
+      outOfOrderWindowMs: 5000,
+    });
+    const aggregator = new CandleAggregator({
+      priceBasis: PriceBasis.BID,
+      timeframes: [Timeframe.M5, Timeframe.H4, Timeframe.D1],
+      defaultSession: DEFAULT_XAUUSD_SESSION,
+    });
+
+    aggregator.seedHistoricalBars(
+      'XAUUSD',
+      Timeframe.H4,
+      [
+        {
+          time: Math.floor(h4OpenMs / 1000),
+          open: 3611.21,
+          high: 3611.85,
+          low: 3584.24,
+          close: 3591.39,
+          volume: 24384,
+          isClosed: false,
+        },
+      ],
+      2,
+      snapMs,
+    );
+    aggregator.seedHistoricalBars(
+      'XAUUSD',
+      Timeframe.D1,
+      [
+        {
+          time: Math.floor(d1OpenMs / 1000),
+          open: 3588.82,
+          high: 3624.05,
+          low: 3584.24,
+          close: 3591.42,
+          volume: 138259,
+          isClosed: false,
+        },
+      ],
+      2,
+      snapMs,
+    );
+
+    // Overlapping tick <= snapMs updates close/H/L if breached, does NOT double-count volume or alter open.
+    const overlap = normalizer.normalize({
+      symbol: 'XAUUSD',
+      bid: 3591.27,
+      ask: 3591.42,
+      time_msc: snapMs - 500,
+      source: MarketDataProviderType.METARPC,
+      digits: 2,
+    });
+    expect(overlap.accepted).toBe(true);
+    if (overlap.accepted) aggregator.processTick(overlap.tick);
+
+    // Duplicate tick rejected by normalizer.
+    const dup = normalizer.normalize({
+      symbol: 'XAUUSD',
+      bid: 3591.27,
+      ask: 3591.42,
+      time_msc: snapMs - 500,
+      source: MarketDataProviderType.METARPC,
+      digits: 2,
+    });
+    expect(dup.accepted).toBe(false);
+
+    // Strictly newer live tick expands low and increments volume by exactly 1.
+    const fresh = normalizer.normalize({
+      symbol: 'XAUUSD',
+      bid: 3583.5,
+      ask: 3583.65,
+      time_msc: snapMs + 1000,
+      source: MarketDataProviderType.METARPC,
+      digits: 2,
+    });
+    expect(fresh.accepted).toBe(true);
+    if (fresh.accepted) aggregator.processTick(fresh.tick);
+
+    expect(aggregator.getActiveCandle('XAUUSD', Timeframe.H4)).toEqual({
+      time: Math.floor(h4OpenMs / 1000),
+      open: 3611.21,
+      high: 3611.85,
+      low: 3583.5,
+      close: 3583.5,
+      volume: 24385,
+      isClosed: false,
+      isSeededFromHistory: true,
+    });
+    expect(aggregator.getActiveCandle('XAUUSD', Timeframe.D1)).toEqual({
+      time: Math.floor(d1OpenMs / 1000),
+      open: 3588.82,
+      high: 3624.05,
+      low: 3583.5,
+      close: 3583.5,
+      volume: 138260,
+      isClosed: false,
+      isSeededFromHistory: true,
+    });
+  });
+
+  it('marks unseeded mid-interval forming bars incomplete, merges backfill safely, and preserves state on restart', () => {
+    const h4OpenMs = Date.UTC(2026, 11, 29, 10, 0, 0);
+    const liveTickMs = Date.UTC(2026, 11, 29, 12, 19, 10);
+
+    const normalizer = new TickNormalizer({
+      defaultSession: DEFAULT_XAUUSD_SESSION,
+      ignoreMarketHours: false,
+    });
+    const aggregator = new CandleAggregator({
+      priceBasis: PriceBasis.BID,
+      timeframes: [Timeframe.H4],
+      defaultSession: DEFAULT_XAUUSD_SESSION,
+    });
+
+    const t1 = normalizer.normalize({
+      symbol: 'XAUUSD',
+      bid: 3591.27,
+      ask: 3591.42,
+      time_msc: liveTickMs,
+      source: MarketDataProviderType.METARPC,
+      digits: 2,
+    });
+    if (t1.accepted) aggregator.processTick(t1.tick);
+
+    expect(aggregator.getActiveCandle('XAUUSD', Timeframe.H4)?.isIncomplete).toBe(true);
+
+    // History backfill arrives after live tick — broker open MUST win, live close preserved if newer.
+    aggregator.seedHistoricalBars(
+      'XAUUSD',
+      Timeframe.H4,
+      [
+        {
+          time: Math.floor(h4OpenMs / 1000),
+          open: 3611.21,
+          high: 3611.85,
+          low: 3584.24,
+          close: 3591.0,
+          volume: 500,
+          isClosed: false,
+        },
+      ],
+      2,
+      liveTickMs - 1000,
+    );
+
+    const merged = aggregator.getActiveCandle('XAUUSD', Timeframe.H4);
+    expect(merged).toEqual({
+      time: Math.floor(h4OpenMs / 1000),
+      open: 3611.21,
+      high: 3611.85,
+      low: 3584.24,
+      close: 3591.27, // newer live tick preserved
+      volume: 500, // no double-counting
+      isClosed: false,
+      isSeededFromHistory: true,
+    });
+
+    // Restart preserves forming bar cleanly.
+    const restarted = new CandleAggregator({
+      priceBasis: PriceBasis.BID,
+      timeframes: [Timeframe.H4],
+      defaultSession: DEFAULT_XAUUSD_SESSION,
+    });
+    restarted.seedHistoricalBars('XAUUSD', Timeframe.H4, [merged!], 2, liveTickMs);
+    expect(restarted.getActiveCandle('XAUUSD', Timeframe.H4)?.open).toBe(3611.21);
+  });
+
+  it('reconciles closed-candle boundary mismatches, emits correction records, and blocks late overwrites', () => {
+    const barSec = Math.floor(Date.UTC(2026, 11, 29, 12, 15, 0) / 1000);
+    const { normalizer, aggregator } = createEngine(PriceBasis.BID);
+
+    aggregator.seedHistoricalBars(
+      'XAUUSD',
+      Timeframe.M5,
+      [
+        {
+          time: barSec,
+          open: 3590.32,
+          high: 3591.81,
+          low: 3588.49,
+          close: 3591.33,
+          volume: 717,
+          isClosed: true,
+        },
+      ],
+      2,
+    );
+
+    const recon = aggregator.reconcileWithHistoricalBars(
+      'XAUUSD',
+      Timeframe.M5,
+      [
+        {
+          time: barSec,
+          open: 3590.32,
+          high: 3591.81,
+          low: 3588.49,
+          close: 3590.58,
+          volume: 745,
+          isClosed: true,
+        },
+      ],
+      0.01,
+    );
+
+    expect(recon.updated).toBe(1);
+    expect(recon.correctedCandles).toHaveLength(1);
+    expect(recon.correctedCandles[0].previous.close).toBe(3591.33);
+    expect(recon.correctedCandles[0].corrected.close).toBe(3590.58);
+    expect(recon.correctedCandles[0].corrected.isReconciled).toBe(true);
+
+    // Late tick belonging to reconciled bar MUST NOT overwrite it.
+    const late = normalizer.normalize({
+      symbol: 'XAUUSD',
+      bid: 3999.99,
+      ask: 4000.14,
+      time_msc: barSec * 1000 + 20_000,
+      source: MarketDataProviderType.METARPC,
+      digits: 2,
+    });
+    expect(late.accepted).toBe(true);
+    if (late.accepted) {
+      const res = aggregator.processTick(late.tick);
+      expect(res.lateClosedBarTimeframes).toContain(Timeframe.M5);
+    }
+
+    const bar = aggregator.getSeriesCandles('XAUUSD', Timeframe.M5).find((b) => b.time === barSec);
+    expect(bar?.close).toBe(3590.58);
+    expect(bar?.isReconciled).toBe(true);
+  });
+
+  it('handles DST transition D1 boundaries cleanly (23h spring-forward and 25h fall-back)', () => {
+    const nySession = {
+      ...DEFAULT_XAUUSD_SESSION,
+      timezone: 'America/New_York',
+      dailyRolloverHour: 0,
+    };
+    const aggregator = new CandleAggregator({
+      priceBasis: PriceBasis.BID,
+      timeframes: [Timeframe.D1],
+      defaultSession: nySession,
+    });
+    const springDayOpenSec = Math.floor(Date.UTC(2026, 2, 8, 5, 0, 0) / 1000); // EST midnight -> 04:00Z next day (23h)
+    aggregator.seedHistoricalBars(
+      'XAUUSD',
+      Timeframe.D1,
+      [{ time: springDayOpenSec, open: 3500, high: 3505, low: 3495, close: 3502, volume: 100, isClosed: false }],
+      2,
+      springDayOpenSec * 1000 + 1000,
+    );
+    const flushedBefore = aggregator.flushExpired(Date.UTC(2026, 2, 9, 3, 59, 0));
+    expect(flushedBefore).toHaveLength(0);
+    const flushedAtClose = aggregator.flushExpired(Date.UTC(2026, 2, 9, 4, 0, 0));
+    expect(flushedAtClose).toHaveLength(1);
+    expect(flushedAtClose[0].candle.isClosed).toBe(true);
+  });
 });

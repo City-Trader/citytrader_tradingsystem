@@ -60,7 +60,7 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
   }
 
   public async getAccountSummary(): Promise<BrokerAccountSummary> {
-    const client = this.requireConfiguredReadOnlyClient();
+    const client = await this.ensureAttachedReadOnlyClient();
     const info = await client.getAccountSummary();
     assertDemoReadOnlyAccount(info, {
       login: this.config?.metarpcLogin,
@@ -74,6 +74,10 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
       utcServerShiftMinutes: info.utcServerShiftMinutes,
       verifiedOffsetWindow: { referenceServerTimeSec: info.serverTime, maxAgeSeconds: 300 },
     });
+    const marginLevel =
+      info.margin > 0 && Number.isFinite(info.marginLevel)
+        ? new Decimal(info.marginLevel).toFixed(2)
+        : null;
     return {
       accountLogin: String(info.login),
       brokerServer: info.server,
@@ -83,6 +87,7 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
       equity: new Decimal(info.equity).toFixed(2),
       margin: new Decimal(info.margin).toFixed(2),
       freeMargin: new Decimal(info.freeMargin).toFixed(2),
+      marginLevel,
       leverage: info.leverage,
       isSimulated: false,
       capturedAtUtc: ts.ok && ts.utcMs ? new Date(ts.utcMs).toISOString() : new Date().toISOString(),
@@ -90,7 +95,7 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
   }
 
   public async getOpenPositions(): Promise<BrokerPosition[]> {
-    const client = this.requireConfiguredReadOnlyClient();
+    const client = await this.ensureAttachedReadOnlyClient();
     const info = await client.getAccountSummary();
     assertDemoReadOnlyAccount(info, {
       demoOnly: this.config?.metarpcDemoOnly ?? true,
@@ -126,7 +131,7 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
   }
 
   public async getPendingOrders(): Promise<PendingOrderDto[]> {
-    const client = this.requireConfiguredReadOnlyClient();
+    const client = await this.ensureAttachedReadOnlyClient();
     const { orders } = await client.getOpenedOrders();
     const mapOrderType = (mt5Type: number): PendingOrderDto['orderType'] => {
       switch (mt5Type) {
@@ -171,18 +176,43 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
   }
 
   public async getTradeHistory(): Promise<AccountHistoryItemDto[]> {
-    const client = this.requireConfiguredReadOnlyClient();
+    const normalized = await this.getNormalizedClosedHistory();
+    return normalized.records.map((r) => ({
+      positionTicket: r.externalTradeId,
+      symbol: r.symbol,
+      side: r.direction === 'SELL' ? PositionSide.SELL : PositionSide.BUY,
+      volume: r.volume,
+      openPrice: r.entryPrice,
+      closePrice: r.exitPrice,
+      stopLoss: r.stopLoss,
+      takeProfit: r.takeProfit,
+      swap: r.swap,
+      commission: r.commission,
+      profit: r.netProfit,
+      exitReason: null,
+      openedAtUtc: r.openedAtUtc,
+      closedAtUtc: r.closedAtUtc,
+      isSimulated: false,
+    }));
+  }
+
+  public async getNormalizedClosedHistory(options?: {
+    fromUtc?: Date;
+    toUtc?: Date;
+    existingExternalIds?: ReadonlySet<string>;
+  }) {
+    const client = await this.ensureAttachedReadOnlyClient();
     const info = await client.getAccountSummary();
     assertDemoReadOnlyAccount(info, {
       demoOnly: this.config?.metarpcDemoOnly ?? true,
       readOnly: this.config?.metarpcReadOnly ?? true,
     });
 
-    const now = new Date();
-    const requestedFrom = new Date(now.getTime() - 30 * 86_400_000);
+    const requestedTo = options?.toUtc ?? new Date();
+    const requestedFrom = options?.fromUtc ?? new Date(requestedTo.getTime() - 30 * 86_400_000);
     const window = buildOverlappingHistoryWindow({
       requestedFromUtc: requestedFrom,
-      requestedToUtc: now,
+      requestedToUtc: requestedTo,
       filterBasis: 'OPEN_TIME',
       maxLookbackDays: this.config?.metarpcHistoryMaxLookbackDays ?? 90,
       openTimeOverlapDays: 30,
@@ -201,25 +231,16 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
       accountCurrency: info.currency,
       requestedFromUtc: window.requestedFromUtc,
       requestedToUtc: window.requestedToUtc,
+      existingExternalIds: options?.existingExternalIds,
     });
 
-    return normalized.records.map((r) => ({
-      positionTicket: r.externalTradeId,
-      symbol: r.symbol,
-      side: r.direction === 'SELL' ? PositionSide.SELL : PositionSide.BUY,
-      volume: r.volume,
-      openPrice: r.entryPrice,
-      closePrice: r.exitPrice,
-      stopLoss: r.stopLoss,
-      takeProfit: r.takeProfit,
-      swap: r.swap,
-      commission: r.commission,
-      profit: r.netProfit,
-      exitReason: null,
-      openedAtUtc: r.openedAtUtc,
-      closedAtUtc: r.closedAtUtc,
-      isSimulated: false,
-    }));
+    return {
+      ...normalized,
+      totalPositionsFetched: positions.length,
+      totalDealsFetched: orderHistory.deals.length,
+      accountCurrency: info.currency.toUpperCase(),
+      brokerServer: info.server,
+    };
   }
 
   public async modifyPositionTpSl(
@@ -254,6 +275,15 @@ export class MetaRpcTradingAccountProvider implements TradingAccountProvider {
   public async reconcileTicket(_credentialRef: string, positionTicket: string): Promise<BrokerPosition | null> {
     const positions = await this.getOpenPositions();
     return positions.find((p) => p.positionTicket === positionTicket) ?? null;
+  }
+
+  private async ensureAttachedReadOnlyClient(): Promise<MetaRpcReadOnlyClient> {
+    const client = this.requireConfiguredReadOnlyClient();
+    const tid = this.config?.metarpcTerminalId?.trim();
+    if (tid && typeof client.attachExistingTerminal === 'function') {
+      await client.attachExistingTerminal(tid);
+    }
+    return client;
   }
 
   private requireConfiguredReadOnlyClient(): MetaRpcReadOnlyClient {

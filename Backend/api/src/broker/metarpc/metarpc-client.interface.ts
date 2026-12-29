@@ -43,6 +43,47 @@ export interface MetaRpcAccountInfo {
   serverTimeUtc?: number;
   /** Current offset reported by broker: server_time = utc + utcServerShiftMinutes * 60. */
   utcServerShiftMinutes?: number;
+  /** Raw account-level trading permission from AccountSummary. */
+  accountTradeAllowed?: boolean;
+  /** Raw Expert Advisor trading permission from AccountSummary. */
+  accountTradeExpert?: boolean;
+  /** Whether the MT5 terminal reports connection to the broker trade server. */
+  terminalConnected?: boolean;
+  /** Raw terminal-level AutoTrading/trading permission from AccountSummary. */
+  terminalTradeAllowed?: boolean;
+  /** Optional read-only investor indicator when provided by upstream API. */
+  isInvestor?: boolean;
+  /** Broker margin accounting mode (e.g. MRPC_ACCOUNT_MARGIN_MODE_RETAIL_HEDGING). */
+  marginMode?: string;
+}
+
+export interface MetaRpcHealthCheck {
+  isAlive: boolean;
+  hasAuthorizationError: boolean;
+  apiIsAlive: boolean;
+  terminalConnected: boolean;
+}
+
+export interface MetaRpcConnectState {
+  state: string;
+  isConnected: boolean;
+  isAlive: boolean;
+  apiIsAlive: boolean;
+  server: string;
+  account: number;
+  sessionChangedDuringCall: boolean;
+  commandQueues?: number;
+  commandQueuesRunning?: number;
+  connectionSession?: number;
+  connectedSince?: string;
+  timestamp?: string;
+  errorMessage?: string;
+}
+
+export interface MetaRpcAttachResult {
+  connectState: MetaRpcConnectState;
+  health: MetaRpcHealthCheck;
+  account: MetaRpcAccountInfo;
 }
 
 export interface MetaRpcQuote {
@@ -193,13 +234,24 @@ export type MetaRpcTimeframeCode = 'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | '
  *    until the upstream repository LICENSE discrepancy is resolved.
  */
 export interface MetaRpcReadOnlyClient {
-  readonly adapterKind: 'UNAVAILABLE_LICENSE_GATE' | 'MOCK' | 'OFFICIAL_SDK';
+  readonly adapterKind:
+    | 'UNAVAILABLE_LICENSE_GATE'
+    | 'MOCK'
+    | 'OFFICIAL_SDK'
+    | 'OFFICIAL_REST_API';
   connect(options: MetaRpcConnectOptions): Promise<boolean>;
+  /** Attaches to an already-running terminal via read-only GET endpoints without calling ConnectEx. */
+  attachExistingTerminal?(terminalId: string): Promise<MetaRpcAttachResult>;
   disconnect(deleteOnDisconnect: boolean): Promise<void>;
   closeChannelOnly(): void;
   getAccountSummary(): Promise<MetaRpcAccountInfo>;
   getSymbolParamsMany(): Promise<MetaRpcSymbolParams[]>;
   getSymbolParams(brokerSymbol: string): Promise<MetaRpcSymbolParams | null>;
+  getSymbolSessionQuote?(
+    brokerSymbol: string,
+    dayOfWeek: number,
+    sessionIndex?: number,
+  ): Promise<{ from: string; to: string } | null>;
   ensureSymbol(brokerSymbol: string, waitMs?: number): Promise<MetaRpcQuote>;
   getSymbolTick(brokerSymbol: string): Promise<MetaRpcQuote>;
   priceHistory(

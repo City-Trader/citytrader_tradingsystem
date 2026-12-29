@@ -8,7 +8,7 @@ import {
   Timeframe,
   TradingSessionConfig,
 } from '@bui-help/shared-types';
-import { RawTickInput } from '@bui-help/trading-core';
+import { RawTickInput, getBucketCloseTimeMsc } from '@bui-help/trading-core';
 import { HttpStatus, Logger } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception';
 import { AppConfigService } from '../../config/app-config.service';
@@ -31,6 +31,8 @@ import {
   redactMetaRpcSecretText,
 } from '../metarpc/metarpc-client.interface';
 import {
+  BrokerConfirmedQuoteSession,
+  buildMetaRpcTradingSession,
   mapMetaRpcSymbolSpec,
   resolveBrokerSymbol,
   resolveCanonicalSymbol,
@@ -82,6 +84,7 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
   private readonly connectionListeners = new Set<ConnectionListener>();
   private readonly subscribedSymbols = new Set<string>();
   private readonly cachedSpecs = new Map<string, SymbolSpecDto>();
+  private readonly cachedBrokerSessions = new Map<string, BrokerConfirmedQuoteSession | null>();
 
   private state: ConnectionState;
   private connected = false;
@@ -160,29 +163,50 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
         );
       }
 
-      const ok = await this.client.connect({
-        user: numericLogin,
-        investorPassword: this.config.metarpcInvestorPassword,
-        server: this.config.metarpcServer,
-        host: this.config.metarpcHost,
-        port: this.config.metarpcPort,
-        timeoutSeconds: Math.max(1, Math.ceil(this.config.metarpcCallTimeoutMs / 1000)),
-        name: 'city-trader-shared-demo-readonly',
-        terminalId,
-        expirationMinutes: this.config.metarpcTerminalExpirationMin,
-        readOnly: true,
-      });
+      let info: MetaRpcAccountInfo;
+      if (gate.reusingConfiguredTerminal && typeof this.client.attachExistingTerminal === 'function') {
+        const attached = await this.client.attachExistingTerminal(terminalId);
+        if (
+          !attached.connectState.isConnected ||
+          !attached.connectState.isAlive ||
+          !attached.connectState.apiIsAlive ||
+          !attached.health.isAlive ||
+          attached.health.hasAuthorizationError ||
+          !attached.health.terminalConnected
+        ) {
+          throw new AppException(
+            ErrorCode.BROKER_UNAVAILABLE,
+            'Existing MetaRPC terminal failed read-only health/connect verification (ConnectEx was NOT called).',
+            HttpStatus.SERVICE_UNAVAILABLE,
+            { provider: this.providerType },
+          );
+        }
+        info = attached.account;
+      } else {
+        const ok = await this.client.connect({
+          user: numericLogin,
+          investorPassword: this.config.metarpcInvestorPassword,
+          server: this.config.metarpcServer,
+          host: this.config.metarpcHost,
+          port: this.config.metarpcPort,
+          timeoutSeconds: Math.max(1, Math.ceil(this.config.metarpcCallTimeoutMs / 1000)),
+          name: 'city-trader-shared-demo-readonly',
+          terminalId,
+          expirationMinutes: this.config.metarpcTerminalExpirationMin,
+          readOnly: true,
+        });
 
-      if (!ok) {
-        throw new AppException(
-          ErrorCode.BROKER_UNAVAILABLE,
-          'MetaRPC connect() returned false.',
-          HttpStatus.SERVICE_UNAVAILABLE,
-          { provider: this.providerType },
-        );
+        if (!ok) {
+          throw new AppException(
+            ErrorCode.BROKER_UNAVAILABLE,
+            'MetaRPC connect() returned false.',
+            HttpStatus.SERVICE_UNAVAILABLE,
+            { provider: this.providerType },
+          );
+        }
+
+        info = await this.client.getAccountSummary();
       }
-
-      const info = await this.client.getAccountSummary();
       assertDemoReadOnlyAccount(info, {
         login: this.config.metarpcLogin,
         server: this.config.metarpcServer,
@@ -266,16 +290,30 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
   public async getSymbols(): Promise<SymbolSpecDto[]> {
     this.assertReadyToConnect();
     this.assertConnected();
-    const all = await this.client.getSymbolParamsMany();
     const symbolMap = this.config.metarpcSymbolMap;
-    const enabledSet = new Set(this.config.enabledSymbols);
+    const enabledSymbols = this.config.enabledSymbols;
     const results: SymbolSpecDto[] = [];
 
+    // Query enabled symbols directly by exact broker name first so brokers with >5,000
+    // instruments (e.g. MetaQuotes-Demo: 13,040 symbols) never miss XAUUSD past page 10.
+    if (enabledSymbols.length > 0) {
+      for (const canonicalRaw of enabledSymbols) {
+        const canonical = canonicalRaw.trim().toUpperCase();
+        if (!canonical) continue;
+        const brokerSymbol = resolveBrokerSymbol(canonical, symbolMap);
+        const params = await this.client.getSymbolParams(brokerSymbol);
+        if (!params) continue;
+        const brokerSession = await this.resolveBrokerQuoteSession(brokerSymbol);
+        const spec = mapMetaRpcSymbolSpec(params, canonical, this.resolvedBrokerServer, brokerSession);
+        this.cachedSpecs.set(canonical, spec);
+        results.push(spec);
+      }
+      return results;
+    }
+
+    const all = await this.client.getSymbolParamsMany();
     for (const p of all) {
       const canonical = resolveCanonicalSymbol(p.name, symbolMap);
-      if (enabledSet.size > 0 && !enabledSet.has(canonical)) {
-        continue;
-      }
       const spec = mapMetaRpcSymbolSpec(p, canonical, this.resolvedBrokerServer);
       this.cachedSpecs.set(canonical, spec);
       results.push(spec);
@@ -292,7 +330,8 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
     if (!params) {
       return this.cachedSpecs.get(canonical) ?? null;
     }
-    const spec = mapMetaRpcSymbolSpec(params, canonical, this.resolvedBrokerServer);
+    const brokerSession = await this.resolveBrokerQuoteSession(brokerSymbol);
+    const spec = mapMetaRpcSymbolSpec(params, canonical, this.resolvedBrokerServer, brokerSession);
     this.cachedSpecs.set(canonical, spec);
     return spec;
   }
@@ -356,6 +395,14 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
         continue;
       }
 
+      // Determine bar finality truthfully from UTC close boundary instead of assuming
+      // the latest in-progress broker candle is already closed.
+      const session =
+        this.cachedSpecs.get(canonical)?.tradingSessions ??
+        buildMetaRpcTradingSession(this.resolvedBrokerServer);
+      const nowMs = Date.now();
+      const bucketCloseMs = getBucketCloseTimeMsc(ts.utcSec * 1000, timeframe, session);
+
       // Deduplicate by UTC open time (later entry for identical bar overwrites cleanly).
       deduped.set(ts.utcSec, {
         time: ts.utcSec,
@@ -364,11 +411,35 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
         low: b.low,
         close: b.close,
         volume: b.tickVolume,
-        isClosed: true,
+        isClosed: nowMs >= bucketCloseMs,
       });
     }
 
     return Array.from(deduped.values()).sort((a, b) => a.time - b.time);
+  }
+
+  private async resolveBrokerQuoteSession(
+    brokerSymbol: string,
+  ): Promise<BrokerConfirmedQuoteSession | null> {
+    if (this.cachedBrokerSessions.has(brokerSymbol)) {
+      return this.cachedBrokerSessions.get(brokerSymbol) ?? null;
+    }
+    if (typeof this.client.getSymbolSessionQuote !== 'function') {
+      return null;
+    }
+    // Monday (dayOfWeek=1), session 0 captures standard weekday broker quote hours.
+    const raw = await this.client.getSymbolSessionQuote(brokerSymbol, 1, 0);
+    const resolved: BrokerConfirmedQuoteSession | null = raw
+      ? {
+          from: raw.from,
+          to: raw.to,
+          ...(this.lastAccountInfo?.utcServerShiftMinutes !== undefined
+            ? { utcServerShiftMinutes: this.lastAccountInfo.utcServerShiftMinutes }
+            : {}),
+        }
+      : null;
+    this.cachedBrokerSessions.set(brokerSymbol, resolved);
+    return resolved;
   }
 
   public async getLatestQuote(canonicalSymbol: string): Promise<RawTickInput | null> {

@@ -6,13 +6,19 @@ import {
   JournalImportJobDto,
   JournalImportStatus,
   JournalTradeDirection,
+  MarketDataProviderType,
 } from '@bui-help/shared-types';
 import { normalizeTradeNetProfit, sanitizeCsvCell } from '@bui-help/trading-core';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AccountsService } from '../accounts/accounts.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedPrincipal } from '../auth/decorators/auth.decorators';
+import {
+  TRADING_ACCOUNT_PROVIDER,
+  TradingAccountProvider,
+} from '../broker/interfaces/trading-account-provider.interface';
+import { MetaRpcTradingAccountProvider } from '../broker/providers/metarpc-trading-account.provider';
 import { AppException } from '../common/exceptions/app.exception';
 import { AppConfigService } from '../config/app-config.service';
 import { CACHE_EVENT_BUS, CacheAndEventBus } from '../redis/event-bus.interface';
@@ -68,6 +74,9 @@ export class JournalService {
     private readonly accounts: AccountsService,
     @Inject(CACHE_EVENT_BUS) private readonly bus: CacheAndEventBus,
     private readonly audit: AuditService,
+    @Optional()
+    @Inject(TRADING_ACCOUNT_PROVIDER)
+    private readonly tradingAccountProvider?: TradingAccountProvider,
   ) {}
 
   public async createManual(
@@ -492,6 +501,127 @@ export class JournalService {
         .join(','),
     );
     return [header, ...rows].join('\n');
+  }
+
+  public async importBrokerHistory(
+    principal: AuthenticatedPrincipal,
+    input: { brokerAccountId?: string; fromUtc?: string; toUtc?: string } = {},
+    correlationId = 'unknown',
+  ): Promise<{
+    status: 'EMPTY_HISTORY' | 'COMPLETED';
+    provider: MarketDataProviderType;
+    brokerServer: string;
+    accountCurrency: string;
+    totalPositionsFetched: number;
+    totalDealsFetched: number;
+    importedCount: number;
+    deduplicatedCount: number;
+    skippedBalanceDeals: number;
+    skippedInvalidTimestamps: number;
+  }> {
+    if (
+      !this.tradingAccountProvider ||
+      this.tradingAccountProvider.providerType !== MarketDataProviderType.METARPC ||
+      !(this.tradingAccountProvider instanceof MetaRpcTradingAccountProvider)
+    ) {
+      this.assertBrokerHistoryUnavailable();
+    }
+
+    if (input.brokerAccountId) {
+      const owned = await this.accounts.getOwned(input.brokerAccountId, principal.userId);
+      if (owned.provider !== MarketDataProviderType.METARPC) {
+        this.assertBrokerHistoryUnavailable();
+      }
+    }
+
+    const fromUtc = input.fromUtc ? new Date(input.fromUtc) : undefined;
+    const toUtc = input.toUtc ? new Date(input.toUtc) : undefined;
+    const normalized = await this.tradingAccountProvider.getNormalizedClosedHistory({
+      fromUtc,
+      toUtc,
+    });
+
+    let importedCount = 0;
+    let deduplicatedCount = normalized.deduplicatedCount;
+    for (const rec of normalized.records) {
+      const initCheck = await this.repo.hasExternalTrade(
+        principal.userId,
+        rec.provider,
+        rec.externalTradeId,
+      );
+      if (initCheck) {
+        deduplicatedCount += 1;
+        continue;
+      }
+
+      const { duplicate } = await this.repo.createEntry({
+        userId: principal.userId,
+        brokerAccountId: input.brokerAccountId ?? null,
+        source: JournalEntrySource.AUTHORIZED_BROKER_HISTORY,
+        provider: rec.provider,
+        externalTradeId: rec.externalTradeId,
+        symbol: rec.symbol,
+        direction: rec.direction,
+        volume: rec.volume,
+        entryPrice: rec.entryPrice,
+        exitPrice: rec.exitPrice,
+        stopLoss: rec.stopLoss,
+        takeProfit: rec.takeProfit,
+        openedAt: new Date(rec.openedAtUtc),
+        closedAt: new Date(rec.closedAtUtc),
+        grossProfit: rec.grossProfit,
+        commission: rec.commission,
+        swap: rec.swap,
+        otherFees: rec.otherFees,
+        netProfit: rec.netProfit,
+        accountCurrency: rec.accountCurrency,
+        entryDate: new Date(rec.closedAtUtc),
+        title: `${rec.symbol} ${rec.direction}`,
+        notes: rec.comment ?? `Imported read-only from ${rec.provider} (${normalized.brokerServer})`,
+        isSimulated: false,
+      });
+      if (duplicate) {
+        deduplicatedCount += 1;
+      } else {
+        importedCount += 1;
+      }
+    }
+
+    await this.notifyJournalMutated(principal.userId);
+    await this.audit.log({
+      actorUserId: principal.userId,
+      actorRole: principal.roles.join(','),
+      action: 'JOURNAL_IMPORT_CONFIRMED',
+      resourceType: 'JOURNAL_IMPORT',
+      targetUserId: principal.userId,
+      outcome: AuditOutcome.SUCCESS,
+      correlationId,
+      metadata: {
+        provider: MarketDataProviderType.METARPC,
+        brokerServer: normalized.brokerServer,
+        importedCount,
+        deduplicatedCount,
+        skippedBalanceDeals: normalized.skippedBalanceDeals,
+        skippedInvalidTimestamps: normalized.skippedInvalidTimestamps,
+        totalPositionsFetched: normalized.totalPositionsFetched,
+      },
+    });
+
+    return {
+      status:
+        importedCount === 0 && normalized.totalPositionsFetched === 0
+          ? 'EMPTY_HISTORY'
+          : 'COMPLETED',
+      provider: MarketDataProviderType.METARPC,
+      brokerServer: normalized.brokerServer,
+      accountCurrency: normalized.accountCurrency,
+      totalPositionsFetched: normalized.totalPositionsFetched,
+      totalDealsFetched: normalized.totalDealsFetched,
+      importedCount,
+      deduplicatedCount,
+      skippedBalanceDeals: normalized.skippedBalanceDeals,
+      skippedInvalidTimestamps: normalized.skippedInvalidTimestamps,
+    };
   }
 
   public assertBrokerHistoryUnavailable(): never {

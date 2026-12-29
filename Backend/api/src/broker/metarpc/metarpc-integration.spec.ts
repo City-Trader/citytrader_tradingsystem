@@ -438,10 +438,12 @@ describe('Phase 6.1 MetaRPC provider-independent architecture', () => {
     expect(specs[0].brokerSymbol).toBe('XAUUSDm');
     expect(specs[0].provider).toBe(MarketDataProviderType.METARPC);
     expect(specs[0].isMockSpec).toBe(false);
+    expect((specs[0].tradingSessions.description ?? '').toLowerCase()).not.toContain('mock');
 
     const candles = await provider.getHistoricalCandles('XAUUSD', Timeframe.M5, 100);
     expect(candles).toHaveLength(1);
     expect(candles[0].time).toBe(nowSec - 300);
+    expect(candles[0].isClosed).toBe(true);
 
     await provider.subscribeTicks(['XAUUSD']);
 

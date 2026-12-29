@@ -9,6 +9,7 @@ import {
 } from '@bui-help/shared-types';
 import {
   CandleAggregator,
+  CorrectedCandleRecord,
   DEFAULT_XAUUSD_SESSION,
   NormalizedTick,
   ProcessTickResult,
@@ -79,14 +80,34 @@ export class CandlesService {
       }
       for (const tf of ALL_TIMEFRAMES) {
         try {
+          const snapshotTimeMsc = Date.now();
           const bars = await this.provider.getHistoricalCandles(
             spec.canonicalSymbol,
             tf,
             this.config.mockHistoricalBars,
           );
           if (bars.length > 0) {
-            this.aggregator.seedHistoricalBars(spec.canonicalSymbol, tf, bars, spec.digits);
+            this.aggregator.seedHistoricalBars(
+              spec.canonicalSymbol,
+              tf,
+              bars,
+              spec.digits,
+              snapshotTimeMsc,
+            );
             await this.persistBars(spec, tf, bars, 'HISTORICAL_SYNC');
+          } else {
+            // Restart fallback: preserve persisted bars (including any incomplete/forming bar)
+            // when upstream history is temporarily unavailable.
+            const savedBars = await this.repo.findCandles({
+              provider: this.provider.providerType,
+              brokerServer: this.provider.brokerServer,
+              symbol: spec.canonicalSymbol,
+              timeframe: tf,
+              limit: this.config.candleMaxLimit,
+            });
+            if (savedBars.length > 0) {
+              this.aggregator.seedHistoricalBars(spec.canonicalSymbol, tf, savedBars, spec.digits);
+            }
           }
         } catch (err) {
           this.logger.warn(
@@ -133,15 +154,19 @@ export class CandlesService {
     await this.bus.del(this.finalizedCacheKey(spec.canonicalSymbol, timeframe));
   }
 
-  public async reconcileSymbolSeries(spec: SymbolSpecDto): Promise<ReconciliationResult[]> {
+  public async reconcileSymbolSeries(
+    spec: SymbolSpecDto,
+    timeframes: readonly Timeframe[] = ALL_TIMEFRAMES,
+    lookbackBars?: number,
+  ): Promise<{ results: ReconciliationResult[]; corrections: CorrectedCandleRecord[] }> {
     const results: ReconciliationResult[] = [];
+    const corrections: CorrectedCandleRecord[] = [];
     const point = Number(spec.point);
-    for (const tf of ALL_TIMEFRAMES) {
-      const refBars = await this.provider.getHistoricalCandles(
-        spec.canonicalSymbol,
-        tf,
-        this.config.candleDefaultLimit,
-      );
+    const limit = lookbackBars ?? this.config.candleDefaultLimit;
+
+    for (const tf of timeframes) {
+      const snapshotTimeMsc = Date.now();
+      const refBars = await this.provider.getHistoricalCandles(spec.canonicalSymbol, tf, limit);
       if (refBars.length === 0) {
         continue;
       }
@@ -150,19 +175,27 @@ export class CandlesService {
         tf,
         refBars,
         point,
+        snapshotTimeMsc,
+        spec.digits,
       );
       results.push(recon);
+      corrections.push(...recon.correctedCandles);
+
       if (recon.added > 0 || recon.updated > 0) {
-        await this.persistBars(
-          spec,
-          tf,
-          refBars.filter((b) => b.isClosed),
-          'RECONCILED',
-        );
+        const closedToPersist = refBars
+          .filter((b) => b.isClosed)
+          .map((b) => ({ ...b, isReconciled: true }));
+        await this.persistBars(spec, tf, closedToPersist, 'RECONCILED');
         await this.bus.del(this.finalizedCacheKey(spec.canonicalSymbol, tf));
       }
     }
-    return results;
+    return { results, corrections };
+  }
+
+  public async invalidateKeyLevelCaches(symbol: string, timeframe: Timeframe): Promise<void> {
+    await this.bus.del(
+      `keylevels:${this.provider.providerType}:${this.provider.brokerServer}:${symbol.toUpperCase()}:${timeframe}:${this.config.marketPriceBasis}`,
+    );
   }
 
   /**

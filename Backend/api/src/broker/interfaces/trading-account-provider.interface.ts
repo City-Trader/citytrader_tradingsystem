@@ -24,6 +24,7 @@ export interface BrokerAccountSummary {
   equity: string;
   margin: string;
   freeMargin: string;
+  marginLevel?: string | null;
   leverage: number;
   isSimulated: boolean;
   capturedAtUtc: string;

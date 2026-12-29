@@ -31,6 +31,7 @@ export const WS_EVENTS = {
   // Server -> Client (/market)
   MARKET_QUOTE: 'market:quote',
   MARKET_CANDLE: 'market:candle',
+  MARKET_CANDLE_CORRECTED: 'market:candle-corrected',
   MARKET_KEY_LEVELS: 'market:key-levels',
   MARKET_STATUS: 'market:status',
   MARKET_ERROR: 'market:error',
@@ -123,6 +124,28 @@ export interface MarketCandleEvent {
   isSimulated: boolean;
   priceBasis: PriceBasis;
   candle: OhlcCandle;
+  /** Set true on post-close correction metadata so strategy evaluators never re-fire duplicate signals. */
+  isReconciliation?: boolean;
+}
+
+export interface MarketCandleCorrectionDiff {
+  field: 'open' | 'high' | 'low' | 'close' | 'volume';
+  generated: number;
+  reference: number;
+  diff: number;
+}
+
+export interface MarketCandleCorrectedEvent {
+  symbol: string;
+  timeframe: Timeframe;
+  source: MarketDataProviderType;
+  brokerServer: string;
+  priceBasis: PriceBasis;
+  reason: 'BROKER_HISTORY_RECONCILIATION';
+  previous: OhlcCandle;
+  corrected: OhlcCandle;
+  diffs: MarketCandleCorrectionDiff[];
+  reconciledAt: string;
 }
 
 export interface MarketStatusEvent {

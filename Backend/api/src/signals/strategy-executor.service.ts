@@ -71,6 +71,11 @@ export class StrategyExecutorService implements OnModuleInit, OnModuleDestroy {
    * Returns any newly created signals.
    */
   public async evaluateCandleEvent(evt: MarketCandleEvent): Promise<SignalDto[]> {
+    // Guard: never re-evaluate or emit duplicate signals/trades on reconciliation corrections
+    if (evt.isReconciliation) {
+      return [];
+    }
+
     const activeStrategies = await this.registry.getActiveStrategies();
     if (activeStrategies.length === 0) return [];
 

@@ -95,6 +95,12 @@ export interface OhlcCandle {
   close: number;
   volume: number;
   isClosed: boolean;
+  /** True when the forming bar started mid-interval without broker opening history. */
+  isIncomplete?: boolean;
+  /** True when the forming bar was seeded from authoritative broker history. */
+  isSeededFromHistory?: boolean;
+  /** True when the closed bar has been reconciled/confirmed against authoritative broker history. */
+  isReconciled?: boolean;
 }
 
 export interface CandleQueryMeta {

@@ -35,6 +35,8 @@ export interface BrokerAccountDto {
   lastEquity: string | null;
   lastMargin: string | null;
   lastFreeMargin: string | null;
+  lastMarginLevel?: string | null;
+  lastPendingOrderCount?: number;
   lastSyncedAt: string | null;
   lastErrorCode: string | null;
   createdAt: string;

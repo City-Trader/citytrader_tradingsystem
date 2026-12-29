@@ -39,6 +39,20 @@ import { withMeta } from '../common/interceptors/response-envelope.interceptor';
 import { RequestWithId } from '../common/middleware/request-id.middleware';
 import { JournalService } from './journal.service';
 
+export class ImportBrokerHistoryDto {
+  @IsOptional()
+  @IsUUID()
+  brokerAccountId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  fromUtc?: string;
+
+  @IsOptional()
+  @IsDateString()
+  toUtc?: string;
+}
+
 export class CreateManualJournalEntryDto {
   @IsOptional()
   @IsUUID()
@@ -319,11 +333,18 @@ export class JournalController {
   }
 
   @Post('import/broker-history')
-  @HttpCode(503)
+  @HttpCode(200)
   @Permissions('journal:write-own')
-  @ApiOperation({ summary: 'Honest placeholder — authoritative broker history is unavailable' })
-  public importBrokerHistory() {
-    this.service.assertBrokerHistoryUnavailable();
+  @ApiOperation({
+    summary:
+      'Import closed trades from authorized read-only METARPC history (returns 503 when MOCK or unconfigured)',
+  })
+  public async importBrokerHistory(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body() body: ImportBrokerHistoryDto,
+    @Req() req: RequestWithId,
+  ) {
+    return this.service.importBrokerHistory(user, body ?? {}, req.requestId ?? 'unknown');
   }
 
   @Get('export')

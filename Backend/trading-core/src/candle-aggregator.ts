@@ -26,6 +26,12 @@ export interface ActiveCandleState {
   closeSourceTimeMsc: number;
   tickVolume: number;
   isClosed: boolean;
+  /** True when broker history provided the authoritative forming bar open/high/low/volume. */
+  isSeededFromHistory: boolean;
+  /** True when a forming bar started mid-interval without broker opening history. */
+  isIncomplete: boolean;
+  /** Snapshot timestamp used to suppress double-counting ticks overlapping history volume. */
+  seedSnapshotTimeMsc?: number;
 }
 
 export interface AggregatedCandleUpdate {
@@ -62,11 +68,20 @@ export interface CandleComparisonReport {
   maxPriceDiff: number;
 }
 
+export interface CorrectedCandleRecord {
+  symbol: string;
+  timeframe: Timeframe;
+  previous: OhlcCandle;
+  corrected: OhlcCandle;
+  diffs: BarMismatch[];
+}
+
 export interface ReconciliationResult {
   added: number;
   updated: number;
   unchanged: number;
   mismatches: BarMismatch[];
+  correctedCandles: CorrectedCandleRecord[];
 }
 
 export interface CandleAggregatorOptions {
@@ -97,6 +112,8 @@ export function toOhlcCandle(state: ActiveCandleState): OhlcCandle {
     close: toPriceNumber(state.close, state.digits),
     volume: state.tickVolume,
     isClosed: state.isClosed,
+    ...(state.isIncomplete ? { isIncomplete: true } : {}),
+    ...(state.isSeededFromHistory ? { isSeededFromHistory: true } : {}),
   };
 }
 
@@ -121,6 +138,7 @@ export class CandleAggregator {
 
   private readonly activeBars = new Map<string, ActiveCandleState>();
   private readonly finalizedBars = new Map<string, Map<number, OhlcCandle>>();
+  private readonly reconciledTimes = new Map<string, Set<number>>();
   private lateClosedBarTicks = 0;
 
   constructor(options: CandleAggregatorOptions) {
@@ -141,13 +159,14 @@ export class CandleAggregator {
 
   /**
    * Seeds historical bars (oldest first) so live aggregation continues seamlessly
-   * without duplicating or resetting the latest active bar.
+   * without duplicating, double-counting, or resetting an existing forming bar.
    */
   public seedHistoricalBars(
     symbol: string,
     timeframe: Timeframe,
     bars: OhlcCandle[],
     digits: number,
+    snapshotTimeMsc?: number,
   ): void {
     const normalizedSymbol = symbol.toUpperCase();
     const seriesKey = this.makeKey(normalizedSymbol, timeframe);
@@ -155,29 +174,24 @@ export class CandleAggregator {
 
     const sorted = [...bars].sort((a, b) => a.time - b.time);
     const map = this.getOrCreateFinalizedMap(seriesKey);
+    const reconciled = this.getOrCreateReconciledSet(seriesKey);
 
     for (const bar of sorted) {
       if (bar.isClosed) {
+        if (reconciled.has(bar.time) && !bar.isReconciled) {
+          continue;
+        }
         map.set(bar.time, { ...bar });
+        if (bar.isReconciled) {
+          reconciled.add(bar.time);
+        }
+        // If an active bar matched a now-closed historical bar, retire it cleanly.
+        const currentActive = this.activeBars.get(seriesKey);
+        if (currentActive && Math.floor(currentActive.openTimeMsc / 1000) === bar.time) {
+          this.activeBars.delete(seriesKey);
+        }
       } else {
-        const openTimeMsc = bar.time * 1000;
-        const closeTimeMsc = getBucketCloseTimeMsc(openTimeMsc, timeframe, session);
-        this.activeBars.set(seriesKey, {
-          symbol: normalizedSymbol,
-          timeframe,
-          priceBasis: this.priceBasis,
-          digits,
-          openTimeMsc,
-          closeTimeMsc,
-          open: toDecimal(bar.open),
-          high: toDecimal(bar.high),
-          low: toDecimal(bar.low),
-          close: toDecimal(bar.close),
-          openSourceTimeMsc: openTimeMsc,
-          closeSourceTimeMsc: openTimeMsc,
-          tickVolume: bar.volume,
-          isClosed: false,
-        });
+        this.mergeFormingBarFromHistory(seriesKey, normalizedSymbol, timeframe, bar, digits, session, snapshotTimeMsc);
       }
     }
     this.trimFinalizedMap(map);
@@ -217,15 +231,18 @@ export class CandleAggregator {
       const existing = this.activeBars.get(seriesKey);
 
       if (!existing) {
-        // Check if this tick falls into an already finalized bar (e.g. after reconnect/flush)
+        // Check if this tick falls into an already finalized/reconciled bar (e.g. after reconnect/flush)
         const finalizedMap = this.finalizedBars.get(seriesKey);
+        const reconciledSet = this.reconciledTimes.get(seriesKey);
         const bucketOpenSec = Math.floor(bucketOpenMsc / 1000);
-        if (finalizedMap?.has(bucketOpenSec)) {
+        if (finalizedMap?.has(bucketOpenSec) || reconciledSet?.has(bucketOpenSec)) {
           this.lateClosedBarTicks += 1;
           lateClosedBarTimeframes.push(tf);
           continue;
         }
-        const created = this.createBar(tick, tf, price, bucketOpenMsc, bucketCloseMsc);
+        const created = this.createBar(tick, tf, price, bucketOpenMsc, bucketCloseMsc, {
+          isIncomplete: tick.time_msc - bucketOpenMsc > 5_000,
+        });
         this.activeBars.set(seriesKey, created);
         updates.push({
           symbol: tick.symbol,
@@ -238,15 +255,16 @@ export class CandleAggregator {
       }
 
       if (bucketOpenMsc < existing.openTimeMsc) {
-        // Late tick belonging to a previously finalized bar — do NOT silently repaint it.
+        // Late tick belonging to a previously finalized or reconciled bar — do NOT silently repaint it.
         this.lateClosedBarTicks += 1;
         lateClosedBarTimeframes.push(tf);
         continue;
       }
 
       if (bucketOpenMsc === existing.openTimeMsc) {
-        // Deterministic ordering inside active candle
-        if (tick.time_msc < existing.openSourceTimeMsc) {
+        // Deterministic ordering inside active candle.
+        // Never overwrite a broker-seeded opening price with a later live tick.
+        if (!existing.isSeededFromHistory && tick.time_msc < existing.openSourceTimeMsc) {
           existing.open = price;
           existing.openSourceTimeMsc = tick.time_msc;
         }
@@ -260,7 +278,14 @@ export class CandleAggregator {
           existing.close = price;
           existing.closeSourceTimeMsc = tick.time_msc;
         }
-        existing.tickVolume += 1;
+        // Prevent double-counting ticks that overlap the broker history snapshot volume.
+        if (
+          !existing.isSeededFromHistory ||
+          existing.seedSnapshotTimeMsc === undefined ||
+          tick.time_msc > existing.seedSnapshotTimeMsc
+        ) {
+          existing.tickVolume += 1;
+        }
 
         updates.push({
           symbol: tick.symbol,
@@ -356,47 +381,94 @@ export class CandleAggregator {
   }
 
   /**
-   * Reconciles local finalized history against authoritative broker historical bars.
-   * Deduplicates by candle open time and reports OHLC/volume discrepancies.
+   * Reconciles local finalized and forming candles against authoritative broker historical bars.
+   * Deduplicates by candle open time, protects reconciled bars from late overwrites,
+   * and returns structured correction records for cache invalidation and audit events.
    */
   public reconcileWithHistoricalBars(
     symbol: string,
     timeframe: Timeframe,
     referenceBars: OhlcCandle[],
     point: number,
+    snapshotTimeMsc?: number,
+    digits = 2,
   ): ReconciliationResult {
-    const seriesKey = this.makeKey(symbol.toUpperCase(), timeframe);
+    const normalizedSymbol = symbol.toUpperCase();
+    const seriesKey = this.makeKey(normalizedSymbol, timeframe);
+    const session = this.sessionBySymbol.get(normalizedSymbol) ?? this.defaultSession;
     const map = this.getOrCreateFinalizedMap(seriesKey);
+    const reconciledSet = this.getOrCreateReconciledSet(seriesKey);
 
     let added = 0;
     let updated = 0;
     let unchanged = 0;
     const mismatches: BarMismatch[] = [];
+    const correctedCandles: CorrectedCandleRecord[] = [];
     const tolerance = Math.max(point * 0.1, 1e-9);
 
     for (const ref of referenceBars) {
       if (!ref.isClosed) {
+        // Also heal unseeded or incomplete forming bars from authoritative broker history.
+        const currentActive = this.activeBars.get(seriesKey);
+        if (
+          !currentActive ||
+          !currentActive.isSeededFromHistory ||
+          currentActive.isIncomplete
+        ) {
+          this.mergeFormingBarFromHistory(
+            seriesKey,
+            normalizedSymbol,
+            timeframe,
+            ref,
+            digits,
+            session,
+            snapshotTimeMsc,
+          );
+        }
         continue;
       }
-      const existing = map.get(ref.time);
+
+      const reconciledRef: OhlcCandle = { ...ref, isClosed: true, isReconciled: true };
+      const currentActive = this.activeBars.get(seriesKey);
+      const existing =
+        map.get(ref.time) ??
+        (currentActive && Math.floor(currentActive.openTimeMsc / 1000) === ref.time
+          ? { ...toOhlcCandle(currentActive), isClosed: true }
+          : undefined);
+
+      if (currentActive && Math.floor(currentActive.openTimeMsc / 1000) === ref.time) {
+        this.activeBars.delete(seriesKey);
+      }
+
       if (!existing) {
-        map.set(ref.time, { ...ref });
+        map.set(ref.time, reconciledRef);
+        reconciledSet.add(ref.time);
         added += 1;
         continue;
       }
 
-      const barDiffs = compareSingleBar(existing, ref, tolerance);
+      const barDiffs = compareSingleBar(existing, reconciledRef, tolerance);
+      reconciledSet.add(ref.time);
       if (barDiffs.length === 0) {
+        map.set(ref.time, { ...existing, isReconciled: true });
         unchanged += 1;
       } else {
         mismatches.push(...barDiffs);
-        map.set(ref.time, { ...ref });
+        correctedCandles.push({
+          symbol: normalizedSymbol,
+          timeframe,
+          previous: { ...existing },
+          corrected: reconciledRef,
+          diffs: barDiffs,
+        });
+        map.set(ref.time, reconciledRef);
         updated += 1;
       }
     }
 
     this.trimFinalizedMap(map);
-    return { added, updated, unchanged, mismatches };
+    this.trimReconciledSet(reconciledSet);
+    return { added, updated, unchanged, mismatches, correctedCandles };
   }
 
   public static compareOhlcBars(
@@ -452,12 +524,83 @@ export class CandleAggregator {
     };
   }
 
+  private mergeFormingBarFromHistory(
+    seriesKey: string,
+    symbol: string,
+    timeframe: Timeframe,
+    bar: OhlcCandle,
+    digits: number,
+    session: TradingSessionConfig,
+    snapshotTimeMsc?: number,
+  ): void {
+    const openTimeMsc = bar.time * 1000;
+    const closeTimeMsc = getBucketCloseTimeMsc(openTimeMsc, timeframe, session);
+    const existing = this.activeBars.get(seriesKey);
+    const snapMs = snapshotTimeMsc ?? openTimeMsc;
+
+    if (existing && existing.openTimeMsc === openTimeMsc) {
+      // Merge broker history with any live ticks that arrived during backfill:
+      // broker open always wins; high/low expand cleanly; newer live close wins; volume avoids double-counting.
+      const mergedHigh = toDecimal(bar.high).gt(existing.high) ? toDecimal(bar.high) : existing.high;
+      const mergedLow = toDecimal(bar.low).lt(existing.low) ? toDecimal(bar.low) : existing.low;
+      const keepLocalClose = existing.closeSourceTimeMsc > snapMs;
+      const mergedClose = keepLocalClose ? existing.close : toDecimal(bar.close);
+      const mergedVolume = Math.max(bar.volume, existing.tickVolume);
+
+      this.activeBars.set(seriesKey, {
+        symbol,
+        timeframe,
+        priceBasis: this.priceBasis,
+        digits,
+        openTimeMsc,
+        closeTimeMsc,
+        open: toDecimal(bar.open),
+        high: mergedHigh,
+        low: mergedLow,
+        close: mergedClose,
+        openSourceTimeMsc: openTimeMsc,
+        closeSourceTimeMsc: keepLocalClose ? existing.closeSourceTimeMsc : snapMs,
+        tickVolume: mergedVolume,
+        isClosed: false,
+        isSeededFromHistory: true,
+        isIncomplete: Boolean(bar.isIncomplete),
+        seedSnapshotTimeMsc: snapMs,
+      });
+      return;
+    }
+
+    if (existing && openTimeMsc > existing.openTimeMsc) {
+      this.finalizeBar(seriesKey, existing);
+    }
+
+    this.activeBars.set(seriesKey, {
+      symbol,
+      timeframe,
+      priceBasis: this.priceBasis,
+      digits,
+      openTimeMsc,
+      closeTimeMsc,
+      open: toDecimal(bar.open),
+      high: toDecimal(bar.high),
+      low: toDecimal(bar.low),
+      close: toDecimal(bar.close),
+      openSourceTimeMsc: openTimeMsc,
+      closeSourceTimeMsc: snapMs,
+      tickVolume: bar.volume,
+      isClosed: false,
+      isSeededFromHistory: true,
+      isIncomplete: Boolean(bar.isIncomplete),
+      seedSnapshotTimeMsc: snapMs,
+    });
+  }
+
   private createBar(
     tick: NormalizedTick,
     timeframe: Timeframe,
     price: Decimal,
     openTimeMsc: number,
     closeTimeMsc: number,
+    opts?: { isIncomplete?: boolean },
   ): ActiveCandleState {
     return {
       symbol: tick.symbol,
@@ -474,7 +617,29 @@ export class CandleAggregator {
       closeSourceTimeMsc: tick.time_msc,
       tickVolume: 1,
       isClosed: false,
+      isSeededFromHistory: false,
+      isIncomplete: Boolean(opts?.isIncomplete),
     };
+  }
+
+  private getOrCreateReconciledSet(seriesKey: string): Set<number> {
+    let set = this.reconciledTimes.get(seriesKey);
+    if (!set) {
+      set = new Set<number>();
+      this.reconciledTimes.set(seriesKey, set);
+    }
+    return set;
+  }
+
+  private trimReconciledSet(set: Set<number>): void {
+    if (set.size <= this.maxFinalizedPerSeries) {
+      return;
+    }
+    const sorted = Array.from(set).sort((a, b) => a - b);
+    const excess = sorted.length - this.maxFinalizedPerSeries;
+    for (let i = 0; i < excess; i += 1) {
+      set.delete(sorted[i]);
+    }
   }
 
   private finalizeBar(seriesKey: string, state: ActiveCandleState): AggregatedCandleUpdate {

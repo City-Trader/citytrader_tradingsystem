@@ -9,6 +9,7 @@ import {
   MetaRpcReadOnlyClient,
   MetaRpcSdkUnavailableAdapter,
 } from './metarpc/metarpc-client.interface';
+import { MetaRpcRestReadOnlyAdapter } from './metarpc/metarpc-rest-readonly.adapter';
 import { MetaRpcTerminalLockService } from './metarpc/metarpc-terminal-lock.service';
 import {
   LirunexIBVerificationProvider,
@@ -38,7 +39,11 @@ import { CredentialVaultService } from './services/credential-vault.service';
     MetaRpcTerminalLockService,
     {
       provide: METARPC_CLIENT_ADAPTER,
-      useFactory: (): MetaRpcReadOnlyClient => new MetaRpcSdkUnavailableAdapter(),
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService): MetaRpcReadOnlyClient =>
+        config.metarpcEnabled && config.metarpcConfigured
+          ? new MetaRpcRestReadOnlyAdapter(config)
+          : new MetaRpcSdkUnavailableAdapter(),
     },
     {
       provide: MARKET_DATA_PROVIDER,
