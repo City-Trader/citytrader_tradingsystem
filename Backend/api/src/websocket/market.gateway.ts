@@ -8,7 +8,6 @@ import {
   MarketSyncRequest,
   MarketUnsubscribeAck,
   MarketUnsubscribeRequest,
-  MarketAccessPolicy,
   Timeframe,
   WS_EVENTS,
   WS_NAMESPACES,
@@ -438,8 +437,13 @@ export class MarketGateway
     if (!this.server || !event.userId) {
       return;
     }
-    const isIbRevoked = event.reason === 'IB_VERIFICATION_REVOKED';
-    if (isIbRevoked && this.config.marketAccessPolicy !== MarketAccessPolicy.IB_VERIFIED) {
+    if (
+      event.reason === 'IB_VERIFICATION_REVOKED' ||
+      event.reason === 'IB_VERIFICATION_APPROVED' ||
+      event.reason === 'VIP_MEMBERSHIP_REVOKED' ||
+      event.reason === 'VIP_MEMBERSHIP_APPROVED'
+    ) {
+      // Market data access is available to verified users regardless of IB or VIP status.
       return;
     }
     for (const sock of this.server.sockets.values()) {
@@ -450,14 +454,9 @@ export class MarketGateway
       if (event.sessionId && auth.sessionId !== event.sessionId) {
         continue;
       }
-      if (event.reason === 'IB_VERIFICATION_APPROVED') {
-        continue;
-      }
       sock.emit(WS_EVENTS.MARKET_ERROR, {
-        code: isIbRevoked ? ErrorCode.IB_VERIFICATION_REQUIRED : ErrorCode.SESSION_REVOKED,
-        message: isIbRevoked
-          ? 'Your IB membership was revoked.'
-          : 'Your session has been revoked. Please reconnect with fresh credentials.',
+        code: ErrorCode.SESSION_REVOKED,
+        message: 'Your session has been revoked. Please reconnect with fresh credentials.',
       });
       sock.disconnect(true);
     }

@@ -1,35 +1,64 @@
 import { EntitlementsDto, IBVerificationStatus, RoleName } from '@bui-help/shared-types';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { AppConfigService } from '../config/app-config.service';
 
 /**
- * Centralized Membership Entitlement Engine.
- * Clearly distinguishes:
- *  - Membership entitlement (granted by email verification + approved IB status)
- *  - Feature implementation availability (Phase 4-6 features remain false in Phase 3)
- *  - Trade execution (ALWAYS false — IB verification never authorizes MT5 trading)
+ * Centralized Membership Entitlement Engine (City Trader).
+ * Product requirement update: IB Verification is NO LONGER required.
+ *  - Verified-email USER: real-time charts, key levels, indicators, risk calculator,
+ *    economic calendar, news alerts, journal, analytics, and account sync.
+ *  - VIP_MEMBER (broker/IB independent): additionally grants premium custom signals
+ *    and VIP Telegram channel/group eligibility.
+ *  - Historical IB_VERIFIED_MEMBER role is NOT auto-promoted to VIP_MEMBER.
+ *  - tradeExecution is ALWAYS false.
  */
 @Injectable()
 export class EntitlementsService {
+  constructor(@Optional() private readonly config?: AppConfigService) {}
+
   public compute(params: {
     emailVerified: boolean;
+    /** @deprecated Retained for historical API compatibility; no longer gates access. */
     ibStatus: IBVerificationStatus | 'NONE';
     roles: readonly RoleName[];
+    telegramVipActive?: boolean;
   }): EntitlementsDto {
     const isAdmin =
       params.roles.includes(RoleName.ADMIN) || params.roles.includes(RoleName.SUPER_ADMIN);
-    const isIbVerified =
-      params.ibStatus === IBVerificationStatus.VERIFIED &&
-      params.roles.includes(RoleName.IB_VERIFIED_MEMBER);
+    const isVip = params.roles.includes(RoleName.VIP_MEMBER);
+
+    const calProvider = this.config?.economicCalendarProvider ?? 'MOCK';
+    const teConfigured = Boolean(this.config?.tradingEconomicsApiKey);
+    const tgEnabled = Boolean(this.config?.telegramEnabled);
+    const tgMode = this.config?.telegramDeliveryMode ?? 'MOCK';
+    const tgRealConfigured =
+      tgEnabled && tgMode !== 'MOCK' && Boolean(this.config?.telegramBotToken);
+
+    const economicCalendarState =
+      calProvider === 'MOCK'
+        ? 'MOCK_ONLY'
+        : calProvider === 'MANUAL_IMPORT'
+          ? 'AVAILABLE'
+          : teConfigured
+            ? 'CONFIGURED'
+            : 'UNAVAILABLE';
+
+    const telegramBotState = tgRealConfigured
+      ? 'CONFIGURED'
+      : tgMode === 'MOCK'
+        ? 'MOCK_ONLY'
+        : 'UNAVAILABLE';
 
     return {
       emailVerified: params.emailVerified,
       ibStatus: params.ibStatus,
+      vipMember: isVip || isAdmin,
       entitlements: {
         basicChartAccess: true,
-        memberChartAccess: isAdmin || (params.emailVerified && isIbVerified),
-        customSignals: isAdmin || (params.emailVerified && isIbVerified),
-        riskCalculator: isAdmin || (params.emailVerified && isIbVerified),
-        telegramVip: false,
+        memberChartAccess: isAdmin || params.emailVerified,
+        customSignals: isAdmin || (params.emailVerified && isVip),
+        riskCalculator: isAdmin || params.emailVerified,
+        telegramVip: isAdmin || (params.emailVerified && (isVip || Boolean(params.telegramVipActive))),
         tradeExecution: false,
       },
       featureAvailability: {
@@ -37,7 +66,15 @@ export class EntitlementsService {
         ibVerification: true,
         signalEngine: true,
         riskCalculator: true,
-        telegramVip: false,
+        economicCalendar: true,
+        newsAlerts: true,
+        notifications: true,
+        telegramBot: true,
+        vipMembership: true,
+        tradingJournal: true,
+        tradingAnalytics: true,
+        brokerHistoryImport: false,
+        telegramVip: tgRealConfigured,
         mt5Trading: false,
       },
       featureStates: {
@@ -48,6 +85,14 @@ export class EntitlementsService {
         productionStrategies: 'BLOCKED',
         riskCalculator: 'MOCK_ONLY',
         mt5Trading: 'MOCK_ONLY',
+        economicCalendar: economicCalendarState,
+        newsAlerts: economicCalendarState === 'MOCK_ONLY' ? 'MOCK_ONLY' : 'AVAILABLE',
+        notifications: 'AVAILABLE',
+        telegramBot: telegramBotState,
+        vipMembership: 'AVAILABLE',
+        tradingJournal: 'AVAILABLE',
+        tradingAnalytics: 'AVAILABLE',
+        brokerHistoryImport: 'UNAVAILABLE',
       },
     };
   }
