@@ -1,6 +1,7 @@
 import {
   CandleQueryMeta,
   ConnectionState,
+  MarketCandleCorrectedEvent,
   MarketCandleEvent,
   MarketQuoteEvent,
   MarketStatus,
@@ -35,8 +36,20 @@ export const MARKET_CHANNELS = {
   quote: (symbol: string) => `market:quote:${symbol.toUpperCase()}`,
   candle: (symbol: string, timeframe: Timeframe) =>
     `market:candle:${symbol.toUpperCase()}:${timeframe}`,
+  candleCorrection: (symbol: string, timeframe: Timeframe) =>
+    `market:candle-corrected:${symbol.toUpperCase()}:${timeframe}`,
   status: 'market:status',
 };
+
+interface PendingReconciliationTask {
+  symbol: string;
+  timeframe: Timeframe;
+  barTime: number;
+  attempts: number;
+  nextCheckAtMsc: number;
+}
+
+const RECONCILE_RETRY_DELAYS_MS = [5_000, 15_000, 45_000] as const;
 
 interface CachedQuoteEntry {
   quote: QuoteSnapshotDto;
@@ -64,6 +77,10 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
   private unsubscribeTick?: () => void;
   private unsubscribeConn?: () => void;
   private monitorTimer: NodeJS.Timeout | null = null;
+  private isInitializing = false;
+  private readonly initTickBuffer: RawTickInput[] = [];
+  private readonly pendingReconciliations = new Map<string, PendingReconciliationTask>();
+  private reconciliationInFlight = false;
 
   constructor(
     private readonly config: AppConfigService,
@@ -89,6 +106,7 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
       void this.handleIncomingTick(raw);
     });
 
+    this.isInitializing = true;
     try {
       await this.provider.connect();
       this.providerConnected = this.provider.getHealth().connected;
@@ -114,14 +132,26 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
       for (const spec of specs) {
         const latest = await this.provider.getLatestQuote(spec.canonicalSymbol);
         if (latest) {
-          await this.handleIncomingTick(latest);
+          this.initTickBuffer.push(latest);
         }
       }
 
       await this.provider.subscribeTicks(specs.map((s) => s.canonicalSymbol));
+      this.isInitializing = false;
+
+      // Drain any ticks received during history backfill in source-event order.
+      const buffered = this.initTickBuffer
+        .splice(0, this.initTickBuffer.length)
+        .sort((a, b) => a.time_msc - b.time_msc);
+      for (const raw of buffered) {
+        await this.handleIncomingTick(raw);
+      }
+
       this.refreshConnectionState();
       this.startMonitorLoop();
     } catch (error) {
+      this.isInitializing = false;
+      this.initTickBuffer.length = 0;
       this.providerConnected = false;
       const pState = this.provider.getHealth().connectionState;
       this.currentConnectionState =
@@ -147,6 +177,13 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
   }
 
   public async handleIncomingTick(raw: RawTickInput): Promise<void> {
+    if (this.isInitializing) {
+      if (this.initTickBuffer.length < 2000) {
+        this.initTickBuffer.push(raw);
+      }
+      return;
+    }
+
     const normalized = this.normalizer.normalize(raw);
     if (!normalized.accepted) {
       this.syncMetrics();
@@ -236,6 +273,11 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
         finalized.timeframe,
         finalized.candle,
         tick.time_msc,
+      );
+      this.schedulePostCloseReconciliation(
+        finalized.symbol,
+        finalized.timeframe,
+        finalized.candle.time,
       );
     }
 
@@ -460,7 +502,8 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
       this.reconnectCount += 1;
       for (const spec of this.symbolSpecs.values()) {
         try {
-          await this.candlesService.reconcileSymbolSeries(spec);
+          const { corrections } = await this.candlesService.reconcileSymbolSeries(spec);
+          await this.publishCorrections(spec, corrections);
         } catch (err) {
           this.logger.warn(
             { symbol: spec.canonicalSymbol, err: err instanceof Error ? err.message : err },
@@ -500,6 +543,11 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
         this.appendReplayEvent(key, evt);
         void this.bus.publish(MARKET_CHANNELS.candle(item.symbol, item.timeframe), JSON.stringify(evt));
         void this.candlesService.persistFinalizedCandle(item.symbol, item.timeframe, item.candle, nowMsc);
+        this.schedulePostCloseReconciliation(item.symbol, item.timeframe, item.candle.time);
+      }
+
+      if (!this.provider.isSimulated && this.providerConnected && !this.reconciliationInFlight) {
+        void this.processPendingReconciliations(nowMsc);
       }
 
       this.refreshConnectionState(true);
@@ -550,6 +598,116 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
           'Skipped market status publish during shutdown/disconnect.',
         );
       });
+    }
+  }
+
+  private schedulePostCloseReconciliation(
+    symbol: string,
+    timeframe: Timeframe,
+    barTime: number,
+  ): void {
+    if (this.provider.isSimulated) return;
+    const key = `${symbol.toUpperCase()}:${timeframe}:${barTime}`;
+    if (this.pendingReconciliations.has(key) || this.pendingReconciliations.size > 100) {
+      return;
+    }
+    this.pendingReconciliations.set(key, {
+      symbol: symbol.toUpperCase(),
+      timeframe,
+      barTime,
+      attempts: 0,
+      nextCheckAtMsc: Date.now() + RECONCILE_RETRY_DELAYS_MS[0],
+    });
+  }
+
+  private async processPendingReconciliations(nowMsc: number): Promise<void> {
+    const due = Array.from(this.pendingReconciliations.entries()).filter(
+      ([, task]) => nowMsc >= task.nextCheckAtMsc,
+    );
+    if (due.length === 0) return;
+
+    this.reconciliationInFlight = true;
+    try {
+      for (const [key, task] of due.slice(0, 3)) {
+        const spec = this.symbolSpecs.get(task.symbol);
+        if (!spec) {
+          this.pendingReconciliations.delete(key);
+          continue;
+        }
+        try {
+          const { results, corrections } = await this.candlesService.reconcileSymbolSeries(
+            spec,
+            [task.timeframe],
+            20,
+          );
+          await this.publishCorrections(spec, corrections);
+          const confirmed = results.some((r) => r.added > 0 || r.updated > 0 || r.unchanged > 0);
+          if (confirmed || task.attempts + 1 >= RECONCILE_RETRY_DELAYS_MS.length) {
+            this.pendingReconciliations.delete(key);
+          } else {
+            task.attempts += 1;
+            task.nextCheckAtMsc = Date.now() + RECONCILE_RETRY_DELAYS_MS[task.attempts];
+          }
+        } catch (err) {
+          task.attempts += 1;
+          if (task.attempts >= RECONCILE_RETRY_DELAYS_MS.length) {
+            this.pendingReconciliations.delete(key);
+          } else {
+            task.nextCheckAtMsc = Date.now() + RECONCILE_RETRY_DELAYS_MS[task.attempts];
+          }
+          this.logger.debug(
+            { symbol: task.symbol, timeframe: task.timeframe, err: err instanceof Error ? err.message : err },
+            'Deferred post-close reconciliation after transient error.',
+          );
+        }
+      }
+    } finally {
+      this.reconciliationInFlight = false;
+    }
+  }
+
+  private async publishCorrections(
+    spec: SymbolSpecDto,
+    corrections: Array<{
+      symbol: string;
+      timeframe: Timeframe;
+      previous: OhlcCandle;
+      corrected: OhlcCandle;
+      diffs: Array<{
+        field: 'open' | 'high' | 'low' | 'close' | 'volume';
+        generated: number;
+        reference: number;
+        diff: number;
+      }>;
+    }>,
+  ): Promise<void> {
+    for (const c of corrections) {
+      await this.candlesService.invalidateKeyLevelCaches(c.symbol, c.timeframe);
+      const evt: MarketCandleCorrectedEvent = {
+        symbol: c.symbol,
+        timeframe: c.timeframe,
+        source: this.provider.providerType,
+        brokerServer: spec.brokerServer,
+        priceBasis: this.candlesService.getPriceBasis(),
+        reason: 'BROKER_HISTORY_RECONCILIATION',
+        previous: c.previous,
+        corrected: c.corrected,
+        diffs: c.diffs,
+        reconciledAt: new Date().toISOString(),
+      };
+      await this.bus.publish(
+        MARKET_CHANNELS.candleCorrection(c.symbol, c.timeframe),
+        JSON.stringify(evt),
+      );
+      this.logger.log(
+        {
+          symbol: c.symbol,
+          timeframe: c.timeframe,
+          barTime: c.corrected.time,
+          diffs: c.diffs,
+        },
+        'Reconciled closed candle against authoritative broker history.',
+      );
     }
   }
 

@@ -189,6 +189,9 @@ export class MarketGateway
     await Promise.all([
       this.ensureBusSubscription(MARKET_CHANNELS.quote(spec.canonicalSymbol)),
       this.ensureBusSubscription(MARKET_CHANNELS.candle(spec.canonicalSymbol, timeframe)),
+      this.ensureBusSubscription(
+        MARKET_CHANNELS.candleCorrection(spec.canonicalSymbol, timeframe),
+      ),
       this.ensureBusSubscription(KEY_LEVELS_CHANNEL(spec.canonicalSymbol)),
     ]);
 
@@ -379,6 +382,19 @@ export class MarketGateway
     if (channel.startsWith('market:key-levels:')) {
       const symbol = channel.slice('market:key-levels:'.length);
       this.server.to(this.quoteRoom(symbol)).emit(WS_EVENTS.MARKET_KEY_LEVELS, payload);
+      return;
+    }
+
+    // Ensure bus subscription covers correction channel too.
+    if (channel.startsWith('market:candle-corrected:')) {
+      const rest = channel.slice('market:candle-corrected:'.length);
+      const [symbol, timeframe] = rest.split(':');
+      if (symbol && timeframe) {
+        this.server.to(this.candleRoom(symbol, timeframe as Timeframe)).emit(
+          WS_EVENTS.MARKET_CANDLE_CORRECTED,
+          payload,
+        );
+      }
       return;
     }
 
