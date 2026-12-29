@@ -42,6 +42,18 @@ import {
 } from '../metarpc/metarpc-terminal-lock.service';
 import { normalizeMetaRpcUtcSec } from '../metarpc/metarpc-time.util';
 
+export function computeReconnectDelayWithJitter(
+  attempt: number,
+  maxMs: number,
+  randomFn: () => number = Math.random,
+): number {
+  const safeAttempt = Math.max(1, Math.trunc(attempt));
+  const safeMax = Math.max(1000, Math.trunc(maxMs));
+  const base = Math.min(safeMax, 1000 * Math.pow(2, Math.min(safeAttempt - 1, 8)));
+  const jitterFactor = 0.8 + randomFn() * 0.4; // +/- 20% jitter
+  return Math.max(250, Math.min(safeMax, Math.round(base * jitterFactor)));
+}
+
 /**
  * Shared server-level read-only MetaRPC market data provider (Phase 6.1).
  *
@@ -308,8 +320,28 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
       { maxBars: safeLimit },
     );
 
-    const out: OhlcCandle[] = [];
+    const deduped = new Map<number, OhlcCandle>();
     for (const b of bars) {
+      // Validate OHLC sanity before ingesting.
+      if (
+        !Number.isFinite(b.open) ||
+        !Number.isFinite(b.high) ||
+        !Number.isFinite(b.low) ||
+        !Number.isFinite(b.close) ||
+        b.open <= 0 ||
+        b.high <= 0 ||
+        b.low <= 0 ||
+        b.close <= 0 ||
+        b.high < Math.max(b.open, b.close) ||
+        b.low > Math.min(b.open, b.close)
+      ) {
+        this.logger.warn(
+          { symbol: canonical, timeframe },
+          'Skipped MetaRPC historical bar with invalid OHLC bounds.',
+        );
+        continue;
+      }
+
       // DST safety: prefer explicit timeUtc; refuse fabricating timestamps across unknown historical DST.
       const ts = normalizeMetaRpcUtcSec({
         explicitUtcSec: b.timeUtc,
@@ -323,7 +355,9 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
         );
         continue;
       }
-      out.push({
+
+      // Deduplicate by UTC open time (later entry for identical bar overwrites cleanly).
+      deduped.set(ts.utcSec, {
         time: ts.utcSec,
         open: b.open,
         high: b.high,
@@ -334,8 +368,7 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
       });
     }
 
-    out.sort((a, b) => a.time - b.time);
-    return out;
+    return Array.from(deduped.values()).sort((a, b) => a.time - b.time);
   }
 
   public async getLatestQuote(canonicalSymbol: string): Promise<RawTickInput | null> {
@@ -536,15 +569,22 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
 
   private scheduleReconnect(): void {
     if (this.stopping || this.reconnectTimer) return;
+    const maxAttempts = this.config.metarpcMaxReconnectAttempts ?? 10;
+    if (this.reconnectAttempts >= maxAttempts) {
+      this.state = ConnectionState.DISCONNECTED;
+      this.lastMessage = `MetaRPC stopped reconnecting after ${maxAttempts} attempts.`;
+      this.emitConnection({ connected: false, reason: this.lastMessage });
+      return;
+    }
     this.reconnectAttempts += 1;
-    const delay = Math.min(
+    const delay = computeReconnectDelayWithJitter(
+      this.reconnectAttempts,
       this.config.metarpcReconnectMaxMs,
-      1000 * Math.pow(2, Math.min(this.reconnectAttempts - 1, 5)),
     );
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       void this.connect().catch(() => {
-        // Tracked via state/lastMessage; retry handled on next explicit trigger or stream close.
+        // Tracked via state/lastMessage; next retry only if stream/caller re-enters.
       });
     }, delay);
     this.reconnectTimer.unref?.();

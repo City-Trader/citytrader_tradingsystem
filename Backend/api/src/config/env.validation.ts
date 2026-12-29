@@ -129,6 +129,7 @@ export const envValidationSchema = Joi.object({
   METARPC_SYMBOL_MAP_JSON: Joi.string().default('{}'),
   METARPC_CALL_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).default(10000),
   METARPC_RECONNECT_MAX_MS: Joi.number().integer().min(1000).max(300000).default(30000),
+  METARPC_MAX_RECONNECT_ATTEMPTS: Joi.number().integer().min(1).max(100).default(10),
   METARPC_LOCK_TTL_SEC: Joi.number().integer().min(10).max(300).default(30),
   METARPC_LOCK_RENEW_MS: Joi.number().integer().min(2000).max(120000).default(10000),
   METARPC_HISTORY_MAX_LOOKBACK_DAYS: Joi.number().integer().min(1).max(365).default(90),
