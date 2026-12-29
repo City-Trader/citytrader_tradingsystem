@@ -132,6 +132,10 @@ jobs:
       JWT_REFRESH_SECRET: ci-only-ephemeral-jwt-refresh-secret-distinct-32
       JWT_ISSUER: bui-help-trading-api
       JWT_AUDIENCE: bui-help-trading-web
+      ECONOMIC_CALENDAR_PROVIDER: MOCK
+      TELEGRAM_ENABLED: "false"
+      TELEGRAM_DELIVERY_MODE: MOCK
+      TELEGRAM_WEBHOOK_SECRET: ci-only-ephemeral-telegram-webhook-secret-2026
       GLOBAL_TRADING_ENABLED: "false"
       LIVE_TRADING_ENABLED: "false"
 
@@ -161,9 +165,9 @@ jobs:
           pnpm db:migrate
           pnpm db:seed
 
-      - name: Verify Phase 4 & Phase 5 additive schema & safe defaults
+      - name: Verify Phase 4, 5, 6 & VIP_MEMBER additive schema & safe defaults
         run: |
-          node -e "const { PrismaClient } = require('./database'); (async () => { const p = new PrismaClient(); const s = await p.signalStrategyVersion.findUnique({ where: { code_version: { code: 'OWNER_STRATEGY_PLACEHOLDER', version: '0.1.0' } } }); if (!s || s.isActive !== false || s.status !== 'DRAFT' || s.simulationOnly !== true) { throw new Error('Unsafe strategy seed state: ' + JSON.stringify(s)); } const lc = await p.signalLifecycleEvent.count(); const ob = await p.signalOutboxEvent.count(); const ba = await p.brokerAccount.count(); const ta = await p.tradeAction.count(); const ps = await p.positionSnapshot.count(); const st = await p.systemSetting.findUnique({ where: { key: 'trading.live_enabled' } }); if (st?.valueJson?.enabled !== false) { throw new Error('Live trading setting must remain false!'); } console.log('Phase 4+5 DB OK:', { status: s.status, isActive: s.isActive, lc, ob, ba, ta, ps, liveEnabled: st?.valueJson?.enabled }); await p.\$disconnect(); })().catch((e) => { console.error(e); process.exit(1); });"
+          node -e "const { PrismaClient } = require('./database'); (async () => { const p = new PrismaClient(); const s = await p.signalStrategyVersion.findUnique({ where: { code_version: { code: 'OWNER_STRATEGY_PLACEHOLDER', version: '0.1.0' } } }); if (!s || s.isActive !== false || s.status !== 'DRAFT' || s.simulationOnly !== true) { throw new Error('Unsafe strategy seed state: ' + JSON.stringify(s)); } const enumRows = await p.\$queryRawUnsafe(\"SELECT enumlabel FROM pg_enum JOIN pg_type ON pg_enum.enumtypid = pg_type.oid WHERE pg_type.typname = 'RoleName'\"); const labels = enumRows.map((r) => r.enumlabel); if (!labels.includes('VIP_MEMBER') || !labels.includes('IB_VERIFIED_MEMBER')) { throw new Error('Missing expected RoleName values: ' + JSON.stringify(labels)); } const roles = await p.role.findMany(); const roleNames = roles.map((r) => r.name); if (!roleNames.includes('VIP_MEMBER') || !roleNames.includes('IB_VERIFIED_MEMBER')) { throw new Error('Missing seeded roles: ' + JSON.stringify(roleNames)); } const colDef = await p.\$queryRawUnsafe(\"SELECT column_default FROM information_schema.columns WHERE table_name = 'memberships' AND column_name = 'source'\"); if (!String(colDef[0]?.column_default || '').includes('ADMIN_GRANT')) { throw new Error('Expected memberships.source default ADMIN_GRANT, got: ' + JSON.stringify(colDef)); } const counts = { lc: await p.signalLifecycleEvent.count(), ob: await p.signalOutboxEvent.count(), ba: await p.brokerAccount.count(), ta: await p.tradeAction.count(), ps: await p.positionSnapshot.count(), ec: await p.economicEvent.count(), np: await p.notificationPreference.count(), tlc: await p.telegramLinkChallenge.count(), mb: await p.membership.count(), jij: await p.journalImportJob.count(), bjo: await p.backgroundJobOutbox.count() }; const st = await p.systemSetting.findUnique({ where: { key: 'trading.live_enabled' } }); if (st?.valueJson?.enabled !== false) { throw new Error('Live trading setting must remain false!'); } console.log('Phase 4+5+6+VIP DB OK:', { status: s.status, isActive: s.isActive, roleCount: roleNames.length, sourceDefault: colDef[0]?.column_default, ...counts, liveEnabled: st?.valueJson?.enabled }); await p.\$disconnect(); })().catch((e) => { console.error(e); process.exit(1); });"
 
       - name: Run E2E tests against live PostgreSQL & Redis
         run: pnpm test:e2e

@@ -118,26 +118,23 @@ describe('Phase 4: Key Levels, Indicators, Strategies, Signals, Risk & /signals 
 
   it('serves key levels, indicators, risk calculator (USD/USC/average entry), strategy approvals, signal lifecycle, and /signals WS', async () => {
     const regularUser = await registerAndVerify(`p4-user-${runId}@example.com`, 'Regular User');
-    const memberUser = await registerAndVerify(`p4-member-${runId}@example.com`, 'IB Member');
+    const memberUser = await registerAndVerify(`p4-member-${runId}@example.com`, 'VIP Member');
     const adminUser = await registerAndVerify(`p4-admin-${runId}@example.com`, 'Super Admin');
 
     await identityRepo.assignRole(adminUser.id, RoleName.SUPER_ADMIN);
-    await identityRepo.assignRole(memberUser.id, RoleName.IB_VERIFIED_MEMBER);
 
-    // Give member a real VERIFIED IB record so /signals WS entitlement passes.
+    // Grant independent VIP_MEMBER role via Membership API (NO IB verification required!)
     const userToken = await login(regularUser.email);
     const adminToken = await login(adminUser.email);
-    const mt5Id = `99${Date.now().toString().slice(-7)}`;
     const memberTokenInit = await login(memberUser.email);
-    const subRes = await request(baseUrl)
-      .post('/api/v1/ib/verify')
+    const memRes = await request(baseUrl)
+      .get('/api/v1/membership/me')
       .set('Authorization', `Bearer ${memberTokenInit}`)
-      .send({ mt5AccountId: mt5Id, brokerServer: 'MOCK-DEMO-01', email: memberUser.email })
-      .expect(201);
+      .expect(200);
     await request(baseUrl)
-      .post(`/api/v1/admin/ib-verifications/${subRes.body.data.id}/approve`)
+      .post(`/api/v1/admin/memberships/${memRes.body.data.id}/approve`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ evidenceReference: 'PHASE4-E2E-REF', notes: 'Approved for Phase 4 E2E' })
+      .send({ reason: 'Approved independent VIP_MEMBER for Phase 4 E2E (no IB required)' })
       .expect(200);
     const memberToken = await login(memberUser.email);
 
@@ -252,7 +249,7 @@ describe('Phase 4: Key Levels, Indicators, Strategies, Signals, Risk & /signals 
     const deniedErr = await new Promise<Error & { data?: { code?: string } }>((resolve) => {
       deniedSocket.once('connect_error', resolve);
     });
-    expect(deniedErr.data?.code).toBe(ErrorCode.IB_VERIFICATION_REQUIRED);
+    expect(deniedErr.data?.code).toBe(ErrorCode.VIP_MEMBERSHIP_REQUIRED);
 
     // 4. Strategy RBAC & approval controls
     await request(baseUrl)
@@ -476,12 +473,12 @@ describe('Phase 4: Key Levels, Indicators, Strategies, Signals, Risk & /signals 
       sigSocket.once(WS_EVENTS.SIGNALS_ERROR, resolve);
     });
     await request(baseUrl)
-      .post(`/api/v1/admin/ib-verifications/${subRes.body.data.id}/revoke`)
+      .post(`/api/v1/admin/memberships/${memRes.body.data.id}/revoke`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ reason: 'Phase 4 E2E revocation check' })
+      .send({ reason: 'Phase 4 E2E VIP revocation check' })
       .expect(200);
     const revokedErr = await revokedErrPromise;
-    expect(revokedErr.code).toBe(ErrorCode.IB_VERIFICATION_REQUIRED);
+    expect(revokedErr.code).toBe(ErrorCode.VIP_MEMBERSHIP_REQUIRED);
 
     // 8. Verify tradeExecution entitlement stays false & safety flags untouched
     const meRes = await request(baseUrl)
