@@ -397,4 +397,88 @@ export class AppConfigService {
   get throttleLimit(): number {
     return this.config.get<number>('THROTTLE_LIMIT', 120);
   }
+
+  // Phase 6 configuration getters
+  get economicCalendarProvider(): 'MOCK' | 'MANUAL_IMPORT' | 'TRADING_ECONOMICS' {
+    return this.config.get<'MOCK' | 'MANUAL_IMPORT' | 'TRADING_ECONOMICS'>(
+      'ECONOMIC_CALENDAR_PROVIDER',
+      'MOCK',
+    );
+  }
+
+  get tradingEconomicsApiKey(): string {
+    return this.config.get<string>('TRADING_ECONOMICS_API_KEY', '').trim();
+  }
+
+  get calendarSyncIntervalMs(): number {
+    return this.config.get<number>('CALENDAR_SYNC_INTERVAL_MS', 900000);
+  }
+
+  get calendarHighImpactCurrencies(): string[] {
+    return this.config
+      .get<string>('CALENDAR_HIGH_IMPACT_CURRENCIES', 'USD')
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+  }
+
+  get calendarRequestTimeoutMs(): number {
+    return this.config.get<number>('CALENDAR_REQUEST_TIMEOUT_MS', 8000);
+  }
+
+  get calendarMaxRangeDays(): number {
+    return this.config.get<number>('CALENDAR_MAX_RANGE_DAYS', 31);
+  }
+
+  get newsAlertReconcileMs(): number {
+    return this.config.get<number>('NEWS_ALERT_RECONCILE_MS', 60000);
+  }
+
+  get vipReconcileIntervalMs(): number {
+    return this.config.get<number>('VIP_RECONCILE_INTERVAL_MS', 900000);
+  }
+
+  get workersEmbeddedEnabled(): boolean {
+    return this.config.get<boolean>('WORKERS_EMBEDDED_ENABLED', false);
+  }
+
+  get telegramEnabled(): boolean {
+    return this.config.get<boolean>('TELEGRAM_ENABLED', false);
+  }
+
+  get telegramDeliveryMode(): 'MOCK' | 'POLLING' | 'WEBHOOK' {
+    return this.config.get<'MOCK' | 'POLLING' | 'WEBHOOK'>('TELEGRAM_DELIVERY_MODE', 'MOCK');
+  }
+
+  get telegramBotToken(): string {
+    return this.config.get<string>('TELEGRAM_BOT_TOKEN', '').trim();
+  }
+
+  get telegramBotUsername(): string {
+    return this.config.get<string>('TELEGRAM_BOT_USERNAME', '').trim();
+  }
+
+  get telegramWebhookSecret(): string {
+    return this.config.get<string>('TELEGRAM_WEBHOOK_SECRET', '').trim();
+  }
+
+  get telegramVipChatId(): string {
+    return this.config.get<string>('TELEGRAM_VIP_CHAT_ID', '').trim();
+  }
+
+  get telegramLinkTtlMin(): number {
+    return this.config.get<number>('TELEGRAM_LINK_TTL_MIN', 10);
+  }
+
+  get journalCsvMaxBytes(): number {
+    return this.config.get<number>('JOURNAL_CSV_MAX_BYTES', 1048576);
+  }
+
+  get journalCsvMaxRows(): number {
+    return this.config.get<number>('JOURNAL_CSV_MAX_ROWS', 500);
+  }
+
+  get analyticsCacheTtlSec(): number {
+    return this.config.get<number>('ANALYTICS_CACHE_TTL_SEC', 60);
+  }
 }

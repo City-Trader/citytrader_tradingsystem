@@ -360,6 +360,7 @@
     },
     "/api/v1/ib/verify": {
       "post": {
+        "deprecated": true,
         "operationId": "IbVerificationController_submit",
         "parameters": [],
         "requestBody": {
@@ -382,14 +383,15 @@
             "bearer": []
           }
         ],
-        "summary": "Submit IB membership verification request (never requests MT5 trading password)",
+        "summary": "[DEPRECATED] Legacy IB verification submission (no longer required for City Trader access)",
         "tags": [
-          "IB Verification"
+          "IB Verification (Deprecated)"
         ]
       }
     },
     "/api/v1/ib/status": {
       "get": {
+        "deprecated": true,
         "operationId": "IbVerificationController_status",
         "parameters": [],
         "responses": {
@@ -402,14 +404,15 @@
             "bearer": []
           }
         ],
-        "summary": "Get latest IB verification status for the authenticated user",
+        "summary": "[DEPRECATED] Get legacy IB verification status (preserved for historical records)",
         "tags": [
-          "IB Verification"
+          "IB Verification (Deprecated)"
         ]
       }
     },
     "/api/v1/ib/history": {
       "get": {
+        "deprecated": true,
         "operationId": "IbVerificationController_history",
         "parameters": [],
         "responses": {
@@ -422,9 +425,9 @@
             "bearer": []
           }
         ],
-        "summary": "Get full IB verification submission history for the authenticated user",
+        "summary": "[DEPRECATED] Get legacy IB verification history (preserved for audit history)",
         "tags": [
-          "IB Verification"
+          "IB Verification (Deprecated)"
         ]
       }
     },
@@ -712,6 +715,7 @@
               "type": "string",
               "enum": [
                 "USER",
+                "VIP_MEMBER",
                 "IB_VERIFIED_MEMBER",
                 "ADMIN",
                 "SUPER_ADMIN"
@@ -1713,7 +1717,7 @@
             "bearer": []
           }
         ],
-        "summary": "List paginated signals (requires verified email + IB membership or admin)",
+        "summary": "List paginated signals (requires verified email + VIP_MEMBER role or admin)",
         "tags": [
           "Signals"
         ]
@@ -2719,6 +2723,1239 @@
         ]
       }
     },
+    "/api/v1/admin/jobs/status": {
+      "get": {
+        "operationId": "JobsController_getStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inspect BullMQ / background queue backlog and health",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/failed": {
+      "get": {
+        "operationId": "JobsController_getFailed",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List bounded failed background jobs (no raw sensitive payloads)",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{id}/retry": {
+      "post": {
+        "operationId": "JobsController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retry a known failed background job on an approved queue",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{queue}/pause": {
+      "post": {
+        "operationId": "JobsController_pause",
+        "parameters": [
+          {
+            "name": "queue",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pause an approved background queue",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{queue}/resume": {
+      "post": {
+        "operationId": "JobsController_resume",
+        "parameters": [
+          {
+            "name": "queue",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resume an approved background queue",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/events": {
+      "get": {
+        "operationId": "EconomicCalendarController_listEvents",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List economic calendar events with bounded filters and pagination",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/upcoming": {
+      "get": {
+        "operationId": "EconomicCalendarController_upcoming",
+        "parameters": [
+          {
+            "name": "currency",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "impact",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List upcoming economic events (static route before :id)",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/status": {
+      "get": {
+        "operationId": "EconomicCalendarController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get economic calendar provider status and freshness",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/events/manual": {
+      "post": {
+        "operationId": "EconomicCalendarController_manualUpsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualCalendarEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin manual upsert for authorized economic calendar announcement",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/sync": {
+      "post": {
+        "operationId": "EconomicCalendarController_triggerSync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Trigger bounded economic calendar provider synchronization",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/events/{id}": {
+      "get": {
+        "operationId": "EconomicCalendarController_getById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get single economic event by ID",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authenticated user notifications (user-isolated)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_unreadCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user unread notification count",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/preferences": {
+      "get": {
+        "operationId": "NotificationsController_getPreferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get notification & news alert preferences",
+        "tags": [
+          "Notifications"
+        ]
+      },
+      "patch": {
+        "operationId": "NotificationsController_updatePreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update notification & news alert preferences (marketing opt-in explicit)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "patch": {
+        "operationId": "NotificationsController_markAllRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark all notifications as read for current user",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "patch": {
+        "operationId": "NotificationsController_markRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a single notification as read (ownership enforced)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/telegram/link": {
+      "post": {
+        "operationId": "TelegramController_createLink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a short-lived one-time Telegram linking challenge",
+        "tags": [
+          "Telegram"
+        ]
+      },
+      "delete": {
+        "operationId": "TelegramController_unlink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Explicitly unlink Telegram account and revoke pending challenges",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
+    "/api/v1/telegram/status": {
+      "get": {
+        "operationId": "TelegramController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user Telegram linking & VIP sync status",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
+    "/api/v1/telegram/webhook": {
+      "post": {
+        "operationId": "TelegramController_webhook",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Official Telegram Bot API webhook (secret-token verified, replay-safe)",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
+    "/api/v1/membership/me": {
+      "get": {
+        "operationId": "MembershipController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user City Trader VIP membership status & history",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/membership/status": {
+      "get": {
+        "operationId": "MembershipController_getStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user membership & Telegram sync summary",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships": {
+      "get": {
+        "operationId": "MembershipController_adminList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin list all City Trader memberships",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/approve": {
+      "post": {
+        "operationId": "MembershipController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembershipDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin approve VIP membership (email verification required)",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/revoke": {
+      "post": {
+        "operationId": "MembershipController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembershipDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin revoke VIP membership and queue Telegram removal",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/resync": {
+      "post": {
+        "operationId": "MembershipController_resync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin trigger Telegram VIP reconciliation",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/journal/entries": {
+      "post": {
+        "operationId": "JournalController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManualJournalEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a manual trading journal entry",
+        "tags": [
+          "Trading Journal"
+        ]
+      },
+      "get": {
+        "operationId": "JournalController_list",
+        "parameters": [
+          {
+            "name": "brokerAccountId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "strategyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authenticated user journal entries with filters",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/preview": {
+      "post": {
+        "operationId": "JournalController_importPreview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsvImportPreviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview CSV trade import with row validation and duplicate detection",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/confirm": {
+      "post": {
+        "operationId": "JournalController_importConfirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsvImportConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm a previously previewed CSV import job (idempotent)",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/jobs/{id}": {
+      "get": {
+        "operationId": "JournalController_getImportJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inspect status and error report for a CSV import job",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/broker-history": {
+      "post": {
+        "operationId": "JournalController_importBrokerHistory",
+        "parameters": [],
+        "responses": {
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Honest placeholder — authoritative broker history is unavailable",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/export": {
+      "get": {
+        "operationId": "JournalController_exportCsv",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export user journal entries as formula-injection-safe CSV",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/entries/{id}": {
+      "get": {
+        "operationId": "JournalController_getById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a single journal entry (ownership enforced)",
+        "tags": [
+          "Trading Journal"
+        ]
+      },
+      "patch": {
+        "operationId": "JournalController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateJournalEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update journal annotations (imported financial fields remain immutable)",
+        "tags": [
+          "Trading Journal"
+        ]
+      },
+      "delete": {
+        "operationId": "JournalController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a journal entry (ownership enforced)",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "operationId": "AnalyticsController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Closed-trade performance overview (pure Decimal, empty-state safe)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/pnl-curve": {
+      "get": {
+        "operationId": "AnalyticsController_pnlCurve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cumulative closed-trade realized P&L curve",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/drawdown": {
+      "get": {
+        "operationId": "AnalyticsController_drawdown",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Realized P&L drawdown (true equity drawdown remains null)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/daily": {
+      "get": {
+        "operationId": "AnalyticsController_daily",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Daily closed-trade performance breakdown (UTC)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/weekly": {
+      "get": {
+        "operationId": "AnalyticsController_weekly",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ISO weekly closed-trade performance breakdown (UTC)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/monthly": {
+      "get": {
+        "operationId": "AnalyticsController_monthly",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Monthly closed-trade performance breakdown (UTC)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/symbols": {
+      "get": {
+        "operationId": "AnalyticsController_symbols",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Per-symbol performance breakdown",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/strategies": {
+      "get": {
+        "operationId": "AnalyticsController_strategies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Per-strategy performance breakdown",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/sessions": {
+      "get": {
+        "operationId": "AnalyticsController_sessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Per-session performance breakdown (ASIA / LONDON / NEW_YORK / ROLLOVER)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "HealthController_getHealth",
@@ -2770,8 +4007,8 @@
   },
   "info": {
     "title": "City Trader Trading WebApp API",
-    "description": "Versioned REST API contract for the separate City Trader Next.js/Vercel frontend repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / IB Verification, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket). Default local market data source is SIMULATED MOCK data — never presented as live broker quotes. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
-    "version": "0.4.0",
+    "description": "Versioned REST API contract for the separate City Trader Next.js/Vercel frontend repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / Deprecated Legacy IB Records, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket, Phase 6 Economic Calendar / News Alerts / BullMQ Workers / Notifications & /notifications WS / Telegram Bot & Linking / Independent VIP_MEMBER Membership / Trading Journal / Analytics). IB verification is NO LONGER required for City Trader access. Legacy /ib endpoints are deprecated and preserved for historical audit records only. Default local market data and economic calendar sources are SIMULATED MOCK data — never presented as live feeds. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
+    "version": "0.5.0",
     "contact": {}
   },
   "tags": [],
@@ -3488,6 +4725,34 @@
           "idempotencyKey",
           "confirm"
         ]
+      },
+      "ManualCalendarEventDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateNotificationPreferencesDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "MembershipDecisionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateManualJournalEntryDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CsvImportPreviewDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CsvImportConfirmDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateJournalEntryDto": {
+        "type": "object",
+        "properties": {}
       }
     }
   }

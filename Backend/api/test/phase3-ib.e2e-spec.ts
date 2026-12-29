@@ -231,7 +231,11 @@ describe('Phase 3: IB Verification, Admin Review, RBAC & Audit (e2e)', () => {
       .set('Authorization', `Bearer ${authA.accessToken}`)
       .expect(200);
     expect(meARevoked.body.data.roles).not.toContain(RoleName.IB_VERIFIED_MEMBER);
-    expect(meARevoked.body.data.entitlements.memberChartAccess).toBe(false);
+    // Product requirement change: verified-email users keep chart access without IB verification;
+    // customSignals / VIP remains false unless granted independent VIP_MEMBER role.
+    expect(meARevoked.body.data.entitlements.memberChartAccess).toBe(true);
+    expect(meARevoked.body.data.entitlements.customSignals).toBe(false);
+    expect(meARevoked.body.data.entitlements.tradeExecution).toBe(false);
 
     // Invalid transition after REVOKED -> approve blocked
     await request(baseUrl)

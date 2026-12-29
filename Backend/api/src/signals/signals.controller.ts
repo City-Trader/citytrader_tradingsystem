@@ -15,7 +15,7 @@ export class SignalsController {
 
   @Get()
   @Permissions('signals:read')
-  @ApiOperation({ summary: 'List paginated signals (requires verified email + IB membership or admin)' })
+  @ApiOperation({ summary: 'List paginated signals (requires verified email + VIP_MEMBER role or admin)' })
   public async list(@Query() query: SignalsQueryDto) {
     const res = await this.signals.listSignals(query);
     return withMeta(res.data, res.meta);

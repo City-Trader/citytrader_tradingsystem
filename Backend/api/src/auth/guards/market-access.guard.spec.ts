@@ -19,7 +19,7 @@ function makeContext(user?: Partial<AuthenticatedPrincipal>): ExecutionContext {
   } as unknown as ExecutionContext;
 }
 
-describe('MarketAccessGuard & LirunexIBVerificationProvider', () => {
+describe('MarketAccessGuard (no IB gate) & LirunexIBVerificationProvider', () => {
   it('allows anonymous only in non-prod PUBLIC_MOCK policy', async () => {
     const config = {
       marketAccessPolicy: MarketAccessPolicy.PUBLIC_MOCK,
@@ -32,7 +32,7 @@ describe('MarketAccessGuard & LirunexIBVerificationProvider', () => {
     expect(jwtGuard.canActivate).not.toHaveBeenCalled();
   });
 
-  it('enforces email verification and IB_VERIFIED status under IB_VERIFIED policy', async () => {
+  it('requires verified email under legacy IB_VERIFIED alias without requiring IB verification', async () => {
     const config = {
       marketAccessPolicy: MarketAccessPolicy.IB_VERIFIED,
       wsPublicMockAllowed: false,
@@ -50,6 +50,7 @@ describe('MarketAccessGuard & LirunexIBVerificationProvider', () => {
       ),
     ).rejects.toMatchObject({ code: ErrorCode.EMAIL_VERIFICATION_REQUIRED });
 
+    // Verified standard USER passes with NO IB verification required!
     await expect(
       guard.canActivate(
         makeContext({
@@ -58,19 +59,9 @@ describe('MarketAccessGuard & LirunexIBVerificationProvider', () => {
           ibStatus: IBVerificationStatus.PENDING,
         }),
       ),
-    ).rejects.toMatchObject({ code: ErrorCode.IB_VERIFICATION_REQUIRED });
-
-    await expect(
-      guard.canActivate(
-        makeContext({
-          emailVerified: true,
-          roles: [RoleName.USER, RoleName.IB_VERIFIED_MEMBER],
-          ibStatus: IBVerificationStatus.VERIFIED,
-        }),
-      ),
     ).resolves.toBe(true);
 
-    // Admin bypasses IB check without needing IB_VERIFIED_MEMBER role
+    // Admin passes without IB role
     await expect(
       guard.canActivate(
         makeContext({

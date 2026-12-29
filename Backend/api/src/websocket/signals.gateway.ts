@@ -1,6 +1,5 @@
 import {
   ErrorCode,
-  IBVerificationStatus,
   RoleName,
   SignalStreamEvent,
   SignalsSubscribeAck,
@@ -74,7 +73,7 @@ export class SignalsGateway
             return;
           }
 
-          // Enforce verified IB membership (or ADMIN/SUPER_ADMIN) on /signals stream.
+          // Enforce verified email + independent VIP_MEMBER role (or ADMIN/SUPER_ADMIN) on /signals stream.
           const isAdmin =
             auth.context.roles.includes(RoleName.ADMIN) ||
             auth.context.roles.includes(RoleName.SUPER_ADMIN);
@@ -90,16 +89,13 @@ export class SignalsGateway
               next(err);
               return;
             }
-            if (
-              auth.context.ibStatus !== IBVerificationStatus.VERIFIED ||
-              !auth.context.roles.includes(RoleName.IB_VERIFIED_MEMBER)
-            ) {
-              const err = new Error('Verified IB membership is required to access /signals.') as Error & {
+            if (!auth.context.roles.includes(RoleName.VIP_MEMBER)) {
+              const err = new Error('Active VIP membership is required to access /signals.') as Error & {
                 data?: { code: string; message: string };
               };
               err.data = {
-                code: ErrorCode.IB_VERIFICATION_REQUIRED,
-                message: 'Verified IB membership is required to access /signals.',
+                code: ErrorCode.VIP_MEMBERSHIP_REQUIRED,
+                message: 'Active VIP membership is required to access /signals.',
               };
               next(err);
               return;
@@ -320,23 +316,30 @@ export class SignalsGateway
     } catch {
       return;
     }
-    if (!event.userId || event.reason === 'IB_VERIFICATION_APPROVED') return;
+    if (
+      !event.userId ||
+      event.reason === 'VIP_MEMBERSHIP_APPROVED' ||
+      event.reason === 'IB_VERIFICATION_APPROVED' ||
+      event.reason === 'IB_VERIFICATION_REVOKED'
+    ) {
+      return;
+    }
 
-    const isIbRevoked = event.reason === 'IB_VERIFICATION_REVOKED';
+    const isVipRevoked = event.reason === 'VIP_MEMBERSHIP_REVOKED';
     for (const sock of this.server.sockets.values()) {
       const auth = sock.data.auth as { userId?: string; sessionId?: string; roles?: string[] } | undefined;
       if (!auth || auth.userId !== event.userId) continue;
       if (event.sessionId && auth.sessionId !== event.sessionId) continue;
       if (
-        isIbRevoked &&
+        isVipRevoked &&
         (auth.roles?.includes(RoleName.ADMIN) || auth.roles?.includes(RoleName.SUPER_ADMIN))
       ) {
         continue;
       }
       sock.emit(WS_EVENTS.SIGNALS_ERROR, {
-        code: isIbRevoked ? ErrorCode.IB_VERIFICATION_REQUIRED : ErrorCode.SESSION_REVOKED,
-        message: isIbRevoked
-          ? 'Your IB membership was revoked.'
+        code: isVipRevoked ? ErrorCode.VIP_MEMBERSHIP_REQUIRED : ErrorCode.SESSION_REVOKED,
+        message: isVipRevoked
+          ? 'Your VIP membership was revoked.'
           : 'Your session was revoked. Please sign in again.',
       });
       sock.disconnect(true);

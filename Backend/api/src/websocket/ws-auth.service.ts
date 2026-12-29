@@ -53,24 +53,12 @@ export class WsAuthService {
         const isAdmin =
           auth.context.roles.includes(RoleName.ADMIN) ||
           auth.context.roles.includes(RoleName.SUPER_ADMIN);
-        if (!isAdmin) {
-          if (!auth.context.emailVerified) {
-            return {
-              ok: false,
-              errorCode: ErrorCode.EMAIL_VERIFICATION_REQUIRED,
-              message: 'Verify your email address to subscribe to /market.',
-            };
-          }
-          if (
-            auth.context.ibStatus !== IBVerificationStatus.VERIFIED ||
-            !auth.context.roles.includes(RoleName.IB_VERIFIED_MEMBER)
-          ) {
-            return {
-              ok: false,
-              errorCode: ErrorCode.IB_VERIFICATION_REQUIRED,
-              message: 'Verified IB membership is required to access /market.',
-            };
-          }
+        if (!isAdmin && !auth.context.emailVerified) {
+          return {
+            ok: false,
+            errorCode: ErrorCode.EMAIL_VERIFICATION_REQUIRED,
+            message: 'Verify your email address to subscribe to /market.',
+          };
         }
       }
       return auth;

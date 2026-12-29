@@ -6,3 +6,4 @@ export * from './mock-feed';
 export * from './key-levels';
 export * from './indicators';
 export * from './risk-calculator';
+export * from './analytics';

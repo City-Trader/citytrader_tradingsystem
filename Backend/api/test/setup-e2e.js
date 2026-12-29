@@ -19,5 +19,7 @@ process.env.JWT_ISSUER = process.env.JWT_ISSUER || 'bui-help-trading-api';
 process.env.JWT_AUDIENCE = process.env.JWT_AUDIENCE || 'bui-help-trading-web';
 process.env.EMAIL_RESEND_COOLDOWN_SEC = process.env.EMAIL_RESEND_COOLDOWN_SEC || '60';
 process.env.CORS_ORIGINS = process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000';
+process.env.TELEGRAM_WEBHOOK_SECRET =
+  process.env.TELEGRAM_WEBHOOK_SECRET || 'e2e-telegram-webhook-secret-2026';
 process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'silent';
 process.env.LOG_PRETTY = process.env.LOG_PRETTY || 'false';

@@ -7,7 +7,7 @@ import { RequestWithId } from '../common/middleware/request-id.middleware';
 import { SubmitIbVerificationDto } from './dto/ib-verification.dto';
 import { IbVerificationService } from './ib-verification.service';
 
-@ApiTags('IB Verification')
+@ApiTags('IB Verification (Deprecated)')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('ib')
@@ -19,7 +19,8 @@ export class IbVerificationController {
   @Permissions('ib:submit')
   @Throttle({ default: { limit: 5, ttl: 3600000 } })
   @ApiOperation({
-    summary: 'Submit IB membership verification request (never requests MT5 trading password)',
+    deprecated: true,
+    summary: '[DEPRECATED] Legacy IB verification submission (no longer required for City Trader access)',
   })
   public async submit(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -37,14 +38,20 @@ export class IbVerificationController {
 
   @Get('status')
   @Permissions('ib:read:own')
-  @ApiOperation({ summary: 'Get latest IB verification status for the authenticated user' })
+  @ApiOperation({
+    deprecated: true,
+    summary: '[DEPRECATED] Get legacy IB verification status (preserved for historical records)',
+  })
   public async status(@CurrentUser() user: AuthenticatedPrincipal) {
     return this.ibService.getMyStatus(user.userId);
   }
 
   @Get('history')
   @Permissions('ib:read:own')
-  @ApiOperation({ summary: 'Get full IB verification submission history for the authenticated user' })
+  @ApiOperation({
+    deprecated: true,
+    summary: '[DEPRECATED] Get legacy IB verification history (preserved for audit history)',
+  })
   public async history(@CurrentUser() user: AuthenticatedPrincipal) {
     return this.ibService.getMyHistory(user.userId);
   }

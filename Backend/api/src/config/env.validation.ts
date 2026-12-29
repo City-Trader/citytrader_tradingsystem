@@ -135,6 +135,32 @@ export const envValidationSchema = Joi.object({
     otherwise: Joi.boolean().default(true),
   }),
 
+  // Phase 6: Economic Calendar, News Alerts, BullMQ Workers, Telegram, Journal & Analytics
+  ECONOMIC_CALENDAR_PROVIDER: Joi.string()
+    .valid('MOCK', 'MANUAL_IMPORT', 'TRADING_ECONOMICS')
+    .default('MOCK'),
+  TRADING_ECONOMICS_API_KEY: Joi.string().allow('').default(''),
+  CALENDAR_SYNC_INTERVAL_MS: Joi.number().integer().min(60000).max(86400000).default(900000),
+  CALENDAR_HIGH_IMPACT_CURRENCIES: Joi.string().default('USD'),
+  CALENDAR_REQUEST_TIMEOUT_MS: Joi.number().integer().min(1000).max(30000).default(8000),
+  CALENDAR_MAX_RANGE_DAYS: Joi.number().integer().min(1).max(90).default(31),
+
+  NEWS_ALERT_RECONCILE_MS: Joi.number().integer().min(10000).max(3600000).default(60000),
+  VIP_RECONCILE_INTERVAL_MS: Joi.number().integer().min(60000).max(86400000).default(900000),
+  WORKERS_EMBEDDED_ENABLED: Joi.boolean().default(false),
+
+  TELEGRAM_ENABLED: Joi.boolean().default(false),
+  TELEGRAM_DELIVERY_MODE: Joi.string().valid('MOCK', 'POLLING', 'WEBHOOK').default('MOCK'),
+  TELEGRAM_BOT_TOKEN: Joi.string().allow('').default(''),
+  TELEGRAM_BOT_USERNAME: Joi.string().allow('').default(''),
+  TELEGRAM_WEBHOOK_SECRET: Joi.string().allow('').default(''),
+  TELEGRAM_VIP_CHAT_ID: Joi.string().allow('').default(''),
+  TELEGRAM_LINK_TTL_MIN: Joi.number().integer().min(1).max(60).default(10),
+
+  JOURNAL_CSV_MAX_BYTES: Joi.number().integer().min(1024).max(5242880).default(1048576),
+  JOURNAL_CSV_MAX_ROWS: Joi.number().integer().min(1).max(5000).default(500),
+  ANALYTICS_CACHE_TTL_SEC: Joi.number().integer().min(5).max(3600).default(60),
+
   GLOBAL_TRADING_ENABLED: Joi.boolean().default(false),
   LIVE_TRADING_ENABLED: Joi.boolean().default(false),
   LIVE_TRADING_ACK: Joi.string().allow('').default(''),
@@ -196,6 +222,23 @@ export const envValidationSchema = Joi.object({
           message:
             'CREDENTIAL_ENCRYPTION_KEY must be a strong secret (>= 32 chars) in production.',
         });
+      }
+      if (env.TELEGRAM_ENABLED === true && env.TELEGRAM_DELIVERY_MODE === 'MOCK') {
+        return helpers.error('any.invalid', {
+          message: 'TELEGRAM_DELIVERY_MODE=MOCK is forbidden when TELEGRAM_ENABLED=true in production.',
+        });
+      }
+      if (env.TELEGRAM_ENABLED === true && env.TELEGRAM_DELIVERY_MODE === 'POLLING') {
+        return helpers.error('any.invalid', {
+          message: 'TELEGRAM_DELIVERY_MODE=POLLING is forbidden in production; use WEBHOOK over HTTPS.',
+        });
+      }
+      if (env.TELEGRAM_ENABLED === true && env.TELEGRAM_DELIVERY_MODE === 'WEBHOOK') {
+        if (!String(env.TELEGRAM_BOT_TOKEN ?? '').trim() || String(env.TELEGRAM_WEBHOOK_SECRET ?? '').trim().length < 16) {
+          return helpers.error('any.invalid', {
+            message: 'TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET (>= 16 chars) are required for Telegram webhook in production.',
+          });
+        }
       }
       if (env.EMAIL_PROVIDER === 'DEV' || env.EMAIL_PROVIDER === 'TEST') {
         return helpers.error('any.invalid', {

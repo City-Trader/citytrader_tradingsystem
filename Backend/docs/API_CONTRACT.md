@@ -362,9 +362,24 @@ All endpoints require JWT + verified email + `IB_VERIFIED_MEMBER` (or `ADMIN`/`S
 
 ---
 
-## Reserved Contracts (Planned — Phases 5–6)
+## Phase 6 Endpoints (OpenAPI `v0.5.0` — 109 Paths / 117 Operations)
 
-These endpoints are specified in the technical handoff and **not yet mounted** until their corresponding phase is implemented:
+| Module | Endpoints |
+| --- | --- |
+| Economic Calendar | `GET /economic-calendar/events`, `GET /economic-calendar/upcoming`, `GET /economic-calendar/status`, `GET /economic-calendar/events/:id`, `POST /economic-calendar/events/manual` (`calendar:admin`), `POST /economic-calendar/sync` (`calendar:admin`) |
+| Notifications | `GET /notifications`, `GET /notifications/unread-count`, `GET /notifications/preferences`, `PATCH /notifications/preferences`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read` |
+| Telegram | `POST /telegram/link`, `GET /telegram/status`, `DELETE /telegram/link`, `POST /telegram/webhook` (`X-Telegram-Bot-Api-Secret-Token` required) |
+| VIP Membership | `GET /membership/me`, `GET /membership/status`, `GET /admin/memberships`, `POST /admin/memberships/:id/approve`, `POST /admin/memberships/:id/revoke`, `POST /admin/memberships/:id/resync` (`membership:admin`) |
+| Trading Journal | `POST /journal/entries`, `GET /journal/entries`, `GET /journal/entries/:id`, `PATCH /journal/entries/:id`, `DELETE /journal/entries/:id`, `POST /journal/import/preview`, `POST /journal/import/confirm`, `GET /journal/import/jobs/:id`, `POST /journal/import/broker-history` (`503 BROKER_HISTORY_NOT_AVAILABLE`), `GET /journal/export` |
+| Trading Analytics | `GET /analytics/overview`, `GET /analytics/pnl-curve`, `GET /analytics/drawdown`, `GET /analytics/daily`, `GET /analytics/weekly`, `GET /analytics/monthly`, `GET /analytics/symbols`, `GET /analytics/strategies`, `GET /analytics/sessions` |
+| Admin Jobs | `GET /admin/jobs/status`, `GET /admin/jobs/failed`, `POST /admin/jobs/:id/retry`, `POST /admin/jobs/:queue/pause`, `POST /admin/jobs/:queue/resume` (`jobs:admin`) |
 
-- **Phase 5 — MT5 Accounts & Bulk Actions**: `POST /accounts/connect`, `GET /accounts`, `GET /accounts/:id`, `DELETE /accounts/:id`, `GET /accounts/:id/positions`, `GET /accounts/:id/history`, `POST /accounts/:id/bulk-actions/preview`, `POST /accounts/:id/bulk-actions/confirm`, `GET /accounts/:id/bulk-actions/:actionId`.
-- **Phase 6 — News & Journal**: `GET /news`, `GET /news/upcoming`, `GET /journal`, `POST /journal`.
+Note: Legacy reserved routes listed earlier for Phase 5 and Phase 6 are now superseded by the mounted endpoints above.
+
+### Product Requirement Change — IB Verification Removed & `VIP_MEMBER` Role
+
+- **IB verification is no longer required** for any City Trader feature. Legacy `/api/v1/ib/*` endpoints are marked `deprecated: true` and preserved solely for historical records and audit logs (no destructive DB changes).
+- Verified-email `USER` accounts access market data/charts, key levels, indicators, risk calculator, economic calendar, news alerts, journal, analytics, and authorized account synchronization.
+- Independent `VIP_MEMBER` role (managed via `/api/v1/admin/memberships/*`, default `source: "ADMIN_GRANT"`) grants premium custom signals (`signals:read`, `signals:history:read`) and VIP Telegram eligibility.
+- Historical `IB_VERIFIED_MEMBER` users are **not** automatically promoted to `VIP_MEMBER`.
+- `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`.
