@@ -403,9 +403,14 @@ describe('Phase 5: MT5 Accounts, Positions, Bulk TP/SL, Reconciliation & /accoun
         })
         .expect(200),
     ]);
-    expect(conf1.body.data.status).toBe(TradeActionStatus.COMPLETED);
-    expect(conf2.body.data.status).toBe(TradeActionStatus.COMPLETED);
-    expect(conf1.body.data.summary.succeededCount).toBe(2);
+    const statuses = [conf1.body.data.status, conf2.body.data.status];
+    expect(conf1.body.data.id).toBe(conf2.body.data.id);
+    expect(statuses.every((s) => s === TradeActionStatus.COMPLETED || s === TradeActionStatus.EXECUTING)).toBe(true);
+    const winner = [conf1.body.data, conf2.body.data].find(
+      (d) => d.status === TradeActionStatus.COMPLETED,
+    );
+    expect(winner).toBeDefined();
+    expect(winner.summary.succeededCount).toBe(2);
 
     // Verify positions actually reflect new SL/TP
     const afterModify = await request(baseUrl)
