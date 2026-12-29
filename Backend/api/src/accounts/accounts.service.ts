@@ -17,6 +17,7 @@ import {
   TRADING_ACCOUNT_PROVIDER,
   TradingAccountProvider,
 } from '../broker/interfaces/trading-account-provider.interface';
+import { MetaRpcTradingAccountProvider } from '../broker/providers/metarpc-trading-account.provider';
 import {
   LirunexTradingAccountProvider,
   MT5BridgeTradingAccountProvider,
@@ -77,6 +78,7 @@ export class AccountsService {
         new LirunexTradingAccountProvider().getHealth(),
         new MetaApiTradingAccountProvider().getHealth(),
         new MT5BridgeTradingAccountProvider().getHealth(),
+        new MetaRpcTradingAccountProvider(this.config).getHealth(),
       ],
       disclaimer:
         'Live real-money trading is strictly disabled in Phase 5. Only explicitly labeled SIMULATED MOCK demo accounts may run previewed/confirmed demo actions in non-production.',

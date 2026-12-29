@@ -57,6 +57,7 @@ enum MarketDataProviderType {
   LIRUNEX_OFFICIAL
   METAAPI
   MT5_BRIDGE
+  METARPC
 }
 
 enum AccountType {

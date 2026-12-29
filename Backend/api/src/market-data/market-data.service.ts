@@ -123,10 +123,14 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
       this.startMonitorLoop();
     } catch (error) {
       this.providerConnected = false;
-      this.currentConnectionState = ConnectionState.DISCONNECTED;
+      const pState = this.provider.getHealth().connectionState;
+      this.currentConnectionState =
+        pState === ConnectionState.UNCONFIGURED || pState === ConnectionState.CONNECTING
+          ? pState
+          : ConnectionState.DISCONNECTED;
       this.logger.warn(
         { provider: this.provider.providerType, err: error instanceof Error ? error.message : error },
-        'Market data provider did not connect; feed truthfully reported as DISCONNECTED.',
+        `Market data provider did not connect; feed truthfully reported as ${this.currentConnectionState}.`,
       );
       this.syncMetrics();
     }
@@ -181,7 +185,7 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
     });
 
     await this.bus.set(
-      `quote:${this.provider.providerType}:${tick.symbol}`,
+      `quote:${this.provider.providerType}:${this.provider.brokerServer}:${tick.symbol}`,
       JSON.stringify(quoteSnapshot),
       60,
     );
@@ -287,7 +291,9 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
         });
         continue;
       }
-      const redisRaw = await this.bus.get(`quote:${this.provider.providerType}:${spec.canonicalSymbol}`);
+      const redisRaw = await this.bus.get(
+        `quote:${this.provider.providerType}:${this.provider.brokerServer}:${spec.canonicalSymbol}`,
+      );
       if (redisRaw) {
         const parsed = JSON.parse(redisRaw) as QuoteSnapshotDto;
         results.push({
@@ -507,7 +513,11 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
     const nowMsc = Date.now();
 
     if (!this.providerConnected) {
-      this.currentConnectionState = ConnectionState.DISCONNECTED;
+      const pState = this.provider.getHealth().connectionState;
+      this.currentConnectionState =
+        pState === ConnectionState.UNCONFIGURED || pState === ConnectionState.CONNECTING
+          ? pState
+          : ConnectionState.DISCONNECTED;
     } else {
       const ignoreHours = this.config.mockIgnoreMarketHours && this.provider.isSimulated;
       const marketStatus = getMarketStatus(nowMsc, DEFAULT_XAUUSD_SESSION, ignoreHours);

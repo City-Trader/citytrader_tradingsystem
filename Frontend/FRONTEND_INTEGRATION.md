@@ -363,3 +363,12 @@ function renderSignal(signal: SignalDto) {
 - Verified-email `USER` has access to market data/charts, key levels, indicators, risk calculator, economic calendar, news alerts, journal, analytics, and authorized account sync (`entitlements.memberChartAccess: true`, `entitlements.riskCalculator: true`).
 - `VIP_MEMBER` (independent of broker/IB affiliation) unlocks `entitlements.customSignals: true`, `entitlements.telegramVip: true`, and `/signals` WebSocket (unauthorized non-VIP sockets receive `error.code = "VIP_MEMBERSHIP_REQUIRED"`).
 - `entitlements.tradeExecution` remains strictly `false`.
+
+## Phase 6.1 Addendum — MetaRPC Read-Only Provider Preparation
+
+- New additive enum value in `MarketDataProviderType`: **`METARPC`** (disabled by default; `MARKET_DATA_PROVIDER` remains `MOCK`).
+- New additive `ConnectionState` values: **`CONNECTING`** and **`UNCONFIGURED`**.
+  - UI must display `UNCONFIGURED` when a non-mock provider lacks credentials or SDK license approval — never display `LIVE` or silently substitute `MOCK` prices.
+  - UI must display `CONNECTING` until the backend confirms a validated, fresh, non-simulated `DEMO` quote.
+- `GET /api/v1/trading/safety-status` now includes `METARPC` in `providers[]` with `configured: false`, `isSimulated: false`, and `supportsLiveTrading: false` until approved.
+- No breaking changes to any existing Phase 1–6 REST endpoints or Socket.IO payloads. `VIP_MEMBER` remains independent of IB verification and broker affiliation.

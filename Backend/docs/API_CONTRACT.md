@@ -383,3 +383,15 @@ Note: Legacy reserved routes listed earlier for Phase 5 and Phase 6 are now supe
 - Independent `VIP_MEMBER` role (managed via `/api/v1/admin/memberships/*`, default `source: "ADMIN_GRANT"`) grants premium custom signals (`signals:read`, `signals:history:read`) and VIP Telegram eligibility.
 - Historical `IB_VERIFIED_MEMBER` users are **not** automatically promoted to `VIP_MEMBER`.
 - `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`.
+
+---
+
+## Phase 6.1 Addendum — MetaRPC Provider-Independent Contracts
+
+- **Enum additions (additive, non-breaking):**
+  - `MarketDataProviderType`: adds `METARPC` (alongside `MOCK`, `LIRUNEX_OFFICIAL`, `METAAPI`, `MT5_BRIDGE`). Committed default remains `MOCK`.
+  - `ConnectionState`: adds `CONNECTING` and `UNCONFIGURED` (alongside `MOCK`, `LIVE`, `DELAYED`, `STALE`, `DISCONNECTED`, `MARKET_CLOSED`).
+- **Cache & persistence isolation:** Quote cache keys now include `brokerServer` (`quote:<provider>:<brokerServer>:<symbol>`), matching candle keys (`candles:final:<provider>:<brokerServer>:<symbol>:<timeframe>:<priceBasis>`).
+- **Provider readiness:** `GET /api/v1/trading/safety-status` includes `METARPC` health (`configured: false`, `isSimulated: false`, `supportsLiveTrading: false`) while the upstream SDK `LICENSE` review and demo terminal approval remain pending.
+- **No trading endpoints added:** `POST /api/v1/journal/import/broker-history` remains `503 BROKER_HISTORY_NOT_AVAILABLE` until an authorized demo PoC verifies closed-position/deal history parity.
+- **OpenAPI `v0.5.1` (additive bump from `v0.5.0`):** All 109 paths / 117 operations remain preserved with zero breaking changes. MetaRPC real connectivity is **not** available (`SDK_LICENSE_REVIEW_REQUIRED` & demo PoC pending).

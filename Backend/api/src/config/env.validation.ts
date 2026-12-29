@@ -112,6 +112,27 @@ export const envValidationSchema = Joi.object({
   MT5_BRIDGE_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(5000),
   MT5_BRIDGE_RECONNECT_MAX_MS: Joi.number().integer().min(1000).max(300000).default(30000),
 
+  // Phase 6.1: MetaRPC NodeMT5 (read-only shared demo market feed — disabled by default)
+  METARPC_ENABLED: Joi.boolean().default(false),
+  METARPC_ALLOW_TERMINAL_CREATION: Joi.boolean().default(false),
+  METARPC_DEMO_ONLY: Joi.boolean().valid(true).default(true),
+  METARPC_READ_ONLY: Joi.boolean().valid(true).default(true),
+  MRPC_API_KEY: Joi.string().allow('').default(''),
+  METARPC_HOST: Joi.string().trim().min(1).default('mt5.mrpc.pro'),
+  METARPC_PORT: Joi.number().port().default(443),
+  METARPC_TERMINAL_ID: Joi.string().allow('').default(''),
+  METARPC_TERMINAL_EXPIRATION_MIN: Joi.number().integer().min(1).max(1440).default(60),
+  METARPC_DELETE_ON_DISCONNECT: Joi.boolean().default(false),
+  METARPC_SERVER: Joi.string().allow('').default(''),
+  METARPC_LOGIN: Joi.string().allow('').default(''),
+  METARPC_INVESTOR_PASSWORD: Joi.string().allow('').default(''),
+  METARPC_SYMBOL_MAP_JSON: Joi.string().default('{}'),
+  METARPC_CALL_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).default(10000),
+  METARPC_RECONNECT_MAX_MS: Joi.number().integer().min(1000).max(300000).default(30000),
+  METARPC_LOCK_TTL_SEC: Joi.number().integer().min(10).max(300).default(30),
+  METARPC_LOCK_RENEW_MS: Joi.number().integer().min(2000).max(120000).default(10000),
+  METARPC_HISTORY_MAX_LOOKBACK_DAYS: Joi.number().integer().min(1).max(365).default(90),
+
   // Phase 4: Signal Engine, Key Levels & Risk Management
   SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY: Joi.boolean().default(false),
   SIGNALS_OUTBOX_POLL_MS: Joi.number().integer().min(100).max(60000).default(1000),
@@ -318,6 +339,47 @@ export const envValidationSchema = Joi.object({
       return helpers.error('any.invalid', {
         message: 'DATABASE_URL must be configured when MARKET_STORE_DRIVER=prisma.',
       });
+    }
+
+    const rawSymbolMap = String(env.METARPC_SYMBOL_MAP_JSON ?? '{}').trim();
+    if (rawSymbolMap) {
+      try {
+        const parsed: unknown = JSON.parse(rawSymbolMap);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return helpers.error('any.invalid', {
+            message: 'METARPC_SYMBOL_MAP_JSON must be a JSON object mapping canonical symbols to broker symbols.',
+          });
+        }
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          if (!k.trim() || typeof v !== 'string' || !v.trim()) {
+            return helpers.error('any.invalid', {
+              message: 'METARPC_SYMBOL_MAP_JSON entries must have non-empty string keys and values.',
+            });
+          }
+        }
+      } catch {
+        return helpers.error('any.invalid', {
+          message: 'METARPC_SYMBOL_MAP_JSON must be valid JSON.',
+        });
+      }
+    }
+
+    if (
+      env.MARKET_DATA_PROVIDER === MarketDataProviderType.METARPC &&
+      env.METARPC_ENABLED === true
+    ) {
+      const missing: string[] = [];
+      if (!String(env.MRPC_API_KEY ?? '').trim()) missing.push('MRPC_API_KEY');
+      if (!String(env.METARPC_SERVER ?? '').trim()) missing.push('METARPC_SERVER');
+      if (!String(env.METARPC_LOGIN ?? '').trim()) missing.push('METARPC_LOGIN');
+      if (!String(env.METARPC_INVESTOR_PASSWORD ?? '').trim()) {
+        missing.push('METARPC_INVESTOR_PASSWORD');
+      }
+      if (missing.length > 0) {
+        return helpers.error('any.invalid', {
+          message: `Missing required MetaRPC configuration when MARKET_DATA_PROVIDER=METARPC and METARPC_ENABLED=true: ${missing.join(', ')}.`,
+        });
+      }
     }
 
     return env;

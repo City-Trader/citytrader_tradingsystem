@@ -5,10 +5,18 @@ import { IB_VERIFICATION_PROVIDER } from './interfaces/ib-verification-provider.
 import { MARKET_DATA_PROVIDER } from './interfaces/market-data-provider.interface';
 import { TRADING_ACCOUNT_PROVIDER } from './interfaces/trading-account-provider.interface';
 import {
+  METARPC_CLIENT_ADAPTER,
+  MetaRpcReadOnlyClient,
+  MetaRpcSdkUnavailableAdapter,
+} from './metarpc/metarpc-client.interface';
+import { MetaRpcTerminalLockService } from './metarpc/metarpc-terminal-lock.service';
+import {
   LirunexIBVerificationProvider,
   MockIBVerificationProvider,
 } from './providers/ib-verification.providers';
 import { ManualIBVerificationProvider } from './providers/manual-ib-verification.provider';
+import { MetaRpcMarketDataProvider } from './providers/metarpc-market-data.provider';
+import { MetaRpcTradingAccountProvider } from './providers/metarpc-trading-account.provider';
 import { MockMarketDataProvider } from './providers/mock-market-data.provider';
 import { MockTradingAccountProvider } from './providers/mock-trading-account.provider';
 import { MT5BridgeMarketDataProvider as LiveMT5BridgeMarketDataProvider } from './providers/mt5-bridge-market-data.provider';
@@ -27,10 +35,19 @@ import { CredentialVaultService } from './services/credential-vault.service';
 @Global()
 @Module({
   providers: [
+    MetaRpcTerminalLockService,
+    {
+      provide: METARPC_CLIENT_ADAPTER,
+      useFactory: (): MetaRpcReadOnlyClient => new MetaRpcSdkUnavailableAdapter(),
+    },
     {
       provide: MARKET_DATA_PROVIDER,
-      inject: [AppConfigService],
-      useFactory: (config: AppConfigService) => {
+      inject: [AppConfigService, METARPC_CLIENT_ADAPTER, MetaRpcTerminalLockService],
+      useFactory: (
+        config: AppConfigService,
+        metaRpcClient: MetaRpcReadOnlyClient,
+        lockService: MetaRpcTerminalLockService,
+      ) => {
         switch (config.marketDataProvider) {
           case MarketDataProviderType.LIRUNEX_OFFICIAL:
             return new LirunexMarketDataProvider(config.marketBrokerServer);
@@ -40,6 +57,8 @@ import { CredentialVaultService } from './services/credential-vault.service';
             return config.mt5BridgeConfigured
               ? new LiveMT5BridgeMarketDataProvider(config)
               : new MT5BridgeMarketDataProvider(config.marketBrokerServer);
+          case MarketDataProviderType.METARPC:
+            return new MetaRpcMarketDataProvider(config, metaRpcClient, lockService);
           case MarketDataProviderType.MOCK:
           default:
             return new MockMarketDataProvider(config);
@@ -66,8 +85,12 @@ import { CredentialVaultService } from './services/credential-vault.service';
     MockTradingAccountProvider,
     {
       provide: TRADING_ACCOUNT_PROVIDER,
-      inject: [AppConfigService, MockTradingAccountProvider],
-      useFactory: (config: AppConfigService, mockProvider: MockTradingAccountProvider) => {
+      inject: [AppConfigService, MockTradingAccountProvider, METARPC_CLIENT_ADAPTER],
+      useFactory: (
+        config: AppConfigService,
+        mockProvider: MockTradingAccountProvider,
+        metaRpcClient: MetaRpcReadOnlyClient,
+      ) => {
         switch (config.tradingAccountProvider) {
           case MarketDataProviderType.LIRUNEX_OFFICIAL:
             return new LirunexTradingAccountProvider();
@@ -75,6 +98,8 @@ import { CredentialVaultService } from './services/credential-vault.service';
             return new MetaApiTradingAccountProvider();
           case MarketDataProviderType.MT5_BRIDGE:
             return new MT5BridgeTradingAccountProvider();
+          case MarketDataProviderType.METARPC:
+            return new MetaRpcTradingAccountProvider(config, metaRpcClient);
           case MarketDataProviderType.MOCK:
           default:
             return mockProvider;
@@ -86,6 +111,8 @@ import { CredentialVaultService } from './services/credential-vault.service';
     MARKET_DATA_PROVIDER,
     IB_VERIFICATION_PROVIDER,
     TRADING_ACCOUNT_PROVIDER,
+    METARPC_CLIENT_ADAPTER,
+    MetaRpcTerminalLockService,
     CredentialVaultService,
     MockTradingAccountProvider,
   ],

@@ -19,14 +19,16 @@
 ## Connection States
 
 ```text
-MOCK | LIVE | DELAYED | STALE | DISCONNECTED | MARKET_CLOSED
+MOCK | CONNECTING | LIVE | DELAYED | STALE | DISCONNECTED | UNCONFIGURED | MARKET_CLOSED
 ```
 
 - `MOCK`: Simulated development feed (`isSimulated: true`). Frontend must display a visible "SIMULATED / MOCK" badge.
-- `LIVE`: Authorized real-time broker feed within freshness SLA.
+- `CONNECTING`: Authenticated provider session is establishing or waiting for its first validated fresh quote. Never display as `LIVE`.
+- `LIVE`: Authorized real-time non-simulated broker feed within freshness SLA.
 - `DELAYED`: Feed connected but quote age exceeds delay threshold.
 - `STALE`: Quote age exceeds stale threshold; trading actions must be disabled.
 - `DISCONNECTED`: Upstream feed lost. Never display as `LIVE`.
+- `UNCONFIGURED`: Selected provider lacks credentials, approval, or SDK license clearance (e.g., `METARPC` while pending `LICENSE` review). Never silently falls back to `MOCK`.
 - `MARKET_CLOSED`: Normal weekend or daily break; no candles are fabricated.
 
 ---
