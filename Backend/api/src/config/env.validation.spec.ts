@@ -117,4 +117,54 @@ describe('envValidationSchema production guardrails', () => {
       }).error,
     ).toBeUndefined();
   });
+
+  it('enforces safe MetaRPC defaults and rejects missing credentials or unsafe flags', () => {
+    const defaults = envValidationSchema.validate({});
+    expect(defaults.error).toBeUndefined();
+    expect(defaults.value.MARKET_DATA_PROVIDER).toBe('MOCK');
+    expect(defaults.value.METARPC_ENABLED).toBe(false);
+    expect(defaults.value.METARPC_ALLOW_TERMINAL_CREATION).toBe(false);
+    expect(defaults.value.METARPC_DEMO_ONLY).toBe(true);
+    expect(defaults.value.METARPC_READ_ONLY).toBe(true);
+
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, METARPC_DEMO_ONLY: false }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, METARPC_READ_ONLY: false }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, METARPC_TERMINAL_EXPIRATION_MIN: 0 }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, METARPC_SYMBOL_MAP_JSON: 'not-json' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, METARPC_SYMBOL_MAP_JSON: '["XAUUSD"]' })
+        .error,
+    ).toBeDefined();
+
+    // Enabled METARPC with missing credentials must fail validation.
+    expect(
+      envValidationSchema.validate({
+        ...validProdEnv,
+        MARKET_DATA_PROVIDER: 'METARPC',
+        METARPC_ENABLED: true,
+      }).error,
+    ).toBeDefined();
+
+    // Enabled METARPC with complete demo credentials passes validation.
+    expect(
+      envValidationSchema.validate({
+        ...validProdEnv,
+        MARKET_DATA_PROVIDER: 'METARPC',
+        METARPC_ENABLED: true,
+        MRPC_API_KEY: 'test-mrpc-api-key',
+        METARPC_SERVER: 'Demo-Server-01',
+        METARPC_LOGIN: '12345678',
+        METARPC_INVESTOR_PASSWORD: 'investor-only-password',
+        METARPC_SYMBOL_MAP_JSON: '{"XAUUSD":"XAUUSDm"}',
+      }).error,
+    ).toBeUndefined();
+  });
 });
