@@ -11,6 +11,13 @@ export type Permission =
   | 'ib:submit'
   | 'ib:read:own'
   | 'ib:review'
+  | 'key-levels:read'
+  | 'signals:read'
+  | 'signals:history:read'
+  | 'risk:estimate'
+  | 'strategies:read'
+  | 'strategies:manage'
+  | 'strategies:activate'
   | 'users:read'
   | 'users:manage'
   | 'audit:read'
@@ -25,16 +32,25 @@ export interface EntitlementsDto {
     customSignals: boolean;
     riskCalculator: boolean;
     telegramVip: boolean;
-    /** Always false in Phase 3. IB verification never authorizes MT5 trading. */
+    /** Always false in Phase 4. IB verification never authorizes MT5 trading. */
     tradeExecution: false;
   };
   featureAvailability: {
     marketChartMvp: true;
     ibVerification: true;
-    signalEngine: false;
-    riskCalculator: false;
+    signalEngine: true;
+    riskCalculator: true;
     telegramVip: false;
     mt5Trading: false;
+  };
+  featureStates?: {
+    marketData: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
+    keyLevels: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
+    indicators: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
+    signalEngine: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
+    productionStrategies: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
+    riskCalculator: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
+    mt5Trading: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
   };
 }
 
@@ -122,4 +138,11 @@ export type AuditActionType =
   | 'IB_VERIFICATION_APPROVED'
   | 'IB_VERIFICATION_REJECTED'
   | 'IB_VERIFICATION_REVOKED'
+  | 'STRATEGY_CREATED'
+  | 'STRATEGY_VERSION_CREATED'
+  | 'STRATEGY_APPROVED'
+  | 'STRATEGY_ACTIVATED'
+  | 'STRATEGY_DISABLED'
+  | 'SIGNAL_CREATED'
+  | 'SIGNAL_TRANSITIONED'
   | 'ACCESS_DENIED';

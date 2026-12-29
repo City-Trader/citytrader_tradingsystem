@@ -3,9 +3,11 @@ import {
   MarketDataProviderType,
   MarketStatus,
   PriceBasis,
+  SignalStatus,
   Timeframe,
 } from './enums';
 import { NormalizedQuote, OhlcCandle } from './market';
+import { KeyLevelsDto, SignalDto } from './signals-risk';
 
 export const WS_NAMESPACES = {
   MARKET: '/market',
@@ -24,8 +26,23 @@ export const WS_EVENTS = {
   // Server -> Client (/market)
   MARKET_QUOTE: 'market:quote',
   MARKET_CANDLE: 'market:candle',
+  MARKET_KEY_LEVELS: 'market:key-levels',
   MARKET_STATUS: 'market:status',
   MARKET_ERROR: 'market:error',
+
+  // Client -> Server (/signals)
+  SIGNALS_SUBSCRIBE: 'signals:subscribe',
+  SIGNALS_UNSUBSCRIBE: 'signals:unsubscribe',
+  SIGNALS_SYNC: 'signals:sync',
+  SIGNALS_HEARTBEAT: 'signals:heartbeat',
+
+  // Server -> Client (/signals)
+  SIGNALS_CREATED: 'signals:created',
+  SIGNALS_UPDATED: 'signals:updated',
+  SIGNALS_CANCELLED: 'signals:cancelled',
+  SIGNALS_EXPIRED: 'signals:expired',
+  SIGNALS_STATUS: 'signals:status',
+  SIGNALS_ERROR: 'signals:error',
 
   // Auth-gated future namespace status
   NAMESPACE_STATUS: 'namespace:status',
@@ -150,3 +167,74 @@ export interface MarketHeartbeatAck {
   source: MarketDataProviderType;
   activeSubscriptions: number;
 }
+
+export interface MarketKeyLevelsEvent {
+  reason: 'SESSION_ROLLOVER' | 'NEW_HIGH' | 'NEW_LOW' | 'RECONCILIATION' | 'STATUS_CHANGE';
+  keyLevels: KeyLevelsDto;
+}
+
+export interface SignalsSubscribeRequest {
+  symbol: string;
+  timeframe?: Timeframe;
+  strategyId?: string;
+  lastSequence?: number;
+}
+
+export interface SignalsUnsubscribeRequest {
+  symbol: string;
+  timeframe?: Timeframe;
+  strategyId?: string;
+}
+
+export interface SignalsSyncRequest {
+  symbol: string;
+  timeframe?: Timeframe;
+  strategyId?: string;
+  sinceSequence?: number;
+}
+
+export interface SignalStreamEvent {
+  type:
+    | 'signals:created'
+    | 'signals:updated'
+    | 'signals:cancelled'
+    | 'signals:expired';
+  eventId: string;
+  sequence: number;
+  cursor: string;
+  source: MarketDataProviderType;
+  isSimulated: boolean;
+  fromStatus: SignalStatus | null;
+  toStatus: SignalStatus;
+  reason: string;
+  signal: SignalDto;
+  emittedAt: string;
+}
+
+export interface SignalsSubscribeAckSuccess {
+  ok: true;
+  subscriptionKey: string;
+  symbol: string;
+  timeframe: Timeframe | null;
+  strategyId: string | null;
+  serverEpoch: string;
+  latestSequence: number;
+  snapshotRequired: boolean;
+  isSimulated: boolean;
+  activeSignals: SignalDto[];
+  replayedEvents: SignalStreamEvent[];
+}
+
+export type SignalsSubscribeAck = SignalsSubscribeAckSuccess | WsAckError;
+
+export interface SignalsSyncAckSuccess {
+  ok: true;
+  symbol: string;
+  serverEpoch: string;
+  latestSequence: number;
+  snapshotRequired: boolean;
+  isSimulated: boolean;
+  events: SignalStreamEvent[];
+}
+
+export type SignalsSyncAck = SignalsSyncAckSuccess | WsAckError;
