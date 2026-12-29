@@ -13,12 +13,16 @@ const prisma = new PrismaClient();
 async function main(): Promise<void> {
   // 1. Seed RBAC Roles (idempotent)
   const roles: Array<{ name: RoleName; description: string }> = [
-    { name: RoleName.USER, description: 'Registered community member without verified IB status.' },
+    { name: RoleName.USER, description: 'Registered City Trader member (no IB verification required).' },
+    {
+      name: RoleName.VIP_MEMBER,
+      description: 'Independent City Trader VIP member (premium signals & VIP Telegram; does NOT grant trading permission).',
+    },
     {
       name: RoleName.IB_VERIFIED_MEMBER,
-      description: 'Verified Bui & Help IB member (does NOT grant trading permission).',
+      description: 'Deprecated legacy role preserved for historical IB records only (not auto-promoted to VIP_MEMBER).',
     },
-    { name: RoleName.ADMIN, description: 'Operations administrator (IB review, monitoring).' },
+    { name: RoleName.ADMIN, description: 'Operations administrator (membership review, monitoring).' },
     {
       name: RoleName.SUPER_ADMIN,
       description: 'Platform super administrator (roles, kill-switches, settings).',

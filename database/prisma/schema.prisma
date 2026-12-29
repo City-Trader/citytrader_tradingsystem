@@ -20,6 +20,8 @@ datasource db {
 
 enum RoleName {
   USER
+  VIP_MEMBER
+  /// Deprecated legacy role kept solely for historical DB compatibility.
   IB_VERIFIED_MEMBER
   ADMIN
   SUPER_ADMIN
@@ -172,6 +174,17 @@ enum EconomicImpact {
   LOW
   MEDIUM
   HIGH
+  UNKNOWN
+}
+
+enum EconomicEventStatus {
+  SCHEDULED
+  RELEASED
+  RESCHEDULED
+  POSTPONED
+  CANCELLED
+  REVISED
+  UNKNOWN
 }
 
 enum NotificationChannel {
@@ -180,21 +193,96 @@ enum NotificationChannel {
   EMAIL
 }
 
+enum NotificationCategory {
+  ECONOMIC_NEWS
+  SIGNAL
+  ACCOUNT
+  MEMBERSHIP
+  SYSTEM
+  SECURITY
+}
+
 enum NotificationType {
+  NEWS_ALERT_60M
   NEWS_ALERT_30M
+  NEWS_ALERT_15M
   NEWS_ALERT_5M
   NEWS_RELEASE
+  NEWS_ALERT_REVISION
   SIGNAL
   IB_VERIFICATION
+  MEMBERSHIP
+  ACCOUNT
+  SECURITY
   TRADE_ACTION
   SYSTEM
 }
 
 enum NotificationStatus {
   PENDING
+  PROCESSING
   SENT
   FAILED
+  CANCELLED
+  UNKNOWN
   READ
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  CANCELLED
+  UNKNOWN
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  REVOKED
+}
+
+enum TelegramSyncStatus {
+  NOT_LINKED
+  PENDING
+  SYNCHRONIZED
+  FAILED
+  REVOKED
+  UNKNOWN
+}
+
+enum JournalEntrySource {
+  MANUAL
+  CSV_IMPORT
+  MOCK_ACCOUNT
+  AUTHORIZED_BROKER_HISTORY
+}
+
+enum JournalTradeDirection {
+  BUY
+  SELL
+}
+
+enum JournalEntryStatus {
+  CLOSED
+  ARCHIVED
+}
+
+enum JournalImportStatus {
+  PREVIEWED
+  CONFIRMING
+  COMPLETED
+  PARTIAL_FAILURE
+  FAILED
+}
+
+enum JobOutboxStatus {
+  PENDING
+  ENQUEUED
+  FAILED
 }
 
 enum AuditOutcome {
@@ -232,10 +320,17 @@ model User {
   positionSnapshots PositionSnapshot[]
   tradeActions      TradeAction[]
   tradeActionItems  TradeActionItem[]
-  notifications     Notification[]
-  telegramAccount   TelegramAccount?
-  journalEntries    JournalEntry[]
-  auditLogsAsActor  AuditLog[]        @relation("AuditActor")
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  newsAlertRules         NewsAlertRule[]
+  telegramAccount        TelegramAccount?
+  telegramLinkChallenges TelegramLinkChallenge[]
+  membership             Membership?
+  reviewedMemberships    Membership[]            @relation("MembershipApprover")
+  journalEntries         JournalEntry[]
+  journalImportJobs      JournalImportJob[]
+  analyticsSnapshots     AnalyticsSnapshot[]
+  auditLogsAsActor       AuditLog[]              @relation("AuditActor")
 
   @@index([status])
   @@map("users")
@@ -765,96 +860,372 @@ model TradeActionItem {
 // ============================================================================
 
 model EconomicEvent {
-  id              String         @id @default(uuid()) @db.Uuid
-  provider        String         @db.VarChar(64)
-  externalEventId String         @map("external_event_id") @db.VarChar(128)
-  name            String         @db.VarChar(255)
-  country         String         @db.VarChar(64)
-  currency        String         @db.VarChar(16)
-  impact          EconomicImpact @default(LOW)
-  scheduledAt     DateTime       @map("scheduled_at") @db.Timestamptz(3)
-  actual          String?        @db.VarChar(64)
-  forecast        String?        @db.VarChar(64)
-  previous        String?        @db.VarChar(64)
-  unit            String?        @db.VarChar(32)
-  metadataJson    Json?          @map("metadata_json")
-  lastSyncedAt    DateTime       @default(now()) @map("last_synced_at") @db.Timestamptz(3)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String              @id @default(uuid()) @db.Uuid
+  provider        String              @db.VarChar(64)
+  externalEventId String              @map("external_event_id") @db.VarChar(128)
+  name            String              @db.VarChar(255)
+  country         String              @db.VarChar(64)
+  currency        String              @db.VarChar(16)
+  category        String              @default("UNKNOWN") @db.VarChar(64)
+  impact          EconomicImpact      @default(UNKNOWN)
+  status          EconomicEventStatus @default(SCHEDULED)
+  version         Int                 @default(1)
+  scheduledAt     DateTime            @map("scheduled_at") @db.Timestamptz(3)
+  actual          String?             @db.VarChar(64)
+  forecast        String?             @db.VarChar(64)
+  previous        String?             @db.VarChar(64)
+  revisedPrevious String?             @map("revised_previous") @db.VarChar(64)
+  unit            String?             @db.VarChar(32)
+  sourceUrl       String?             @map("source_url") @db.VarChar(512)
+  sourceTimezone  String?             @map("source_timezone") @db.VarChar(64)
+  isSimulated     Boolean             @default(false) @map("is_simulated")
+  rawPayloadJson  Json?               @map("raw_payload_json")
+  metadataJson    Json?               @map("metadata_json")
+  lastSyncedAt    DateTime            @default(now()) @map("last_synced_at") @db.Timestamptz(3)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([provider, externalEventId])
   @@index([scheduledAt, impact])
   @@index([currency, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([category, scheduledAt])
   @@map("economic_events")
 }
 
 model Notification {
-  id           String              @id @default(uuid()) @db.Uuid
-  userId       String              @map("user_id") @db.Uuid
-  channel      NotificationChannel
-  type         NotificationType
-  title        String              @db.VarChar(180)
-  body         String              @db.Text
-  payloadJson  Json?               @map("payload_json")
-  dedupeKey    String              @unique @map("dedupe_key") @db.VarChar(180)
-  status       NotificationStatus  @default(PENDING)
-  readAt       DateTime?           @map("read_at") @db.Timestamptz(3)
-  sentAt       DateTime?           @map("sent_at") @db.Timestamptz(3)
-  errorMessage String?             @map("error_message") @db.Text
-  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                String                     @id @default(uuid()) @db.Uuid
+  sequence          BigInt                     @unique @default(autoincrement())
+  userId            String                     @map("user_id") @db.Uuid
+  channel           NotificationChannel
+  category          NotificationCategory       @default(SYSTEM)
+  type              NotificationType
+  title             String                     @db.VarChar(180)
+  body              String                     @db.Text
+  payloadJson       Json?                      @map("payload_json")
+  dedupeKey         String                     @unique @map("dedupe_key") @db.VarChar(180)
+  status            NotificationStatus         @default(PENDING)
+  deliveryStatus    NotificationDeliveryStatus @default(PENDING) @map("delivery_status")
+  providerMessageId String?                    @map("provider_message_id") @db.VarChar(128)
+  attemptCount      Int                        @default(0) @map("attempt_count")
+  readAt            DateTime?                  @map("read_at") @db.Timestamptz(3)
+  sentAt            DateTime?                  @map("sent_at") @db.Timestamptz(3)
+  errorMessage      String?                    @map("error_message") @db.Text
+  createdAt         DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
 
   @@index([userId, status, createdAt(sort: Desc)])
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([userId, sequence])
   @@map("notifications")
 }
 
+model NotificationPreference {
+  id                     String         @id @default(uuid()) @db.Uuid
+  userId                 String         @unique @map("user_id") @db.Uuid
+  enabled                Boolean        @default(true)
+  currencies             String[]       @default(["USD"])
+  minimumImpact          EconomicImpact @default(HIGH) @map("minimum_impact")
+  reminderOffsetsMinutes Int[]          @default([60, 30, 15, 5, 0]) @map("reminder_offsets_minutes")
+  timezone               String         @default("UTC") @db.VarChar(64)
+  quietHoursEnabled      Boolean        @default(false) @map("quiet_hours_enabled")
+  quietHoursStart        String?        @map("quiet_hours_start") @db.VarChar(8)
+  quietHoursEnd          String?        @map("quiet_hours_end") @db.VarChar(8)
+  inAppEnabled           Boolean        @default(true) @map("in_app_enabled")
+  telegramEnabled        Boolean        @default(false) @map("telegram_enabled")
+  marketingOptIn         Boolean        @default(false) @map("marketing_opt_in")
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model NotificationDelivery {
+  id                String                     @id @default(uuid()) @db.Uuid
+  notificationId    String                     @map("notification_id") @db.Uuid
+  channel           NotificationChannel
+  status            NotificationDeliveryStatus @default(PENDING)
+  attemptNumber     Int                        @map("attempt_number")
+  providerMessageId String?                    @map("provider_message_id") @db.VarChar(128)
+  errorCode         String?                    @map("error_code") @db.VarChar(64)
+  errorMessage      String?                    @map("error_message") @db.Text
+  isUncertain       Boolean                    @default(false) @map("is_uncertain")
+  attemptedAt       DateTime                   @default(now()) @map("attempted_at") @db.Timestamptz(3)
+  completedAt       DateTime?                  @map("completed_at") @db.Timestamptz(3)
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, attemptedAt(sort: Desc)])
+  @@index([status, attemptedAt])
+  @@map("notification_deliveries")
+}
+
+model NewsAlertRule {
+  id                     String         @id @default(uuid()) @db.Uuid
+  userId                 String         @map("user_id") @db.Uuid
+  name                   String         @db.VarChar(120)
+  currencies             String[]       @default(["USD"])
+  categories             String[]       @default([])
+  minimumImpact          EconomicImpact @default(HIGH) @map("minimum_impact")
+  reminderOffsetsMinutes Int[]          @default([60, 30, 15, 5, 0]) @map("reminder_offsets_minutes")
+  channels               String[]       @default(["IN_APP"])
+  isEnabled              Boolean        @default(true) @map("is_enabled")
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isEnabled])
+  @@map("news_alert_rules")
+}
+
 model TelegramAccount {
-  id                 String    @id @default(uuid()) @db.Uuid
-  userId             String    @unique @map("user_id") @db.Uuid
-  telegramUserId     BigInt?   @unique @map("telegram_user_id")
-  chatId             BigInt?   @map("chat_id")
-  username           String?   @db.VarChar(120)
-  firstName          String?   @map("first_name") @db.VarChar(120)
-  linkCodeHash       String?   @map("link_code_hash") @db.VarChar(128)
-  linkExpiresAt      DateTime? @map("link_expires_at") @db.Timestamptz(3)
-  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz(3)
-  isActive           Boolean   @default(false) @map("is_active")
-  notifySignals      Boolean   @default(true) @map("notify_signals")
-  notifyNews30m      Boolean   @default(true) @map("notify_news_30m")
-  notifyNews5m       Boolean   @default(true) @map("notify_news_5m")
-  notifyNewsRelease  Boolean   @default(true) @map("notify_news_release")
-  vipGroupAuthorized Boolean   @default(false) @map("vip_group_authorized")
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @map("user_id") @db.Uuid
+  telegramUserId     BigInt?            @unique @map("telegram_user_id")
+  chatId             BigInt?            @map("chat_id")
+  username           String?            @map("username") @db.VarChar(120)
+  firstName          String?            @map("first_name") @db.VarChar(120)
+  linkCodeHash       String?            @map("link_code_hash") @db.VarChar(128)
+  linkExpiresAt      DateTime?          @map("link_expires_at") @db.Timestamptz(3)
+  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz(3)
+  isActive           Boolean            @default(false) @map("is_active")
+  notifySignals      Boolean            @default(true) @map("notify_signals")
+  notifyNews30m      Boolean            @default(true) @map("notify_news_30m")
+  notifyNews5m       Boolean            @default(true) @map("notify_news_5m")
+  notifyNewsRelease  Boolean            @default(true) @map("notify_news_release")
+  vipGroupAuthorized Boolean            @default(false) @map("vip_group_authorized")
+  syncStatus         TelegramSyncStatus @default(NOT_LINKED) @map("sync_status")
+  vipJoinedAt        DateTime?          @map("vip_joined_at") @db.Timestamptz(3)
+  lastSyncAt         DateTime?          @map("last_sync_at") @db.Timestamptz(3)
+  lastError          String?            @map("last_error") @db.Text
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("telegram_accounts")
 }
 
+model TelegramLinkChallenge {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  secretHash     String    @unique @map("secret_hash") @db.VarChar(128)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt     DateTime? @map("consumed_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  telegramUserId BigInt?   @map("telegram_user_id")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("telegram_link_challenges")
+}
+
+model TelegramUpdateReceipt {
+  updateId    BigInt   @id @map("update_id")
+  chatId      BigInt?  @map("chat_id")
+  command     String?  @db.VarChar(64)
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@map("telegram_update_receipts")
+}
+
+model Membership {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @map("user_id") @db.Uuid
+  status             MembershipStatus   @default(PENDING)
+  source             String             @default("ADMIN_GRANT") @db.VarChar(64)
+  telegramSyncStatus TelegramSyncStatus @default(NOT_LINKED) @map("telegram_sync_status")
+  approvedById       String?            @map("approved_by_id") @db.Uuid
+  reason             String?            @db.Text
+  startsAt           DateTime?          @map("starts_at") @db.Timestamptz(3)
+  expiresAt          DateTime?          @map("expires_at") @db.Timestamptz(3)
+  revokedAt          DateTime?          @map("revoked_at") @db.Timestamptz(3)
+  lastSyncedAt       DateTime?          @map("last_synced_at") @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedBy   User?                   @relation("MembershipApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  history      MembershipHistory[]
+  syncAttempts MembershipSyncAttempt[]
+
+  @@index([status, expiresAt])
+  @@map("memberships")
+}
+
+model MembershipHistory {
+  id           String           @id @default(uuid()) @db.Uuid
+  membershipId String           @map("membership_id") @db.Uuid
+  fromStatus   MembershipStatus @map("from_status")
+  toStatus     MembershipStatus @map("to_status")
+  actorUserId  String?          @map("actor_user_id") @db.Uuid
+  reason       String?          @db.Text
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId, createdAt(sort: Desc)])
+  @@map("membership_history")
+}
+
+model MembershipSyncAttempt {
+  id           String             @id @default(uuid()) @db.Uuid
+  membershipId String             @map("membership_id") @db.Uuid
+  action       String             @db.VarChar(32)
+  syncStatus   TelegramSyncStatus @map("sync_status")
+  providerRef  String?            @map("provider_ref") @db.VarChar(128)
+  errorMessage String?            @map("error_message") @db.Text
+  attemptedAt  DateTime           @default(now()) @map("attempted_at") @db.Timestamptz(3)
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId, attemptedAt(sort: Desc)])
+  @@map("membership_sync_attempts")
+}
+
 model JournalEntry {
-  id                String    @id @default(uuid()) @db.Uuid
-  userId            String    @map("user_id") @db.Uuid
-  brokerAccountId   String?   @map("broker_account_id") @db.Uuid
-  symbol            String?   @db.VarChar(32)
-  entryDate         DateTime  @map("entry_date") @db.Timestamptz(3)
-  title             String    @db.VarChar(180)
-  notes             String    @db.Text
-  mood              String?   @db.VarChar(32)
-  tags              String[]  @default([])
-  pnlSummary        Decimal?  @map("pnl_summary") @db.Decimal(18, 4)
-  linkedTicketsJson Json?     @map("linked_tickets_json")
-  attachmentsJson   Json?     @map("attachments_json")
-  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String                 @id @default(uuid()) @db.Uuid
+  userId            String                 @map("user_id") @db.Uuid
+  brokerAccountId   String?                @map("broker_account_id") @db.Uuid
+  source            JournalEntrySource     @default(MANUAL)
+  provider          String?                @db.VarChar(64)
+  externalTradeId   String?                @map("external_trade_id") @db.VarChar(128)
+  symbol            String?                @db.VarChar(32)
+  direction         JournalTradeDirection?
+  volume            Decimal?               @db.Decimal(18, 4)
+  entryPrice        Decimal?               @map("entry_price") @db.Decimal(18, 8)
+  exitPrice         Decimal?               @map("exit_price") @db.Decimal(18, 8)
+  stopLoss          Decimal?               @map("stop_loss") @db.Decimal(18, 8)
+  takeProfit        Decimal?               @map("take_profit") @db.Decimal(18, 8)
+  openedAt          DateTime?              @map("opened_at") @db.Timestamptz(3)
+  closedAt          DateTime?              @map("closed_at") @db.Timestamptz(3)
+  grossProfit       Decimal?               @map("gross_profit") @db.Decimal(18, 4)
+  commission        Decimal?               @db.Decimal(18, 4)
+  swap              Decimal?               @db.Decimal(18, 4)
+  otherFees         Decimal?               @map("other_fees") @db.Decimal(18, 4)
+  netProfit         Decimal?               @map("net_profit") @db.Decimal(18, 4)
+  accountCurrency   String                 @default("USD") @map("account_currency") @db.VarChar(16)
+  initialRiskAmount Decimal?               @map("initial_risk_amount") @db.Decimal(18, 4)
+  plannedRiskReward Decimal?               @map("planned_risk_reward") @db.Decimal(10, 4)
+  realizedRMultiple Decimal?               @map("realized_r_multiple") @db.Decimal(10, 4)
+  strategyId        String?                @map("strategy_id") @db.VarChar(128)
+  entryDate         DateTime               @map("entry_date") @db.Timestamptz(3)
+  title             String                 @db.VarChar(180)
+  notes             String                 @db.Text
+  mood              String?                @db.VarChar(32)
+  emotion           String?                @db.VarChar(64)
+  mistakeCategory   String?                @map("mistake_category") @db.VarChar(64)
+  setup             String?                @db.VarChar(120)
+  tags              String[]               @default([])
+  pnlSummary        Decimal?               @map("pnl_summary") @db.Decimal(18, 4)
+  status            JournalEntryStatus     @default(CLOSED)
+  isSimulated       Boolean                @default(false) @map("is_simulated")
+  importJobId       String?                @map("import_job_id") @db.Uuid
+  linkedTicketsJson Json?                  @map("linked_tickets_json")
+  attachmentsJson   Json?                  @map("attachments_json")
+  rawProviderJson   Json?                  @map("raw_provider_json")
+  deletedAt         DateTime?              @map("deleted_at") @db.Timestamptz(3)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  brokerAccount BrokerAccount? @relation(fields: [brokerAccountId], references: [id], onDelete: SetNull)
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brokerAccount BrokerAccount?    @relation(fields: [brokerAccountId], references: [id], onDelete: SetNull)
+  importJob     JournalImportJob? @relation(fields: [importJobId], references: [id], onDelete: SetNull)
 
+  @@unique([userId, provider, externalTradeId])
   @@index([userId, entryDate(sort: Desc)])
+  @@index([userId, closedAt(sort: Desc)])
+  @@index([userId, symbol])
+  @@index([userId, source])
   @@map("journal_entries")
+}
+
+model JournalImportJob {
+  id             String              @id @default(uuid()) @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  brokerAccountId String?            @map("broker_account_id") @db.Uuid
+  idempotencyKey String              @map("idempotency_key") @db.VarChar(128)
+  source         JournalEntrySource  @default(CSV_IMPORT)
+  timezone       String              @default("UTC") @db.VarChar(64)
+  accountCurrency String             @default("USD") @map("account_currency") @db.VarChar(16)
+  status         JournalImportStatus @default(PREVIEWED)
+  totalRows      Int                 @default(0) @map("total_rows")
+  validRows      Int                 @default(0) @map("valid_rows")
+  duplicateRows  Int                 @default(0) @map("duplicate_rows")
+  errorRows      Int                 @default(0) @map("error_rows")
+  importedRows   Int                 @default(0) @map("imported_rows")
+  columnMapJson  Json?               @map("column_map_json")
+  errorReportJson Json?              @map("error_report_json")
+  confirmedAt    DateTime?           @map("confirmed_at") @db.Timestamptz(3)
+  completedAt    DateTime?           @map("completed_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items   JournalImportItem[]
+  entries JournalEntry[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("journal_import_jobs")
+}
+
+model JournalImportItem {
+  id            String   @id @default(uuid()) @db.Uuid
+  jobId         String   @map("job_id") @db.Uuid
+  rowNumber     Int      @map("row_number")
+  externalId    String?  @map("external_id") @db.VarChar(128)
+  status        String   @db.VarChar(32)
+  errorMessage  String?  @map("error_message") @db.Text
+  parsedRowJson Json?    @map("parsed_row_json")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  job JournalImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, rowNumber])
+  @@map("journal_import_items")
+}
+
+model AnalyticsSnapshot {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  cacheKey           String   @unique @map("cache_key") @db.VarChar(255)
+  currency           String   @db.VarChar(16)
+  source             String   @db.VarChar(64)
+  calculationVersion String   @map("calculation_version") @db.VarChar(32)
+  payloadJson        Json     @map("payload_json")
+  asOf               DateTime @map("as_of") @db.Timestamptz(3)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("analytics_snapshots")
+}
+
+model BackgroundJobOutbox {
+  id           String          @id @default(uuid()) @db.Uuid
+  queueName    String          @map("queue_name") @db.VarChar(64)
+  jobName      String          @map("job_name") @db.VarChar(120)
+  jobId        String          @unique @map("job_id") @db.VarChar(180)
+  payloadJson  Json            @map("payload_json")
+  status       JobOutboxStatus @default(PENDING)
+  attemptCount Int             @default(0) @map("attempt_count")
+  lastError    String?         @map("last_error") @db.Text
+  enqueuedAt   DateTime?       @map("enqueued_at") @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("background_job_outbox")
 }
 
 // ============================================================================

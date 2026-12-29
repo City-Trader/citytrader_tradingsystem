@@ -20,6 +20,17 @@ export type Permission =
   | 'trading:preview:own'
   | 'trading:execute:demo'
   | 'trading:admin'
+  | 'calendar:read'
+  | 'calendar:admin'
+  | 'notifications:read'
+  | 'notifications:manage-own'
+  | 'telegram:link'
+  | 'membership:read-own'
+  | 'membership:admin'
+  | 'journal:read-own'
+  | 'journal:write-own'
+  | 'analytics:read-own'
+  | 'jobs:admin'
   | 'strategies:read'
   | 'strategies:manage'
   | 'strategies:activate'
@@ -30,14 +41,16 @@ export type Permission =
 
 export interface EntitlementsDto {
   emailVerified: boolean;
+  /** @deprecated Legacy IB status retained for backward compatibility; no longer gates access. */
   ibStatus: IBVerificationStatus | 'NONE';
+  vipMember?: boolean;
   entitlements: {
     basicChartAccess: boolean;
     memberChartAccess: boolean;
     customSignals: boolean;
     riskCalculator: boolean;
     telegramVip: boolean;
-    /** Always false in Phase 4. IB verification never authorizes MT5 trading. */
+    /** Always false. IB verification and Telegram never authorize MT5 trading. */
     tradeExecution: false;
   };
   featureAvailability: {
@@ -45,17 +58,33 @@ export interface EntitlementsDto {
     ibVerification: true;
     signalEngine: true;
     riskCalculator: true;
-    telegramVip: false;
+    economicCalendar: boolean;
+    newsAlerts: boolean;
+    notifications: boolean;
+    telegramBot: boolean;
+    vipMembership: boolean;
+    tradingJournal: boolean;
+    tradingAnalytics: boolean;
+    brokerHistoryImport: boolean;
+    telegramVip: boolean;
     mt5Trading: false;
   };
   featureStates?: {
-    marketData: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
-    keyLevels: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
-    indicators: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
-    signalEngine: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
-    productionStrategies: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
-    riskCalculator: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
-    mt5Trading: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED';
+    marketData: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED' | 'UNAVAILABLE' | 'CONFIGURED' | 'DEGRADED';
+    keyLevels: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED' | 'UNAVAILABLE' | 'CONFIGURED' | 'DEGRADED';
+    indicators: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED' | 'UNAVAILABLE' | 'CONFIGURED' | 'DEGRADED';
+    signalEngine: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED' | 'UNAVAILABLE' | 'CONFIGURED' | 'DEGRADED';
+    productionStrategies: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED' | 'UNAVAILABLE' | 'CONFIGURED' | 'DEGRADED';
+    riskCalculator: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED' | 'UNAVAILABLE' | 'CONFIGURED' | 'DEGRADED';
+    mt5Trading: 'AVAILABLE' | 'MOCK_ONLY' | 'NOT_CONFIGURED' | 'DISABLED' | 'BLOCKED' | 'UNAVAILABLE' | 'CONFIGURED' | 'DEGRADED';
+    economicCalendar?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
+    newsAlerts?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
+    notifications?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
+    telegramBot?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
+    vipMembership?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
+    tradingJournal?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
+    tradingAnalytics?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
+    brokerHistoryImport?: 'AVAILABLE' | 'MOCK_ONLY' | 'CONFIGURED' | 'DEGRADED' | 'UNAVAILABLE';
   };
 }
 
@@ -162,4 +191,18 @@ export type AuditActionType =
   | 'TRADE_ACTION_BLOCKED_SAFETY'
   | 'TRADING_EMERGENCY_DISABLED'
   | 'TRADING_EMERGENCY_CLEARED'
+  | 'CALENDAR_SYNC_COMPLETED'
+  | 'CALENDAR_SYNC_FAILED'
+  | 'CALENDAR_EVENT_MANUAL_UPSERT'
+  | 'TELEGRAM_LINK_REQUESTED'
+  | 'TELEGRAM_LINKED'
+  | 'TELEGRAM_UNLINKED'
+  | 'MEMBERSHIP_APPROVED'
+  | 'MEMBERSHIP_REVOKED'
+  | 'MEMBERSHIP_RESYNC_REQUESTED'
+  | 'MEMBERSHIP_EXPIRED'
+  | 'JOURNAL_IMPORT_CONFIRMED'
+  | 'JOB_RETRIED'
+  | 'JOB_QUEUE_PAUSED'
+  | 'JOB_QUEUE_RESUMED'
   | 'ACCESS_DENIED';

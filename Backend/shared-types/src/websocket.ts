@@ -63,6 +63,20 @@ export const WS_EVENTS = {
   ACCOUNT_STATUS: 'account:status',
   ACCOUNT_ERROR: 'account:error',
 
+  // Client -> Server (/notifications)
+  NOTIFICATIONS_SYNC_REQUEST: 'notifications:sync',
+  NOTIFICATIONS_HEARTBEAT: 'notifications:heartbeat',
+
+  // Server -> Client (/notifications)
+  NOTIFICATIONS_CREATED: 'notifications:created',
+  NOTIFICATIONS_UPDATED: 'notifications:updated',
+  NOTIFICATIONS_UNREAD_COUNT: 'notifications:unread-count',
+  NOTIFICATIONS_SYNC: 'notifications:sync',
+  NEWS_UPCOMING: 'news:upcoming',
+  NEWS_RELEASED: 'news:released',
+  MEMBERSHIP_UPDATED: 'membership:updated',
+  SYSTEM_STATUS: 'system:status',
+
   // Auth-gated future namespace status
   NAMESPACE_STATUS: 'namespace:status',
 } as const;
