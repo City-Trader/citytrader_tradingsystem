@@ -252,3 +252,19 @@ Emitted to the symbol room `market:quote:{SYMBOL}` **only** when a key-level fin
    - On `connect` (after Socket.IO exponential backoff reconnect), re-emit `market:subscribe` with `lastSequence`.
    - If `snapshotRequired === true`, fetch `GET /api/v1/candles?symbol=...&tf=...&limit=500`, call `series.setData(...)`, then continue applying `market:candle` via `series.update(...)`.
    - Otherwise replay `replayedEvents` in ascending `sequence` order and resume live updates.
+
+## `/account` Namespace Events (Phase 5 — Active, Private Per-Account Rooms)
+
+- **Authentication:** Requires valid JWT + active session via `auth: { token }`.
+- **Authorization:** `account:subscribe` verifies ownership (`AccountsService.getOwned`). Cross-tenant subscriptions are rejected with `{ ok: false, error: { code: "ACCOUNT_NOT_FOUND", message: "Broker account not found." } }`.
+- **Client → Server:**
+  - `account:subscribe` `{ accountId }` → ack `{ ok, subscriptionKey, accountId, serverEpoch, latestSequence, isSimulated, account, positions }`
+  - `account:unsubscribe` `{ accountId }`
+  - `account:sync` `{ accountId }` → triggers provider sync and returns refreshed snapshot
+  - `account:heartbeat` → `{ ok, serverTimeMsc, latestSequence, activeSubscriptions }`
+- **Server → Client:**
+  - `namespace:status` `{ namespace: "/account", active: true, plannedPhase: "Phase 5" }`
+  - `account:status` `{ active: true, globalTradingEnabled, liveTradingEnabled, isSimulated, serverEpoch, latestSequence, updatedAt }`
+  - `account:updated` / `account:positions` / `account:trade-action` / `account:deleted` `{ type, accountId, userId, sequence, isSimulated, emittedAt, account?, positions?, tradeAction? }`
+  - `account:error` `{ code, message }` (emitted on session revocation prior to disconnect)
+- **Room Isolation & Revocation:** Events emit strictly to `account:<accountId>` over Redis/memory `account:events`. Deleting an account forces subscribed sockets out of the room immediately; session revocation disconnects matching sockets via `auth:session-events`.

@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AccountsModule } from './accounts/accounts.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
@@ -20,12 +21,14 @@ import { IndicatorsModule } from './indicators/indicators.module';
 import { KeyLevelsModule } from './key-levels/key-levels.module';
 import { MarketDataModule } from './market-data/market-data.module';
 import { PermissionsModule } from './permissions/permissions.module';
+import { PositionsModule } from './positions/positions.module';
 import { CACHE_EVENT_BUS, CacheAndEventBus } from './redis/event-bus.interface';
 import { RedisModule } from './redis/redis.module';
 import { RiskModule } from './risk/risk.module';
 import { SignalsModule } from './signals/signals.module';
 import { StrategiesModule } from './strategies/strategies.module';
 import { SymbolsModule } from './symbols/symbols.module';
+import { TradingModule } from './trading/trading.module';
 import { UsersModule } from './users/users.module';
 import { WebsocketModule } from './websocket/websocket.module';
 
@@ -53,7 +56,9 @@ import { WebsocketModule } from './websocket/websocket.module';
               '*.secret',
               '*.apiKey',
               '*.brokerPassword',
+              '*.credentialSecret',
               '*.encryptedCredentials',
+              '*.externalSecretRef',
               '*.smtpPassword',
             ],
             censor: '[REDACTED]',
@@ -95,6 +100,9 @@ import { WebsocketModule } from './websocket/websocket.module';
     StrategiesModule,
     SignalsModule,
     RiskModule,
+    AccountsModule,
+    PositionsModule,
+    TradingModule,
     WebsocketModule,
     HealthModule,
   ],

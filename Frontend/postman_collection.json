@@ -1,23 +1,56 @@
 {
   "info": {
-    "name": "Bui & Help Trading WebApp API (Phase 1-4)",
+    "name": "City Trader Trading WebApp API (Phase 1-5)",
     "description": "REST API collection for Next.js frontend integration (base URL /api/v1). OpenAPI v0.3.0 (50 paths / 52 ops). Default market feed is SIMULATED MOCK data; live trading and unapproved strategies are disabled.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
-    { "key": "accessToken", "value": "" },
-    { "key": "symbol", "value": "XAUUSD" },
-    { "key": "tf", "value": "M5" },
-    { "key": "ibId", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api/v1"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "symbol",
+      "value": "XAUUSD"
+    },
+    {
+      "key": "tf",
+      "value": "M5"
+    },
+    {
+      "key": "ibId",
+      "value": ""
+    }
   ],
   "item": [
     {
       "name": "System",
       "item": [
-        { "name": "Health Check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
-        { "name": "Readiness Probe", "request": { "method": "GET", "url": "{{baseUrl}}/ready" } },
-        { "name": "Prometheus Metrics", "request": { "method": "GET", "url": "{{baseUrl}}/metrics" } }
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Readiness Probe",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/ready"
+          }
+        },
+        {
+          "name": "Prometheus Metrics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/metrics"
+          }
+        }
       ]
     },
     {
@@ -27,7 +60,12 @@
           "name": "Register",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"fullName\": \"Example User\",\n  \"email\": \"user@example.com\",\n  \"password\": \"ExamplePassword123!\"\n}"
@@ -39,8 +77,16 @@
           "name": "Verify Email",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"token\": \"paste-verification-token\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"paste-verification-token\"\n}"
+            },
             "url": "{{baseUrl}}/auth/email/verify"
           }
         },
@@ -48,8 +94,16 @@
           "name": "Resend Email Verification",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"user@example.com\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\"\n}"
+            },
             "url": "{{baseUrl}}/auth/email/resend"
           }
         },
@@ -57,7 +111,12 @@
           "name": "Login (Sets HttpOnly Refresh Cookie)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"ExamplePassword123!\"\n}"
@@ -65,13 +124,30 @@
             "url": "{{baseUrl}}/auth/login"
           }
         },
-        { "name": "Refresh Token (Cookie)", "request": { "method": "POST", "url": "{{baseUrl}}/auth/refresh" } },
-        { "name": "Logout (Cookie)", "request": { "method": "POST", "url": "{{baseUrl}}/auth/logout" } },
+        {
+          "name": "Refresh Token (Cookie)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/refresh"
+          }
+        },
+        {
+          "name": "Logout (Cookie)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
         {
           "name": "Logout All Sessions",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/auth/logout-all"
           }
         },
@@ -79,7 +155,12 @@
           "name": "Current Auth Profile (/auth/me)",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/auth/me"
           }
         },
@@ -87,8 +168,16 @@
           "name": "Forgot Password",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"user@example.com\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\"\n}"
+            },
             "url": "{{baseUrl}}/auth/forgot-password"
           }
         },
@@ -96,7 +185,12 @@
           "name": "Reset Password",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"token\": \"paste-reset-token\",\n  \"newPassword\": \"NewStrongPassword123!\"\n}"
@@ -109,8 +203,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -128,7 +228,12 @@
           "name": "Get My Profile",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/users/me"
           }
         },
@@ -137,8 +242,14 @@
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -151,7 +262,12 @@
           "name": "List My Active Sessions",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/users/me/sessions"
           }
         }
@@ -165,8 +281,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -179,7 +301,12 @@
           "name": "Get My IB Status",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/ib/status"
           }
         },
@@ -187,7 +314,12 @@
           "name": "Get My IB History",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/ib/history"
           }
         }
@@ -200,7 +332,12 @@
           "name": "List IB Verifications",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/admin/ib-verifications?page=1&limit=20"
           }
         },
@@ -209,8 +346,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -224,8 +367,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -239,8 +388,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -253,7 +408,12 @@
           "name": "List Users",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/admin/users?page=1&limit=20"
           }
         },
@@ -261,7 +421,12 @@
           "name": "List Audit Logs",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/admin/audit-logs?page=1&limit=50"
           }
         }
@@ -270,8 +435,20 @@
     {
       "name": "Market Data (Phase 2 MVP)",
       "item": [
-        { "name": "List Symbols", "request": { "method": "GET", "url": "{{baseUrl}}/symbols" } },
-        { "name": "Get XAUUSD Spec", "request": { "method": "GET", "url": "{{baseUrl}}/symbols/{{symbol}}" } },
+        {
+          "name": "List Symbols",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/symbols"
+          }
+        },
+        {
+          "name": "Get XAUUSD Spec",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/symbols/{{symbol}}"
+          }
+        },
         {
           "name": "Get Historical Candles (500 bars)",
           "request": {
@@ -281,44 +458,176 @@
         },
         {
           "name": "Get Latest Quote",
-          "request": { "method": "GET", "url": "{{baseUrl}}/quotes?symbol={{symbol}}" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/quotes?symbol={{symbol}}"
+          }
         },
         {
           "name": "Get Market Status & Capabilities",
-          "request": { "method": "GET", "url": "{{baseUrl}}/market/status" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/market/status"
+          }
         }
       ]
     },
     {
       "name": "Key Levels & Indicators (Phase 4)",
       "item": [
-        { "name": "List Key Levels", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/key-levels" } },
-        { "name": "Get Symbol Key Levels", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/key-levels/{{symbol}}?timeframe={{tf}}" } },
-        { "name": "List Indicators", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/indicators?timeframe={{tf}}" } },
-        { "name": "Get Symbol Indicators", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/indicators/{{symbol}}?timeframe={{tf}}&smaPeriod=20&emaPeriod=20&atrPeriod=14&rsiPeriod=14" } }
+        {
+          "name": "List Key Levels",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/key-levels"
+          }
+        },
+        {
+          "name": "Get Symbol Key Levels",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/key-levels/{{symbol}}?timeframe={{tf}}"
+          }
+        },
+        {
+          "name": "List Indicators",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/indicators?timeframe={{tf}}"
+          }
+        },
+        {
+          "name": "Get Symbol Indicators",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/indicators/{{symbol}}?timeframe={{tf}}&smaPeriod=20&emaPeriod=20&atrPeriod=14&rsiPeriod=14"
+          }
+        }
       ]
     },
     {
       "name": "Signals (Phase 4 - IB Verified)",
       "item": [
-        { "name": "List Signals", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals?page=1&limit=25" } },
-        { "name": "List Active Signals", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/active" } },
-        { "name": "List Signal History", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/history" } },
-        { "name": "Get Signal Detail", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/{{signalId}}" } },
-        { "name": "Get Signal Lifecycle Events", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/signals/{{signalId}}/events" } }
+        {
+          "name": "List Signals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/signals?page=1&limit=25"
+          }
+        },
+        {
+          "name": "List Active Signals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/signals/active"
+          }
+        },
+        {
+          "name": "List Signal History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/signals/history"
+          }
+        },
+        {
+          "name": "Get Signal Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/signals/{{signalId}}"
+          }
+        },
+        {
+          "name": "Get Signal Lifecycle Events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/signals/{{signalId}}/events"
+          }
+        }
       ]
     },
     {
       "name": "Risk Calculator (Phase 4)",
       "item": [
-        { "name": "Get Symbol Risk Specs", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/risk/symbol-specs/{{symbol}}" } },
+        {
+          "name": "Get Symbol Risk Specs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/risk/symbol-specs/{{symbol}}"
+          }
+        },
         {
           "name": "Estimate Risk (USD / Confirmed USC)",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -332,8 +641,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -347,8 +662,556 @@
     {
       "name": "Admin Strategies (Phase 4)",
       "item": [
-        { "name": "List Strategies", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/admin/strategies" } },
-        { "name": "Create Draft Strategy", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{accessToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"code\": \"owner-custom-v1\",\n  \"version\": \"1.0.0\",\n  \"name\": \"Owner Custom Strategy (Draft)\",\n  \"symbols\": [\"XAUUSD\"],\n  \"timeframes\": [\"M5\"],\n  \"requiresOwnerRules\": true,\n  \"simulationOnly\": true\n}" }, "url": "{{baseUrl}}/admin/strategies" } }
+        {
+          "name": "List Strategies",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/strategies"
+          }
+        },
+        {
+          "name": "Create Draft Strategy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"owner-custom-v1\",\n  \"version\": \"1.0.0\",\n  \"name\": \"Owner Custom Strategy (Draft)\",\n  \"symbols\": [\"XAUUSD\"],\n  \"timeframes\": [\"M5\"],\n  \"requiresOwnerRules\": true,\n  \"simulationOnly\": true\n}"
+            },
+            "url": "{{baseUrl}}/admin/strategies"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Broker Accounts & Positions (Phase 5)",
+      "item": [
+        {
+          "name": "Get Providers Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/providers/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "providers",
+                "status"
+              ]
+            },
+            "description": "Provider capability & safety flags (no secrets)."
+          }
+        },
+        {
+          "name": "Connect Simulated Demo Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/connect",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "connect"
+              ]
+            },
+            "description": "Simulated MOCK demo account only. Non-MOCK returns 503 PROVIDER_NOT_CONFIGURED.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountLogin\": \"CT-DEMO-1001\",\n  \"accountType\": \"DEMO\",\n  \"currency\": \"USD\",\n  \"accountLabel\": \"City Trader USD Demo\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Owned Accounts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Owned Account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Sync Owned Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/sync",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "sync"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Disconnect Account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Positions & Avg Entry",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/positions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "positions"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Account Exposure",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/exposure",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "exposure"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Closed History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "history"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bulk Trade Manager & Safety (Phase 5)",
+      "item": [
+        {
+          "name": "Get Trading Safety Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trading/safety-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trading",
+                "safety-status"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Evaluate Breakeven Policy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/breakeven-policy/evaluate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "breakeven-policy",
+                "evaluate"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"triggerMode\": \"PROFIT_POINTS\",\n  \"triggerPoints\": 200,\n  \"offsetPoints\": 10,\n  \"onlyImproveStopLoss\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Preview Bulk Action",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/bulk-actions/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "bulk-actions",
+                "preview"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"actionType\": \"SET_ALL_BUY_TPSL\",\n  \"idempotencyKey\": \"pm-prev-001\",\n  \"stopLoss\": 3600,\n  \"takeProfit\": 3690\n}"
+            }
+          }
+        },
+        {
+          "name": "Confirm Bulk Action",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/bulk-actions/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "bulk-actions",
+                "confirm"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"previewId\": \"{{previewId}}\",\n  \"idempotencyKey\": \"pm-conf-001\",\n  \"confirm\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Cancel Preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/bulk-actions/{{actionId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "bulk-actions",
+                "{{actionId}}",
+                "cancel"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Reconcile Ambiguous Action",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/bulk-actions/{{actionId}}/reconcile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "bulk-actions",
+                "{{actionId}}",
+                "reconcile"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "List Bulk Actions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/bulk-actions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "bulk-actions"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get Bulk Action Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/bulk-actions/{{actionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "bulk-actions",
+                "{{actionId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin Emergency Disable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/trading/emergency-disable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "trading",
+                "emergency-disable"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Emergency trading halt drill\"\n}"
+            }
+          }
+        },
+        {
+          "name": "SuperAdmin Emergency Clear",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/trading/emergency-clear",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "trading",
+                "emergency-clear"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Drill complete — live trading stays disabled\"\n}"
+            }
+          }
+        }
       ]
     }
   ]

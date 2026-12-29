@@ -109,6 +109,8 @@ export const envValidationSchema = Joi.object({
   METAAPI_ACCOUNT_ID: Joi.string().allow('').default(''),
   MT5_BRIDGE_URL: Joi.string().allow('').default(''),
   MT5_BRIDGE_HMAC_SECRET: Joi.string().allow('').default(''),
+  MT5_BRIDGE_TIMEOUT_MS: Joi.number().integer().min(500).max(60000).default(5000),
+  MT5_BRIDGE_RECONNECT_MAX_MS: Joi.number().integer().min(1000).max(300000).default(30000),
 
   // Phase 4: Signal Engine, Key Levels & Risk Management
   SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY: Joi.boolean().default(false),
@@ -117,6 +119,21 @@ export const envValidationSchema = Joi.object({
   SIGNAL_EVAL_ON_CANDLE_CLOSE_ONLY: Joi.boolean().default(true),
   KEY_LEVELS_MIN_PREV_SESSION_BARS: Joi.number().integer().min(1).max(1440).default(1),
   RISK_USD_TO_USC_RATE: Joi.number().positive().default(100),
+
+  // Phase 5: MT5 Account Management & Simulated Demo Trade Manager
+  TRADING_ACCOUNT_PROVIDER: Joi.string()
+    .valid(...Object.values(MarketDataProviderType))
+    .default(MarketDataProviderType.MOCK),
+  CREDENTIAL_ENCRYPTION_KEY: Joi.string().allow('').default(''),
+  CREDENTIAL_ENCRYPTION_KEY_VERSION: Joi.number().integer().min(1).max(1000).default(1),
+  TRADING_PREVIEW_TTL_SEC: Joi.number().integer().min(10).max(600).default(60),
+  TRADING_MAX_DATA_AGE_MS: Joi.number().integer().min(1000).max(300000).default(30000),
+  // Simulated demo actions default true only outside production (never enables live trading).
+  DEMO_SIMULATED_TRADING_ENABLED: Joi.boolean().when('NODE_ENV', {
+    is: 'production',
+    then: Joi.valid(false).default(false),
+    otherwise: Joi.boolean().default(true),
+  }),
 
   GLOBAL_TRADING_ENABLED: Joi.boolean().default(false),
   LIVE_TRADING_ENABLED: Joi.boolean().default(false),
@@ -163,6 +180,21 @@ export const envValidationSchema = Joi.object({
       if (env.SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY === true) {
         return helpers.error('any.invalid', {
           message: 'SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY=true is forbidden in production.',
+        });
+      }
+      if (env.DEMO_SIMULATED_TRADING_ENABLED === true) {
+        return helpers.error('any.invalid', {
+          message: 'DEMO_SIMULATED_TRADING_ENABLED=true is forbidden in production.',
+        });
+      }
+      const encKey = String(env.CREDENTIAL_ENCRYPTION_KEY ?? '').trim();
+      if (
+        (env.TRADING_ACCOUNT_PROVIDER !== MarketDataProviderType.MOCK || encKey !== '') &&
+        (encKey.length < 32 || encKey.includes('dev-only') || encKey.includes('replace-with'))
+      ) {
+        return helpers.error('any.invalid', {
+          message:
+            'CREDENTIAL_ENCRYPTION_KEY must be a strong secret (>= 32 chars) in production.',
         });
       }
       if (env.EMAIL_PROVIDER === 'DEV' || env.EMAIL_PROVIDER === 'TEST') {

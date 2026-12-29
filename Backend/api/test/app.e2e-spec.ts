@@ -314,6 +314,6 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
       },
     );
     expect(nsStatus.namespace).toBe(WS_NAMESPACES.ACCOUNT);
-    expect(nsStatus.active).toBe(false);
+    expect(nsStatus.active).toBe(true);
   });
 });
