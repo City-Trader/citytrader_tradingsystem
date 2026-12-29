@@ -2,10 +2,24 @@
 
 ## 1. Executive Summary
 
-Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvider`, zero `@metarpc/nodemt5` SDK installed) has completed all locally verifiable scope on the existing authorized `MetaQuotes-Demo` terminal. **No billable terminals were created or deleted, zero trading endpoints were called, no credentials were printed or committed, no PR/commit/push/merge/deploy was performed, and Phase 7 has not started.**
+Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvider`, zero `@metarpc/nodemt5` SDK installed) is finalized for integration into `develop` via branch `feature/phase-6.1-account-journal-finalization` (base `develop @ de26448f`). **No billable terminals were created, deleted, or disconnected; zero trading mutation endpoints exist; no real-money trades were placed; no credentials were printed or committed; no deployment or Phase 7 work was started.**
 
-> **Acceptance Verdict:** **Conditional / Partial Acceptance — Performance Hardening Verified Locally (`feature/phase-6.1-metarpc-rate-limit-fix`).**
-> Core live market data (`XAUUSD`, `M1`–`D1`, `WS /OnSymbolTick`, Socket.IO `/market`), forming/closed candle parity, client-side WebSocket reconnect, empty broker-history import, empty analytics, and the MetaRPC REST rate-limit fix (`14` startup calls, **`0`** steady-state calls over 35 s live streaming) are verified. Remaining areas outside this host: **non-empty live closed-trade history**, **verified terminal-level read-only restrictions**, **full terminal outage recovery**, and **live PostgreSQL 16 + Redis 7 CI execution for this branch** (PR #17 baseline passed `132/132` at `develop @ 8f3bf3a7`).
+| Dimension | Status |
+| --- | --- |
+| Core implementation | **`COMPLETE`** |
+| Real market data (`XAUUSD`, `M1`–`D1`, `WS /OnSymbolTick`, Socket.IO `/market`, rate-limit hardening) | **`VERIFIED_LIVE`** |
+| Account synchronization (`AccountsService` + `MetaRpcTradingAccountProvider`) | **`VERIFIED_END_TO_END`** |
+| Non-empty journal import (`POST /api/v1/journal/import/broker-history`, dedupe, deposit exclusion) | **`VERIFIED_LIVE`** |
+| Analytics parity (`overview`, `pnl-curve`, `drawdown`, `daily`) | **`VERIFIED_LIVE`** |
+
+> **Demo vs. Real-Money Accuracy Statement:** `isSimulated: false` means **actual broker-supplied data** (not synthetic City Trader `MOCK` data). The connected `MetaQuotes-Demo` account remains a **`DEMO`** account (`accountType: "DEMO"`). The observed `51.8000 USD` net profit is **DEMO profit, NOT real-money profit**. The observed `100.00%` win rate applies strictly to the `12` tested `XAUUSD BUY 0.05` demo trades and does **NOT** imply future trading performance.
+
+### Remaining Production Gates (NOT Marked Verified)
+
+1. **Strict upstream terminal-level read-only protection:** **`NOT_VERIFIED`** (`accountTradeAllowed=true`, `accountTradeExpert=true`, `terminalTradeAllowed=true`, `isInvestor` absent on existing cloud terminal).
+2. **Market-data redistribution authorization:** Unconfirmed (required before distributing live MetaRPC quotes publicly to City Trader members).
+3. **Live losing-trade, fee/swap, and partial-close coverage:** Current `12` `MetaQuotes-Demo` closed trades are all winning `XAUUSD BUY 0.05` with `0` commission/swap and no partial closes (those edge cases remain **`TESTED_WITH_MOCK`**).
+4. **Extended production stability testing:** Only a bounded 35-second steady-state streaming rate-limit check was performed; **24/7 production stability is NOT claimed.**
 
 ## 2. Capability Verification Matrix (Explicit Honest Labels)
 
@@ -13,11 +27,11 @@ Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvide
 | --- | --- | --- |
 | Live market data (`XAUUSD`, `M1`–`D1`, WS `/OnSymbolTick`, NestJS `/market`, key levels, indicators) | **`VERIFIED_LIVE`** | Prior verified baseline preserved: `7/7` forming bars `openDiff=0` (`isIncomplete=false`), `115/115` closed bars `0.00` O/H/L/C diff, `lateClosedBarTicks=0`, `quoteAgeMs=127`, real `MetaQuotes-Demo` quote session (`Mon-Fri 00:00-23:00` server time, `Etc/GMT-2`) |
 | Account endpoints (`GET /AccountSummary`, `/OpenedOrders`, `/PositionsHistory`, `/DealsHistory`) | **`ENDPOINT_VERIFIED_READONLY`** | All HTTP `200`; `MRPC_ACCOUNT_TRADE_MODE_DEMO`, `USD`, numeric balance/equity/margin/freeMargin present (redacted), `0` open positions, `0` pending orders, `0` closed positions (7d), `1` balance deposit deal |
-| Account synchronization (`AccountsService` + `MetaRpcTradingAccountProvider` with `marginLevel`, `pendingOrderCount`, ownership `404`, `LIVE` rejection) | **`TESTED_WITH_MOCK`** | Wired end-to-end; `GET /api/v1/accounts/providers/status` verified live (`activeTradingAccountProvider=METARPC`, `configured=true`, `isSimulated=false`, `supportsLiveTrading=false`); unverified `/accounts/connect` gate returned `403 EMAIL_VERIFICATION_REQUIRED` and cross-tenant list returned `0` live; full link+sync with verified email & `marginLevel` passed in `metarpc-account-journal.spec.ts` |
-| Empty broker-history import (`POST /api/v1/journal/import/broker-history`) | **`VERIFIED_LIVE`** | HTTP `200` on `MetaQuotes-Demo`: `status=EMPTY_HISTORY`, `totalPositionsFetched=0`, `totalDealsFetched=1`, `importedCount=0`, **`skippedBalanceDeals=1`**, `skippedInvalidTimestamps=0` (zero fabricated trades) |
-| Non-empty closed-trade history import (incl. partial closes & dedupe) | **`BLOCKED`** (`BLOCKED_NO_CLOSED_HISTORY`) | Existing `MetaQuotes-Demo` account has `0` closed positions; no trades were placed to manufacture history. Full mapping, partial-close IDs, balance exclusion, and repeat-import idempotency are **`TESTED_WITH_MOCK`** in `metarpc-account-journal.spec.ts` |
-| Journal & Analytics — empty state (`GET /api/v1/analytics/overview`) | **`VERIFIED_LIVE`** | HTTP `200`: `completeness=EMPTY`, `source=NONE`, `currency=USD`, `totalClosedTrades=0`, `winRatePercent=null`, `profitFactor=null`, `profitFactorReason=NO_CLOSED_TRADES`, `monetaryExpectancy=null`, `trueEquityDrawdown=null`, `totalNetProfit=0.0000` |
-| Journal & Analytics — non-empty trades (win rate, net P&L, PF, expectancy, drawdown, symbol/period breakdown) | **`TESTED_WITH_MOCK`** | Verified in `metarpc-account-journal.spec.ts` (`totalClosedTrades=2`, `winRatePercent=50.00`, `totalNetProfit=48.3000`, `monetaryExpectancy=24.1500`, `maxRealizedPnlDrawdown=50.7000`, `symbols=2`, daily/weekly/monthly populated) |
+| Account synchronization (`AccountsService` + `MetaRpcTradingAccountProvider` with `marginLevel`, `pendingOrderCount`, ownership `404`, `LIVE` & mismatch-login rejection) | **`VERIFIED_LIVE`** | Verified end-to-end with email-verified `USER` on `MetaQuotes-Demo` (`***178`, `isSimulated=false`, `tradingEnabled=false`, `demoSimulatedTrading=false`, `leverage=100`, `balance=100051.80`, `equity=100051.80`, `margin=0.00`, `freeMargin=100051.80`, `marginLevel=null`, `openPositions=0`, `pendingOrders=0`, `history=12`). `LIVE` → `403 LIVE_TRADING_BLOCKED`; mismatch login → `403 FORBIDDEN` (0 orphan rows); cross-tenant `GET`/`SYNC`/`ANALYTICS` → `404` |
+| Empty broker-history import (`POST /api/v1/journal/import/broker-history`) | **`VERIFIED_LIVE`** | Previously verified on `MetaQuotes-Demo` before closed trades existed (`status=EMPTY_HISTORY`, `importedCount=0`, `skippedBalanceDeals=1`) |
+| Non-empty closed-trade history import (incl. dedupe & balance exclusion) | **`VERIFIED_LIVE`** (partial closes `TESTED_WITH_MOCK`) | `MetaQuotes-Demo` now has `12` real closed `XAUUSD BUY 0.05` trades (`25` deals: `1` balance deposit, `12` `IN`, `12` `OUT`). Import #1: `status=COMPLETED`, `totalPositionsFetched=12`, `totalDealsFetched=25`, **`importedCount=12`**, `deduplicatedCount=0`, **`skippedBalanceDeals=1`**, `skippedInvalidTimestamps=0`. Import #2: **`importedCount=0`**, **`deduplicatedCount=12`**, `skippedBalanceDeals=1`. `GET /journal/entries`: `12` `AUTHORIZED_BROKER_HISTORY` entries (`isSimulated=false`, zero deposit rows). Note: no partial-close trades exist on this account (`TESTED_WITH_MOCK`) |
+| Journal & Analytics — empty state (`GET /api/v1/analytics/overview`) | **`VERIFIED_LIVE`** | Previously verified `EMPTY` state (`totalClosedTrades=0`, `winRatePercent=null`, `profitFactor=null`) |
+| Journal & Analytics — non-empty trades (win rate, net P&L, PF, expectancy, drawdown, P&L curve, daily) | **`VERIFIED_LIVE`** | Verified against the `12` real imported `XAUUSD` trades (`startingBalance=100000`): `source=AUTHORIZED_BROKER_HISTORY`, `completeness=COMPLETE`, `isSimulated=false`, `totalClosedTrades=12`, `winningTrades=12`, `losingTrades=0`, `winRatePercent=100.00`, `totalGrossProfit=51.8000`, `totalNetProfit=51.8000`, `totalCommission=0.0000`, `totalSwap=0.0000`, `profitFactor=null` (`ZERO_LOSS_TRADES`), `averageWinningTrade=4.3167`, `monetaryExpectancy=4.3167`, `maxRealizedPnlDrawdown=0.0000`, `trueEquityDrawdown=null`, `pnlCurve=12` points ending `balanceAfter=100051.8000`, `daily=2026-12-29` (`51.8000`). Note: losing/fee/swap/multi-symbol cases remain `TESTED_WITH_MOCK` |
 | Client-side WebSocket disconnect & reconnect (`/market`, `market:sync`) | **`VERIFIED_LIVE`** | Leg 1: `16` quotes / `16` candles (`LIVE`, `lastSeq=43`); disconnected client only; Leg 2: `10` quotes / `10` candles, `syncOk=true`, `snapshotRequired=false`, `replayedEvents=6`. `GET /Accounts` `totalCount` stayed **`1 -> 1`**, `connectionSession` stayed **`1 -> 1`**, `startedUtcUnchanged=true`, `lateClosedBarTicks=0` |
 | Full broker-terminal outage recovery & distributed lock failover | **`TESTED_WITH_MOCK`** | Shared cloud terminal was intentionally **not** interrupted; backoff/stale/lock-loss teardown covered in `metarpc-integration.spec.ts` |
 | Terminal-level read-only protection (`TERMINAL_READ_ONLY` / investor password) | **`NOT_VERIFIED`** | Existing terminal reports `accountTradeAllowed=true`, `terminalTradeAllowed=true`, `isInvestor` absent; none of MetaRPC's 80 documented `GET` endpoints reports `TERMINAL_READ_ONLY`. Narrowly scoped testing operated under explicit owner waiver `2` with zero trading RPCs exposed |
@@ -41,10 +55,10 @@ Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvide
 | `pnpm.cmd typecheck` | **PASS** | `0` errors |
 | `pnpm.cmd lint` | **PASS** | `0` errors, `0` warnings |
 | `trading-core` unit tests | **PASS** | **8/8 suites, 35/35 PASS** |
-| `@bui-help/api` unit tests | **PASS** | **21/21 suites, 86/86 PASS** (incl. `metarpc-rate-limit-cache.spec.ts` `10/10`) |
+| `@bui-help/api` unit tests | **PASS** | **21/21 suites, 88/88 PASS** (incl. `metarpc-rate-limit-cache.spec.ts` `10/10`, `metarpc-account-journal.spec.ts` `6/6`) |
 | `@bui-help/api` E2E & integration (memory mode) | **PASS** | **10/10 suites, 16 passed, 3 skipped** |
-| Python MT5 Bridge (`test_bridge.py`) | **PASS** | **3/3 PASS** (`0.008 s`) |
-| **Combined local total** | **PASS** | **140 passed, 0 failed, 3 skipped** (projected **`143/143`** on PG16 + Redis 7 CI; prior PR #17 baseline was `132/132` at `develop @ 8f3bf3a7`) |
+| Python MT5 Bridge (`test_bridge.py`) | **PASS** | **3/3 PASS** (`0.007 s`) |
+| **Combined local total** | **PASS** | **142 passed, 0 failed, 3 skipped** (projected **`145/145`** on PG16 + Redis 7 CI; prior PR #18 baseline was `143/143` at `develop @ de26448f`) |
 | `pnpm.cmd openapi:export` | **PASS** | Exported `Frontend/openapi.v1.json` (`v0.5.2`) |
 | `pnpm.cmd audit --prod --audit-level=high` | **PASS** | `No known vulnerabilities found` |
 | Secret scan (`git grep`) | **PASS** | `SECRET_SCAN=CLEAN` |
@@ -84,11 +98,16 @@ Root cause fixed: `KeyLevelsService` previously reacted to every `market:candle:
 
 ### Exact Remaining Unchanged Blockers
 
-- Strict terminal-level read-only verification remains `NOT_VERIFIED` (`accountTradeAllowed=true`, `terminalTradeAllowed=true`, `isInvestor` absent).
-- Verified-user live account synchronization remains pending owner sign-off (email verification gate enforced live).
-- `BLOCKED_NO_CLOSED_HISTORY`: Existing `MetaQuotes-Demo` account has `0` closed trades across `7d`/`30d`/`90d`/`365d`.
-- Live non-empty journal and analytics synchronization remains blocked pending an authorized DEMO account with existing closed history.
+- Strict terminal-level read-only verification remains `NOT_VERIFIED` (`accountTradeAllowed=true`, `accountTradeExpert=true`, `terminalTradeAllowed=true`, `isInvestor` absent on existing terminal; backend itself enforces zero trading mutation endpoints and rejects `LIVE` + bulk actions with `403 LIVE_TRADING_BLOCKED`).
+- Non-empty partial-close / losing-trade / commission-and-swap live verification: current `12` `MetaQuotes-Demo` trades are all winning `XAUUSD BUY 0.05` (`0` commission/swap); mixed fee/loss/partial-close scenarios remain `TESTED_WITH_MOCK`.
 - Market-data redistribution authorization remains unconfirmed.
+
+### Integration Fixes Applied (Local Uncommitted — Awaiting Owner Review)
+
+- [metarpc-rest-readonly.adapter.ts](../api/src/broker/metarpc/metarpc-rest-readonly.adapter.ts): fixed `DealsHistory` `entryType` parsing for live `BMT5_DEAL_ENTRY_OUT` strings (was strict `=== 'OUT'`).
+- [accounts.service.ts](../api/src/accounts/accounts.service.ts): validates requested `METARPC` login against configured `METARPC_LOGIN` **before** persisting an account record (prevents orphan rows on `403 FORBIDDEN`) and verifies `summary.accountLogin === acc.accountLogin` on sync.
+- [positions.service.ts](../api/src/positions/positions.service.ts): replaced misleading `"Real broker synchronization is not yet configured"` warning on synced `METARPC` accounts with truthful read-only DEMO metadata (explicitly noting upstream terminal-level read-only status `NOT_VERIFIED`).
+- Standalone demo UI (external `city-trader-demo-ui/index.html`, outside backend repo): added Tab 4 (`4. Account & Journal (P6.1)`) wired to `METARPC` read-only connect, history import, journal table, and analytics KPIs (verified served at `http://localhost:3000`; live end-to-end HTTP verification ran ephemerally against compiled `AppModule` so port `4000` remains stopped and the shared cloud terminal was not interrupted).
 
 ## 7. Exact Remaining Owner Decisions Needed
 

@@ -4008,7 +4008,7 @@
             "description": ""
           }
         },
-        "summary": "Prometheus text metrics endpoint",
+        "summary": "Prometheus text metrics endpoint (internal or token-protected)",
         "tags": [
           "System"
         ]
