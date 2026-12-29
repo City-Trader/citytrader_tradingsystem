@@ -4,8 +4,8 @@
 
 Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvider`, zero `@metarpc/nodemt5` SDK installed) has completed all locally verifiable scope on the existing authorized `MetaQuotes-Demo` terminal. **No billable terminals were created or deleted, zero trading endpoints were called, no credentials were printed or committed, no PR/commit/push/merge/deploy was performed, and Phase 7 has not started.**
 
-> **Acceptance Verdict:** **Conditional / Partial Acceptance — Ready for Owner Decisions & CI Push.**
-> Core live market data (`XAUUSD`, `M1`–`D1`, `WS /OnSymbolTick`, Socket.IO `/market`), forming/closed candle parity, client-side WebSocket reconnect, empty broker-history import, and empty analytics are verified live. Three areas remain genuinely **blocked or pending** outside this host: **non-empty live closed-trade history**, **verified terminal-level read-only restrictions**, **full terminal outage recovery**, and **live PostgreSQL 16 + Redis 7 CI execution**.
+> **Acceptance Verdict:** **Conditional / Partial Acceptance — Performance Hardening Verified Locally (`feature/phase-6.1-metarpc-rate-limit-fix`).**
+> Core live market data (`XAUUSD`, `M1`–`D1`, `WS /OnSymbolTick`, Socket.IO `/market`), forming/closed candle parity, client-side WebSocket reconnect, empty broker-history import, empty analytics, and the MetaRPC REST rate-limit fix (`14` startup calls, **`0`** steady-state calls over 35 s live streaming) are verified. Remaining areas outside this host: **non-empty live closed-trade history**, **verified terminal-level read-only restrictions**, **full terminal outage recovery**, and **live PostgreSQL 16 + Redis 7 CI execution for this branch** (PR #17 baseline passed `132/132` at `develop @ 8f3bf3a7`).
 
 ## 2. Capability Verification Matrix (Explicit Honest Labels)
 
@@ -41,10 +41,10 @@ Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvide
 | `pnpm.cmd typecheck` | **PASS** | `0` errors |
 | `pnpm.cmd lint` | **PASS** | `0` errors, `0` warnings |
 | `trading-core` unit tests | **PASS** | **8/8 suites, 35/35 PASS** |
-| `@bui-help/api` unit tests | **PASS** | **20/20 suites, 76/76 PASS** (`19/19` existing + `metarpc-account-journal.spec.ts` `4/4`) |
-| `@bui-help/api` E2E & integration (memory mode) | **PASS** | **10/10 suites, 16 passed, 2 skipped** |
+| `@bui-help/api` unit tests | **PASS** | **21/21 suites, 86/86 PASS** (incl. `metarpc-rate-limit-cache.spec.ts` `10/10`) |
+| `@bui-help/api` E2E & integration (memory mode) | **PASS** | **10/10 suites, 16 passed, 3 skipped** |
 | Python MT5 Bridge (`test_bridge.py`) | **PASS** | **3/3 PASS** (`0.008 s`) |
-| **Combined local total** | **PASS** | **130 passed, 0 failed, 2 skipped** (projected **`132/132`** on PG16 + Redis 7 CI) |
+| **Combined local total** | **PASS** | **140 passed, 0 failed, 3 skipped** (projected **`143/143`** on PG16 + Redis 7 CI; prior PR #17 baseline was `132/132` at `develop @ 8f3bf3a7`) |
 | `pnpm.cmd openapi:export` | **PASS** | Exported `Frontend/openapi.v1.json` (`v0.5.2`) |
 | `pnpm.cmd audit --prod --audit-level=high` | **PASS** | `No known vulnerabilities found` |
 | Secret scan (`git grep`) | **PASS** | `SECRET_SCAN=CLEAN` |
@@ -55,7 +55,42 @@ Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvide
 - Local `Backend/api/.env`: `METARPC_ALLOW_TERMINAL_CREATION=false`, `METARPC_DELETE_ON_DISCONNECT=false`, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`.
 - Committed templates/defaults: `MARKET_DATA_PROVIDER=MOCK`, `TRADING_ACCOUNT_PROVIDER=MOCK`, `METARPC_ENABLED=false`, `METARPC_ALLOW_TERMINAL_CREATION=false`, `METARPC_DELETE_ON_DISCONNECT=false`, `METARPC_DEMO_ONLY=true`, `METARPC_READ_ONLY=true`, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`.
 
-## 6. Exact Remaining Owner Decisions Needed
+## 6. Phase 6.1 Final Performance Hardening (`feature/phase-6.1-metarpc-rate-limit-fix`)
+
+Root cause fixed: `KeyLevelsService` previously reacted to every `market:candle:XAUUSD:M5` forming tick by calling `SymbolsService.getSymbolOrThrow('XAUUSD')` → `GET /SymbolParamsMany`, exhausting MetaRPC's default `300 non-trading calls/min/terminal` quota (`TERMINAL_RATE_LIMIT_EXCEEDED`).
+
+### Changes Implemented
+
+- **Symbol Specification Cache:** [metarpc-symbol-cache.util.ts](../api/src/broker/metarpc/metarpc-symbol-cache.util.ts) (`METARPC_SYMBOL_CACHE_TTL_SEC=600`), provider/broker/terminal-hash scoped keys (`symcache:{provider}:{server}:{scopeHash}:{SYMBOL}`), L1 + shared Redis/bus backing, single-flight coalescing, strict validation, scope invalidation on reconnect identity change, and explicit `isStaleSpec: true` + `specFetchedAt` fallback on failed refresh.
+- **Risk Freshness Enforcement:** [risk.service.ts](../api/src/risk/risk.service.ts) marks `specFreshness` (`MOCK` / `FRESH` / `STALE`) and rejects `STALE` specs with `503 RISK_SPEC_UNAVAILABLE`.
+- **Shared Terminal-Scoped Rate Limiter:** [metarpc-rate-limiter.service.ts](../api/src/broker/metarpc/metarpc-rate-limiter.service.ts) (`METARPC_REST_MAX_REQUESTS_PER_MINUTE=240`, `METARPC_REST_RESERVED_RPM=30`), atomic Redis Sorted Set (**sliding 60-second window**) Lua script (prevents calendar-minute boundary bursts against MetaRPC's rolling `"in one minute"` quota), SHA-256 terminal scope hash (zero raw terminal IDs), `CRITICAL` vs `NORMAL` priority headroom, bounded queue (`50`), fail-fast wait deadline (`5 s`), Redis outage fail-closed (`503`), and shared cooldown for HTTP `429` + HTTP `200` `TERMINAL_RATE_LIMIT_EXCEEDED`.
+- **Metrics Access Protection:** [health.controller.ts](../api/src/health/health.controller.ts) enforces optional `METRICS_TOKEN` (`timingSafeEqual` on `x-metrics-token` / `Authorization: Bearer`) and restricts unauthenticated `NODE_ENV=production` scrapes to private/loopback IPs (defense-in-depth alongside [nginx.conf](../../nginx/nginx.conf)).
+- **Adapter & Provider Wiring:** [metarpc-rest-readonly.adapter.ts](../api/src/broker/metarpc/metarpc-rest-readonly.adapter.ts) retries throttle signals up to `2` times with bounded jittered backoff (`<= 10 s`) and records endpoint latency; [metarpc-market-data.provider.ts](../api/src/broker/providers/metarpc-market-data.provider.ts) keeps raw `onTick` streaming completely unthrottled; [broker.module.ts](../api/src/broker/broker.module.ts) wires DI dependencies.
+- **Key Levels Coalescing & Metrics:** [key-levels.service.ts](../api/src/key-levels/key-levels.service.ts) (`KEY_LEVELS_RECOMPUTE_INTERVAL_MS=2000`) coalesces forming updates while keeping closed candles, `market:candle-corrected:*`, and `market:status` immediate, serialized via a single rerun slot. [metrics.service.ts](../api/src/common/metrics/metrics.service.ts) and [market-data.service.ts](../api/src/market-data/market-data.service.ts) expose `buihelp_metarpc_*`, `buihelp_symbol_cache_*`, and `buihelp_key_levels_*` Prometheus metrics without credentials or raw terminal IDs.
+
+### Before vs. After (Bounded 35s Live `MetaQuotes-Demo` Verification)
+
+| Metric | Before Hardening | After Hardening (`T+0s` → `T+15s` → `T+35s`) |
+| --- | --- | --- |
+| `/SymbolParamsMany` REST calls | `>300 / min` (exhausted quota) | **`1` → `1` → `1`** (`0` steady-state calls) |
+| Total MetaRPC REST calls in trailing 60 s | `>300` (`TERMINAL_RATE_LIMIT_EXCEEDED`) | **`14` → `14` → `14`** (`1` `/ConnectState`, `1` `/CheckConnect`, `1` `/AccountSummary`, `1` `/SymbolParamsMany`, `1` `/SymbolInfoSessionQuote`, `7` `/QuoteHistory/Bars`, `1` `/SymbolSelect`, `1` `/SymbolInfoTick`) |
+| Provider / Local / Redis rate-limit rejections | Provider throttling active | **`0` / `0` / `0`** |
+| Symbol cache (`misses` / `hits` / `stale`) | None | **`1` / `2 → 18 → 38` / `0`** |
+| Live ticks accepted (`quoteAgeMs`) | Unstable once throttled | **`1` → `43` → `99`** (`quoteAgeMs=1 ms`, `lateClosedBarTicks=0`) |
+| KeyLevels recomputations / coalesced | 1 per tick (unbounded) | **`0 → 8 → 18`** / **`0 → 41 → 97`** (~84% coalesced) |
+| Average REST latency (`pendingQueueSize`) | Throttled errors | **`574.5 ms`** (`last=373 ms`, `pendingQueueSize=0`) |
+
+> Note: Port `4000` was cleanly stopped immediately after the 35-second measurement window; **zero terminals were created, deleted, or disconnected.** Live `GET /api/v1/market/status` returned `401` unauthenticated (`MARKET_WS_PUBLIC_MOCK=false`, expected), while `GET /api/v1/metrics` and attach-only `buihelp_market_feed_connected=1` confirmed active streaming. **This bounded 35-second test does NOT establish 24/7 production stability.**
+
+### Exact Remaining Unchanged Blockers
+
+- Strict terminal-level read-only verification remains `NOT_VERIFIED` (`accountTradeAllowed=true`, `terminalTradeAllowed=true`, `isInvestor` absent).
+- Verified-user live account synchronization remains pending owner sign-off (email verification gate enforced live).
+- `BLOCKED_NO_CLOSED_HISTORY`: Existing `MetaQuotes-Demo` account has `0` closed trades across `7d`/`30d`/`90d`/`365d`.
+- Live non-empty journal and analytics synchronization remains blocked pending an authorized DEMO account with existing closed history.
+- Market-data redistribution authorization remains unconfirmed.
+
+## 7. Exact Remaining Owner Decisions Needed
 
 1. **Read-only terminal hardening:** Confirm whether to keep the existing terminal strictly for internal read-only PoC use, or replace it with a `MetaQuotes-Demo` terminal launched with the **investor password + `readOnly: true` (`TERMINAL_READ_ONLY`)** so `accountTradeAllowed=false` can be verified directly.
 2. **Non-empty trade-history verification:** Provide an authorized DEMO account that **already** contains closed positions (we will not execute trades to fabricate history), or formally accept `BLOCKED_NO_CLOSED_HISTORY` / `TESTED_WITH_MOCK` for Phase 6.1 sign-off.
