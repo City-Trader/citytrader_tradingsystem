@@ -416,9 +416,11 @@ model BrokerAccount {
   brokerServerId       String                 @map("broker_server_id") @db.Uuid
   provider             MarketDataProviderType
   accountLogin         String                 @map("account_login") @db.VarChar(64)
+  accountLabel         String?                @map("account_label") @db.VarChar(120)
   accountType          AccountType            @default(DEMO) @map("account_type")
   currency             String                 @default("USD") @db.VarChar(16)
   isCentAccount        Boolean                @default(false) @map("is_cent_account")
+  isSimulated          Boolean                @default(false) @map("is_simulated")
   leverage             Int?
   status               BrokerAccountStatus    @default(PENDING)
   credentialRef        String?                @map("credential_ref") @db.VarChar(255)
@@ -426,6 +428,9 @@ model BrokerAccount {
   encryptionKeyVersion Int?                   @map("encryption_key_version")
   // Safety default: trading is disabled until explicit verification & approval.
   tradingEnabled       Boolean                @default(false) @map("trading_enabled")
+  // Explicit opt-in for SIMULATED MOCK demo accounts only — never enables real broker trading.
+  demoSimulatedTrading Boolean                @default(false) @map("demo_simulated_trading")
+  syncVersion          Int                    @default(1) @map("sync_version")
   lastBalance          Decimal?               @map("last_balance") @db.Decimal(18, 4)
   lastEquity           Decimal?               @map("last_equity") @db.Decimal(18, 4)
   lastMargin           Decimal?               @map("last_margin") @db.Decimal(18, 4)
@@ -671,6 +676,9 @@ model PositionSnapshot {
   comment         String?      @db.VarChar(128)
   isOpen          Boolean      @default(true) @map("is_open")
   openedAt        DateTime     @map("opened_at") @db.Timestamptz(3)
+  closedAt        DateTime?    @map("closed_at") @db.Timestamptz(3)
+  closePrice      Decimal?     @map("close_price") @db.Decimal(18, 8)
+  exitReason      String?      @map("exit_reason") @db.VarChar(64)
   capturedAt      DateTime     @default(now()) @map("captured_at") @db.Timestamptz(3)
 
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -678,6 +686,7 @@ model PositionSnapshot {
   brokerServer  BrokerServer  @relation(fields: [brokerServerId], references: [id], onDelete: Restrict)
 
   @@index([userId, brokerAccountId, isOpen])
+  @@index([brokerAccountId, isOpen, capturedAt(sort: Desc)])
   @@index([brokerAccountId, positionTicket])
   @@index([capturedAt])
   @@map("position_snapshots")
@@ -689,9 +698,14 @@ model TradeAction {
   brokerAccountId     String            @map("broker_account_id") @db.Uuid
   previewId           String            @unique @map("preview_id") @db.Uuid
   idempotencyKey      String            @map("idempotency_key") @db.VarChar(128)
-  actionType          TradeActionType   @map("action_type")
-  status              TradeActionStatus @default(PREVIEWED)
-  isDemo              Boolean           @default(true) @map("is_demo")
+  actionType           TradeActionType   @map("action_type")
+  status               TradeActionStatus @default(PREVIEWED)
+  isDemo               Boolean           @default(true) @map("is_demo")
+  isSimulated          Boolean           @default(true) @map("is_simulated")
+  version              Int               @default(1)
+  snapshotQuoteTimeMsc BigInt?           @map("snapshot_quote_time_msc")
+  errorCode            String?           @map("error_code") @db.VarChar(64)
+  errorMessage         String?           @map("error_message") @db.Text
   requestPayloadJson  Json              @map("request_payload_json")
   previewSnapshotJson Json              @map("preview_snapshot_json")
   summaryJson         Json?             @map("summary_json")

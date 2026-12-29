@@ -6,6 +6,11 @@ import {
   SignalStatus,
   Timeframe,
 } from './enums';
+import {
+  AccountPositionsResponseDto,
+  BrokerAccountDto,
+  TradeActionDto,
+} from './accounts-trading';
 import { NormalizedQuote, OhlcCandle } from './market';
 import { KeyLevelsDto, SignalDto } from './signals-risk';
 
@@ -43,6 +48,20 @@ export const WS_EVENTS = {
   SIGNALS_EXPIRED: 'signals:expired',
   SIGNALS_STATUS: 'signals:status',
   SIGNALS_ERROR: 'signals:error',
+
+  // Client -> Server (/account)
+  ACCOUNT_SUBSCRIBE: 'account:subscribe',
+  ACCOUNT_UNSUBSCRIBE: 'account:unsubscribe',
+  ACCOUNT_SYNC_REQUEST: 'account:sync',
+  ACCOUNT_HEARTBEAT: 'account:heartbeat',
+
+  // Server -> Client (/account)
+  ACCOUNT_UPDATED: 'account:updated',
+  ACCOUNT_POSITIONS_UPDATED: 'account:positions',
+  ACCOUNT_TRADE_ACTION_UPDATED: 'account:trade-action',
+  ACCOUNT_DELETED: 'account:deleted',
+  ACCOUNT_STATUS: 'account:status',
+  ACCOUNT_ERROR: 'account:error',
 
   // Auth-gated future namespace status
   NAMESPACE_STATUS: 'namespace:status',
@@ -238,3 +257,40 @@ export interface SignalsSyncAckSuccess {
 }
 
 export type SignalsSyncAck = SignalsSyncAckSuccess | WsAckError;
+
+export interface AccountSubscribeRequest {
+  accountId: string;
+}
+
+export interface AccountUnsubscribeRequest {
+  accountId: string;
+}
+
+export interface AccountStreamEvent {
+  type:
+    | 'account:updated'
+    | 'account:positions'
+    | 'account:trade-action'
+    | 'account:deleted';
+  accountId: string;
+  userId: string;
+  sequence: number;
+  isSimulated: boolean;
+  emittedAt: string;
+  account?: BrokerAccountDto;
+  positions?: AccountPositionsResponseDto;
+  tradeAction?: TradeActionDto;
+}
+
+export interface AccountSubscribeAckSuccess {
+  ok: true;
+  subscriptionKey: string;
+  accountId: string;
+  serverEpoch: string;
+  latestSequence: number;
+  isSimulated: boolean;
+  account: BrokerAccountDto;
+  positions: AccountPositionsResponseDto;
+}
+
+export type AccountSubscribeAck = AccountSubscribeAckSuccess | WsAckError;
