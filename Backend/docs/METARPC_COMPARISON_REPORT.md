@@ -1,46 +1,61 @@
 # City Trader — MetaRPC & MT5 Bridge Comparison Report
 
-> **Verification Status:** `BLOCKED_AWAITING_SDK_LICENSE` (MetaRPC) | `BLOCKED_AWAITING_AUTHORIZED_DEMO_ACCOUNT` (Local Python MT5 Bridge)
+> **Verification Status (`2026-12-29`):**
 >
-> **No real MetaRPC terminal has been created, no live broker account has been read, and no real quotes or candles have been captured.** All Phase 6.1B verification performed so far is mock-based (`MetaRpcReadOnlyClient` test doubles) plus unit tests (`Backend/mt5-bridge/test_bridge.py`).
+> - **Option B `MetaRpcRestReadOnlyAdapter` (`MetaQuotes-Demo`):** `VERIFIED_LIVE` for read-only market data (`XAUUSD`, `M1`–`D1`, `WS /OnSymbolTick`, NestJS Socket.IO `/market`, key levels, indicators, forming & closed candle parity) under explicit owner testing waiver `2` (see read-only caveat below).
+> - **Option A `MetaRPC/NodeMT5` SDK:** `BLOCKED_AWAITING_SDK_LICENSE` (missing root `LICENSE` file; not installed or vendored).
+> - **Local Python MT5 Bridge (`Backend/mt5-bridge/`):** `BLOCKED_AWAITING_AUTHORIZED_DEMO_ACCOUNT` (Exness terminal returns `-6`; unit tests `3/3` PASS).
 
-## 1. Live Gate 0 Check Results (`2026-12-29`)
+## 1. Live Parity Comparison — City Trader (`METARPC`) vs. Direct MetaRPC (`MetaQuotes-Demo`, `XAUUSD`, `BID`)
 
-| Path | Result | Observed Evidence |
-| --- | --- | --- |
-| **MetaRPC `NodeMT5` SDK license check** | `BLOCKED_AWAITING_SDK_LICENSE` | `https://api.github.com/repos/MetaRPC/NodeMT5` reports `license: null`; root files omit `LICENSE` (commit `fe80dbe9ced1fbec16a1c60d3ecd58ee19fde0b2`, `2026-12-17T04:59:53Z`) despite `package.json` stating `"license": "MIT"`. Package **not** installed or vendored. |
-| **MetaRPC REST discovery** | Verified docs-only | `https://mt5.mrpc.pro/` returns HTTP `200` (interactive console with Postman export); `/swagger/v1/swagger.json` & `/openapi.json` return `404`. Console warns empty API key starts a 6-hour trial terminal — City Trader rejects empty `MRPC_API_KEY`. |
-| **Local Python MT5 Bridge (`Backend/mt5-bridge/`)** | `BLOCKED_AWAITING_AUTHORIZED_DEMO_ACCOUNT` | `MetaTrader5` package installed; only `C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe` exists locally (no Lirunex terminal). `mt5.initialize(path=...)` returned `(-6, 'Terminal: Authorization failed')`. No account/price data read. |
+Observation window: `2026-12-29T12:36:21Z` – `2026-12-29T12:36:28Z`. Same provider (`METARPC`), symbol (`XAUUSD`), broker server (`MetaQuotes-Demo`), and price basis (`BID`).
 
-## 2. Pre-PoC Briefing (Required Owner Approval Before Starting Any MetaRPC Terminal)
+### 1.1 Forming Candles (After Pagination & Seeding Fix)
 
-| Item | Proposed Value / Procedure |
-| --- | --- |
-| **Proposed broker & demo server** | Owner to choose one authorized **DEMO** server (e.g., Lirunex Demo or `MetaQuotes-Demo`). **Any `REAL`, `CONTEST`, or `UNKNOWN` account is strictly rejected.** |
-| **Authentication method** | `MRPC_API_KEY` + broker **DEMO** login + **investor (read-only) password** (`METARPC_DEMO_ONLY=true`, `METARPC_READ_ONLY=true`). |
-| **Exact terminal creation method** | Single `MT5Service.connect(ConnectOptions)` (`ConnectEx`) with deterministic UUID v5 (`deriveDeterministicTerminalGuid(server, login)`) and `METARPC_TERMINAL_ID` reused across restarts. `MT5Account.openDemoAccount()` is **never** called. |
-| **Estimated total cost** | Public `mrpc.pro` pricing (~$4/terminal/month pay-as-you-go, ~$0.0056/hr, $0 base minimum; optional ~$3/mo Dedicated CID not needed for PoC). A **1-hour PoC** is estimated `< $0.05` (confirm live billing in `mrpc.pro` portal first). |
-| **Maximum test duration** | **60 minutes** (`METARPC_TERMINAL_EXPIRATION_MIN=60`; `0` infinite rejected). |
-| **Terminal expiration behavior** | Auto-expires at 60 minutes if disconnect is missed. |
-| **Reconnect behavior** | Single-owner Redis lock (`MetaRpcTerminalLockService`, fail-closed on Redis outage); bounded retry (`METARPC_MAX_RECONNECT_ATTEMPTS=10`); exponential backoff with `±20%` jitter capped at `METARPC_RECONNECT_MAX_MS` (`30s`); emits `reconnected: true` to backfill via `CandlesService.reconcileSymbolSeries()`. |
-| **Cleanup procedure** | `disconnect(true)` only for a temporary PoC terminal (never deletes a shared pre-existing `METARPC_TERMINAL_ID`); confirm `0` active billable terminals in `mrpc.pro` portal. |
+| Timeframe | Bucket Open (UTC) | Broker Open | City Trader Open | Open Diff | Valid H/L Bounds | `isIncomplete` | City Trader Vol / Broker Vol |
+| --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| `M1` | `2026-12-29T12:36:00Z` | `3590.37` | `3590.37` | `0.00` | `true` | `false` | `55 / 65` |
+| `M5` | `2026-12-29T12:35:00Z` | `3589.82` | `3589.82` | `0.00` | `true` | `false` | `260 / 265` |
+| `M15` | `2026-12-29T12:30:00Z` | `3590.80` | `3590.80` | `0.00` | `true` | `false` | `1060 / 1063` |
+| `M30` | `2026-12-29T12:30:00Z` | `3590.80` | `3590.80` | `0.00` | `true` | `false` | `1061 / 1064` |
+| `H1` | `2026-12-29T12:00:00Z` | `3590.16` | `3590.16` | `0.00` | `true` | `false` | `6124 / 6127` |
+| `H4` | `2026-12-29T10:00:00Z` | `3611.21` | `3611.21` | `0.00` | `true` | `false` | `27091 / 27091` |
+| `D1` | `2026-12-28T22:00:00Z` | `3588.82` | `3588.82` | `0.00` | `true` | `false` | `140961 / 140961` |
 
-## 3. Parity Comparison Table (To Be Populated After Authorized Demo Connectivity)
+*Note: Small live tick-volume differences on M1–H1 reflect ticks arriving between the sequential REST snapshot calls (`~390 ms` apart).*
 
-| Metric | MT5 Terminal Reference | City Trader Backend | Delta / Status |
+### 1.2 Closed Candles (`0.00` OHLC Diff Across All `115/115` Compared Bars)
+
+| Timeframe | Matched Closed Bars | Exact `0.00` O/H/L/C Diff | Non-Zero Price Diffs |
+| --- | ---: | ---: | ---: |
+| `M1` | `19` | `19` | `0` |
+| `M5` | `19` | `19` | `0` |
+| `M15` | `19` | `19` | `0` |
+| `M30` | `19` | `19` | `0` |
+| `H1` | `17` | `17` | `0` |
+| `H4` | `9` | `9` | `0` |
+| `D1` | `13` | `13` | `0` |
+| **Total** | **`115`** | **`115`** | **`0`** |
+
+### 1.3 Live Feed Telemetry & Prior Quote Sample
+
+| Metric | Direct MetaRPC | City Trader Backend | Notes |
 | --- | --- | --- | --- |
-| Account `tradeMode` | `DEMO` (investor password) | `PENDING_DEMO_ACCESS` | `BLOCKED` |
-| Broker server & `utcServerShiftMinutes` | `PENDING_DEMO_ACCESS` | `PENDING_DEMO_ACCESS` | `BLOCKED` |
-| XAUUSD Bid / Ask / Spread | `PENDING_DEMO_ACCESS` | `PENDING_DEMO_ACCESS` | `BLOCKED` |
-| Finalized candles (`M1`–`D1`) | `PENDING_DEMO_ACCESS` | `PENDING_DEMO_ACCESS` | `BLOCKED` |
-| Stale / disconnect transition | Stream stop test | `TESTED_WITH_MOCK` | `BLOCKED` (live) |
-| Reconnect backfill | Stream resume test | `TESTED_WITH_MOCK` | `BLOCKED` (live) |
-| Closed history (`PositionsHistory`) | Sample demo trades | `TESTED_WITH_MOCK` | `BLOCKED` (live) |
-| Observation delivery latency | `PENDING_DEMO_ACCESS` | `PENDING_DEMO_ACCESS` | `BLOCKED` |
+| Account `tradeMode` | `MRPC_ACCOUNT_TRADE_MODE_DEMO` | Verified DEMO | `ACCOUNT_TRADE_MODE=0`; `accountTradeAllowed=true`, `terminalTradeAllowed=true`, `isInvestor` absent (waived for read-only test) |
+| Server / UTC offset | `MetaQuotes-Demo` / `+7200 s` | `MetaQuotes-Demo` / `Etc/GMT-2` | `SERVER_TIMEZONE_SOURCE_LIVE`; Mon–Fri `00:00–23:00` broker time confirmed via `/SymbolInfoSessionQuote` |
+| Earlier quote sample (`12:20:51Z`) | `3590.18 / 3590.33` | `3590.22 / 3590.37` | Spread `0.15` exact; `-845 ms` sample skew (`$0.04` drift across different capture times — not claimed exact simultaneous parity) |
+| Live feed metrics (`12:36:21Z`) | `WS /OnSymbolTick` | Socket.IO `/market` | `quoteAgeMs=127`, `avgFeedLatencyMs=479.06`, `p95FeedLatencyMs=481`, `lateClosedBarTicks=0`, `invalidTicks=0`, `duplicateTicks=1` |
+| Key Levels (`XAUUSD`) | D1 `H=3643.21, L=3581.70` | `PDH=3643.21, PDL=3581.70, MLP=3612.46, DAILY_OPEN=3588.82, CDH=3624.05, CDL=3584.24` | Exact match |
+| Stale / disconnect / reconnect | Not induced live | `TESTED_WITH_MOCK` | Shared cloud terminal intentionally not interrupted |
+| Closed-trade journal sync | `0` closed positions (7d) | `NOT_VERIFIED_LIVE` | `TRADING_ACCOUNT_PROVIDER=MOCK` + memory mode |
 
-## 4. Safety Invariants Confirmed
+## 2. Historical Root Cause Resolved
 
-- `MARKET_DATA_PROVIDER=MOCK` & `TRADING_ACCOUNT_PROVIDER=MOCK` (committed defaults)
-- `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`
-- `METARPC_ENABLED=false`, `METARPC_ALLOW_TERMINAL_CREATION=false`, `METARPC_DEMO_ONLY=true`, `METARPC_READ_ONLY=true`
-- Windows Python MT5 Bridge (`Backend/mt5-bridge/`) preserved untouched (`3/3` tests PASS).
+- Prior run reported `H4` open `3591.27` vs `3611.21`, `D1` open `3591.27` vs `3588.82`, `M5 12:15Z` close `3591.33` vs `3590.58` (`0.75` diff), and `lateClosedBarTicks=846`.
+- Fixed by completing oldest-first `QuoteHistory/Bars` pagination before tail-slicing, computing bar finality from `getBucketCloseTimeMsc(...)`, merging backfill with buffered ticks without overwriting broker opens or double-counting volume, and adding bounded post-close reconciliation (`MARKET_CANDLE_CORRECTED`).
+
+## 3. Safety Invariants Confirmed
+
+- `Backend/api/.env`: `METARPC_ALLOW_TERMINAL_CREATION=false`, `METARPC_DELETE_ON_DISCONNECT=false`, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`.
+- Committed defaults: `MARKET_DATA_PROVIDER=MOCK`, `TRADING_ACCOUNT_PROVIDER=MOCK`, `METARPC_ENABLED=false`, `METARPC_ALLOW_TERMINAL_CREATION=false`, `METARPC_DELETE_ON_DISCONNECT=false`, `METARPC_DEMO_ONLY=true`, `METARPC_READ_ONLY=true`, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`.
+- Zero credentials printed or committed; zero PRs/commits/pushes/deploys performed.

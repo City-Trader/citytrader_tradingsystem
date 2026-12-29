@@ -370,7 +370,7 @@ function renderSignal(signal: SignalDto) {
 - New additive `ConnectionState` values: **`CONNECTING`** and **`UNCONFIGURED`**.
   - UI must display `UNCONFIGURED` when a non-mock provider lacks credentials or SDK license approval — never display `LIVE` or silently substitute `MOCK` prices.
   - UI must display `CONNECTING` until the backend confirms a validated, fresh, non-simulated `DEMO` quote.
-- `GET /api/v1/trading/safety-status` now includes `METARPC` in `providers[]` with `configured: false`, `isSimulated: false`, and `supportsLiveTrading: false` until approved.
+- `GET /api/v1/trading/safety-status` now includes `METARPC` in `providers[]` with `configured: false`, `isSimulated: false`, and `supportsLiveTrading: false` until approved. Option B (`MetaRpcRestReadOnlyAdapter`, official `mt5.mrpc.pro` REST + `WS /OnSymbolTick`) is implemented behind `METARPC_ENABLED=false` (default `MOCK` remains active until live PoC and broker market-data redistribution permission are confirmed).
 - No breaking changes to any existing Phase 1–6 REST endpoints or Socket.IO payloads. `VIP_MEMBER` remains independent of IB verification and broker affiliation.
 
 ### Illustrative Contract Examples (MOCK / Non-Live — NOT Verified Broker Payloads)
@@ -383,3 +383,23 @@ function renderSignal(signal: SignalDto) {
 - **Historical Candle Entry (`M5`):** `{ "time": 1767000000, "open": 3648.0, "high": 3652.0, "low": 3647.0, "close": 3650.0, "volume": 120, "isClosed": true }`
 - **Unavailable Signal (`USER` without `VIP_MEMBER`):** `{ "success": false, "error": { "code": "VIP_MEMBERSHIP_REQUIRED", "message": "Active VIP membership is required to access custom signals." } }`
 - **Confirmed Broker Symbol Spec Shape:** `{ "canonicalSymbol": "XAUUSD", "brokerSymbol": "XAUUSDm", "provider": "METARPC", "digits": 2, "point": "0.01", "tickSize": "0.01", "tickValue": "1.00000", "contractSize": "100.0000", "minLot": "0.0100", "maxLot": "100.0000", "lotStep": "0.0100", "stopsLevelPoints": 10, "freezeLevelPoints": 5, "isMockSpec": false }`
+
+### Phase 6.1 Option B Contract Addendum (`OpenAPI v0.5.2`)
+
+- **Additive `OhlcCandle` fields (all optional):**
+  - `isIncomplete?: boolean` — `true` when a forming bar started mid-interval without broker opening history (display warning; do not treat `open` as authoritative).
+  - `isSeededFromHistory?: boolean` — `true` when the forming bar was seeded from authoritative broker history.
+  - `isReconciled?: boolean` — `true` once a closed bar has been reconciled/confirmed against broker history.
+- **New WebSocket event on `/market`:** `market:candle-corrected`
+  - Payload: `{ symbol, timeframe, source, brokerServer, priceBasis, reason: "BROKER_HISTORY_RECONCILIATION", previous, corrected, diffs, reconciledAt }`
+  - **Frontend requirement:** update the existing Lightweight Charts candle strictly by its original open time (`candle.time`, Unix UTC seconds) rather than appending a duplicate bar. Reconciliation events never re-trigger duplicate signals.
+- **Additive `BrokerAccountDto` fields (all optional):**
+  - `lastMarginLevel?: string | null` — broker margin level percentage string (`null` when margin used is `0`).
+  - `lastPendingOrderCount?: number` — pending order count captured during the latest sync.
+- **Updated endpoint:** `POST /api/v1/journal/import/broker-history`
+  - Body (optional): `{ brokerAccountId?, fromUtc?, toUtc? }`.
+  - Returns `503 BROKER_HISTORY_NOT_AVAILABLE` when `TRADING_ACCOUNT_PROVIDER` is `MOCK` or unconfigured.
+  - When `TRADING_ACCOUNT_PROVIDER=METARPC`, imports closed positions only (never balance/deposit deals), deduplicates by stable `externalTradeId`, and returns `{ status: "EMPTY_HISTORY" | "COMPLETED", provider, brokerServer, accountCurrency, totalPositionsFetched, totalDealsFetched, importedCount, deduplicatedCount, skippedBalanceDeals, skippedInvalidTimestamps }`.
+- **Empty analytics contract:** When `totalTrades === 0`, return `completeness: "EMPTY"`, `winRate: null`, `profitFactor: null`, `expectancy: null`, `trueEquityDrawdown: null`, and zeroed monetary totals. Never mix `isSimulated: true` and `isSimulated: false` records.
+- **Provider availability states:** `UNCONFIGURED`, `CONNECTING`, `LIVE` (only fresh validated non-simulated feed), `DELAYED`, `STALE`, `MOCK` (always simulated — never labeled `LIVE`), `DISCONNECTED`, `MARKET_CLOSED`.
+- **Real vs simulated labeling:** Always inspect `isSimulated` and `provider` on every candle, quote, symbol spec, account, journal entry, and analytics response (`METARPC` uses `isSimulated: false`; `MOCK` uses `isSimulated: true`).

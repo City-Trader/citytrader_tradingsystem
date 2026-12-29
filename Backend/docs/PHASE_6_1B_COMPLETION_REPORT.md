@@ -1,72 +1,64 @@
-# City Trader — Phase 6.1B Completion Report
+# City Trader — Phase 6.1 Final Acceptance Report
 
 ## 1. Executive Summary
 
-Phase 6.1B began with live Gate 0 verification of both real broker connectivity paths:
+Phase 6.1 Option B (`MetaRpcRestReadOnlyAdapter` + `MetaRpcTradingAccountProvider`, zero `@metarpc/nodemt5` SDK installed) has completed all locally verifiable scope on the existing authorized `MetaQuotes-Demo` terminal. **No billable terminals were created or deleted, zero trading endpoints were called, no credentials were printed or committed, no PR/commit/push/merge/deploy was performed, and Phase 7 has not started.**
 
-1. **MetaRPC `NodeMT5` SDK (`@metarpc/nodemt5`):** **`BLOCKED_AWAITING_SDK_LICENSE`** — `https://api.github.com/repos/MetaRPC/NodeMT5` (commit `fe80dbe9ced1fbec16a1c60d3ecd58ee19fde0b2`) still lacks a root `LICENSE` file (`license: null`) despite `package.json` stating `"license": "MIT"`. Per policy, the SDK was **not** installed or vendored.
-2. **Local Windows Python MT5 Bridge (`Backend/mt5-bridge/`):** **`BLOCKED_AWAITING_AUTHORIZED_DEMO_ACCOUNT`** — `mt5.initialize(path="C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe")` returned `(-6, 'Terminal: Authorization failed')`, and no Lirunex terminal is installed locally. No real account data or fake prices were generated.
+> **Acceptance Verdict:** **Conditional / Partial Acceptance — Ready for Owner Decisions & CI Push.**
+> Core live market data (`XAUUSD`, `M1`–`D1`, `WS /OnSymbolTick`, Socket.IO `/market`), forming/closed candle parity, client-side WebSocket reconnect, empty broker-history import, and empty analytics are verified live. Three areas remain genuinely **blocked or pending** outside this host: **non-empty live closed-trade history**, **verified terminal-level read-only restrictions**, **full terminal outage recovery**, and **live PostgreSQL 16 + Redis 7 CI execution**.
 
-All **dependency-independent** Phase 6.1B hardening, tests, and contract documentation were completed locally without installing unapproved packages, starting billable terminals, or committing/pushing changes.
+## 2. Capability Verification Matrix (Explicit Honest Labels)
 
-## 2. Capability Status Matrix
-
-| Capability | Status | Evidence / Blocker |
+| Area | Status | Evidence & Notes |
 | --- | --- | --- |
-| Official `MetaRPC/NodeMT5` SDK install | `BLOCKED` | `BLOCKED_AWAITING_SDK_LICENSE` (missing root `LICENSE` file) |
-| Concrete `metarpc-sdk-readonly.adapter.ts` | `NOT_IMPLEMENTED` | Gated behind SDK license resolution or authorized Option B REST spec |
-| Authorized MetaRPC `DEMO` connectivity | `BLOCKED` | No license approval, billing approval, or out-of-band demo credentials |
-| Authorized Python MT5 Bridge `DEMO` check | `BLOCKED` | Exness terminal returned `(-6, 'Terminal: Authorization failed')` |
-| Read-only `MetaRpcReadOnlyClient` facade | `IMPLEMENTED` | Zero trading / `openDemoAccount` methods exposed |
-| `DEMO`-only / `REAL` & `CONTEST` rejection | `TESTED_WITH_MOCK` | `metarpc-integration.spec.ts` |
-| Terminal creation gate & UUID v5 reuse | `TESTED_WITH_MOCK` | `METARPC_ALLOW_TERMINAL_CREATION=false` default |
-| Distributed Redis lock (fail-closed) | `VERIFIED_WITH_REAL_PROVIDER` | Verified on live Redis 7 in CI run `52491849470` (Phase 6.1A baseline) |
-| Bounded reconnect with jitter | `TESTED_WITH_MOCK` | `METARPC_MAX_RECONNECT_ATTEMPTS=10`, `±20%` jitter, `computeReconnectDelayWithJitter` |
-| Lock ownership loss safe shutdown | `TESTED_WITH_MOCK` | Fake-timer test confirms disconnect + event emission when `renew()` returns `false` |
-| Historical candle OHLC validation & dedupe | `TESTED_WITH_MOCK` | Drops invalid OHLC bounds, deduplicates by UTC open time, skips DST-unsafe bars |
-| DST / midnight / weekend timestamp safety | `TESTED_WITH_MOCK` | Refuses blind current-offset subtraction without explicit `timeUtc` |
-| Overlapping `OPEN_TIME` history & fee normalization | `TESTED_WITH_MOCK` | Excludes `DEAL_TYPE_BALANCE`, single fee deduction via `normalizeTradeNetProfit` |
-| Provider isolation (`MOCK` / `MT5_BRIDGE` / `METARPC`) | `IMPLEMENTED` | `quote:<provider>:<brokerServer>:<symbol>`, `candles:final:<provider>:<brokerServer>:<symbol>:<tf>:<priceBasis>` |
-| Real quote & M1–D1 parity test | `BLOCKED` | Awaiting authorized demo connectivity |
-| OpenAPI `v0.5.1` & Postman (`19` folders) | `IMPLEMENTED` | Zero breaking changes; illustrative examples clearly labeled |
+| Live market data (`XAUUSD`, `M1`–`D1`, WS `/OnSymbolTick`, NestJS `/market`, key levels, indicators) | **`VERIFIED_LIVE`** | Prior verified baseline preserved: `7/7` forming bars `openDiff=0` (`isIncomplete=false`), `115/115` closed bars `0.00` O/H/L/C diff, `lateClosedBarTicks=0`, `quoteAgeMs=127`, real `MetaQuotes-Demo` quote session (`Mon-Fri 00:00-23:00` server time, `Etc/GMT-2`) |
+| Account endpoints (`GET /AccountSummary`, `/OpenedOrders`, `/PositionsHistory`, `/DealsHistory`) | **`ENDPOINT_VERIFIED_READONLY`** | All HTTP `200`; `MRPC_ACCOUNT_TRADE_MODE_DEMO`, `USD`, numeric balance/equity/margin/freeMargin present (redacted), `0` open positions, `0` pending orders, `0` closed positions (7d), `1` balance deposit deal |
+| Account synchronization (`AccountsService` + `MetaRpcTradingAccountProvider` with `marginLevel`, `pendingOrderCount`, ownership `404`, `LIVE` rejection) | **`TESTED_WITH_MOCK`** | Wired end-to-end; `GET /api/v1/accounts/providers/status` verified live (`activeTradingAccountProvider=METARPC`, `configured=true`, `isSimulated=false`, `supportsLiveTrading=false`); unverified `/accounts/connect` gate returned `403 EMAIL_VERIFICATION_REQUIRED` and cross-tenant list returned `0` live; full link+sync with verified email & `marginLevel` passed in `metarpc-account-journal.spec.ts` |
+| Empty broker-history import (`POST /api/v1/journal/import/broker-history`) | **`VERIFIED_LIVE`** | HTTP `200` on `MetaQuotes-Demo`: `status=EMPTY_HISTORY`, `totalPositionsFetched=0`, `totalDealsFetched=1`, `importedCount=0`, **`skippedBalanceDeals=1`**, `skippedInvalidTimestamps=0` (zero fabricated trades) |
+| Non-empty closed-trade history import (incl. partial closes & dedupe) | **`BLOCKED`** (`BLOCKED_NO_CLOSED_HISTORY`) | Existing `MetaQuotes-Demo` account has `0` closed positions; no trades were placed to manufacture history. Full mapping, partial-close IDs, balance exclusion, and repeat-import idempotency are **`TESTED_WITH_MOCK`** in `metarpc-account-journal.spec.ts` |
+| Journal & Analytics — empty state (`GET /api/v1/analytics/overview`) | **`VERIFIED_LIVE`** | HTTP `200`: `completeness=EMPTY`, `source=NONE`, `currency=USD`, `totalClosedTrades=0`, `winRatePercent=null`, `profitFactor=null`, `profitFactorReason=NO_CLOSED_TRADES`, `monetaryExpectancy=null`, `trueEquityDrawdown=null`, `totalNetProfit=0.0000` |
+| Journal & Analytics — non-empty trades (win rate, net P&L, PF, expectancy, drawdown, symbol/period breakdown) | **`TESTED_WITH_MOCK`** | Verified in `metarpc-account-journal.spec.ts` (`totalClosedTrades=2`, `winRatePercent=50.00`, `totalNetProfit=48.3000`, `monetaryExpectancy=24.1500`, `maxRealizedPnlDrawdown=50.7000`, `symbols=2`, daily/weekly/monthly populated) |
+| Client-side WebSocket disconnect & reconnect (`/market`, `market:sync`) | **`VERIFIED_LIVE`** | Leg 1: `16` quotes / `16` candles (`LIVE`, `lastSeq=43`); disconnected client only; Leg 2: `10` quotes / `10` candles, `syncOk=true`, `snapshotRequired=false`, `replayedEvents=6`. `GET /Accounts` `totalCount` stayed **`1 -> 1`**, `connectionSession` stayed **`1 -> 1`**, `startedUtcUnchanged=true`, `lateClosedBarTicks=0` |
+| Full broker-terminal outage recovery & distributed lock failover | **`TESTED_WITH_MOCK`** | Shared cloud terminal was intentionally **not** interrupted; backoff/stale/lock-loss teardown covered in `metarpc-integration.spec.ts` |
+| Terminal-level read-only protection (`TERMINAL_READ_ONLY` / investor password) | **`NOT_VERIFIED`** | Existing terminal reports `accountTradeAllowed=true`, `terminalTradeAllowed=true`, `isInvestor` absent; none of MetaRPC's 80 documented `GET` endpoints reports `TERMINAL_READ_ONLY`. Narrowly scoped testing operated under explicit owner waiver `2` with zero trading RPCs exposed |
+| PostgreSQL 16 + Redis 7 + BullMQ live integration | **`NOT_VERIFIED`** (Pending CI) | Local Docker daemon unavailable; live runs used `memory` mode. `2` Redis-only integration tests skipped locally (projected `132/132` in GitHub Actions CI with mocked broker APIs) |
+| Option A (`MetaRPC/NodeMT5` SDK) | **`BLOCKED`** | Unresolved missing root `LICENSE` file; not installed or vendored |
+| Local Python MT5 Bridge (`Backend/mt5-bridge/`) | **`BLOCKED`** (Live) / **`TESTED_WITH_MOCK`** | `3/3` unit tests PASS; local Exness terminal returns `-6` |
 
-## 3. Branch, Base Commit & Local Changes
+## 3. Code & Contract Updates Completed (`OpenAPI v0.5.2`)
 
-- **Branch:** `feature/phase-6.1b-metarpc-sdk`
-- **Base `develop` commit:** `04a93005f8225801e738178150c9283e047191ca` (PR #15 merge commit)
-- **Dependency changes:** **None** (`package.json`, `pnpm-lock.yaml`, and `Backend/mt5-bridge/` untouched).
-- **Modified / added files (all local, uncommitted):**
-  - `Backend/api/src/broker/providers/metarpc-market-data.provider.ts` (jittered bounded reconnect + OHLC bounds validation + UTC candle dedupe)
-  - `Backend/api/src/config/env.validation.ts`, `Backend/api/src/config/app-config.service.ts`, `.env.example` (`METARPC_MAX_RECONNECT_ATTEMPTS=10`)
-  - `Backend/api/src/broker/metarpc/metarpc-integration.spec.ts` (expanded mock-based tests)
-  - `Backend/docs/PHASE_6_1B_IMPLEMENTATION_PLAN.md`, `Backend/docs/PHASE_6_1B_COMPLETION_REPORT.md`, `Backend/docs/METARPC_INTEGRATION_GUIDE.md`, `Backend/docs/METARPC_COMPARISON_REPORT.md`, `Frontend/FRONTEND_INTEGRATION.md`
-- **Pre-existing unrelated diff preserved:** `Backend/docs/phases/PHASE_4_COMPLETION_REPORT.md` (CRLF-only; untouched).
+- **Account Sync & Margin Level:** [trading-account-provider.interface.ts](../api/src/broker/interfaces/trading-account-provider.interface.ts), [accounts-trading.ts](../shared-types/src/accounts-trading.ts), [metarpc-trading-account.provider.ts](../api/src/broker/providers/metarpc-trading-account.provider.ts), [accounts.service.ts](../api/src/accounts/accounts.service.ts) — added `marginLevel`/`lastMarginLevel`, `lastPendingOrderCount`, lazy read-only `attachExistingTerminal()` (no `POST /ConnectEx`), real `METARPC` status reporting via injected client, read-only `DEMO`-only `connect`/`sync` support (`isSimulated: false`, `tradingEnabled: false`, `demoSimulatedTrading: false`, `LIVE` rejected).
+- **Journal Broker History Import:** [journal.service.ts](../api/src/journal/journal.service.ts), [journal.controller.ts](../api/src/journal/journal.controller.ts) — wired `POST /api/v1/journal/import/broker-history` with validated `ImportBrokerHistoryDto`; returns `503 BROKER_HISTORY_NOT_AVAILABLE` when `MOCK`/unconfigured, and honest `EMPTY_HISTORY` / `COMPLETED` counts when `METARPC` is active (balance/deposit deals skipped, duplicate `externalTradeId` prevented).
+- **Pagination Coverage & Additive Candle Fields:** [market.ts](../shared-types/src/market.ts), [candle-aggregator.ts](../trading-core/src/candle-aggregator.ts), [metarpc-rest-readonly.adapter.ts](../api/src/broker/metarpc/metarpc-rest-readonly.adapter.ts) — added `isSeededFromHistory` on `OhlcCandle` (alongside `isIncomplete` & `isReconciled`) and `getLastHistoryCoverage()` exposing `truncatedByMaxPages` / `complete`.
+- **API & Frontend Contracts:** [swagger.config.ts](../api/src/config/swagger.config.ts) bumped to **`v0.5.2`**, exported [openapi.v1.json](../../Frontend/openapi.v1.json), updated [postman_collection.json](../../Frontend/postman_collection.json) (`Phase 1-6.1`, `19` folders), and updated [FRONTEND_INTEGRATION.md](../../Frontend/FRONTEND_INTEGRATION.md).
 
-## 4. Exact Local Verification Results
+## 4. Exact Local Verification Counts
 
-| Check | Result | Exact Counts / Notes |
+| Check | Result | Exact Observed Result |
 | --- | --- | --- |
-| `prisma validate` & `prisma generate` | PASS | Prisma Client v6.19.3 |
-| `pnpm build` & `pnpm typecheck` & `pnpm lint` | PASS | 4 packages built; 0 errors, 0 warnings |
-| `trading-core` unit tests | PASS | **8/8 suites, 31/31 PASS** (`5.377 s`) |
-| `@bui-help/api` unit tests | PASS | **17/17 suites, 61/61 PASS** (`26.359 s`) |
-| `@bui-help/api` E2E & integration (memory mode) | PASS | **10/10 suites, 16 passed, 2 skipped** (`34.009 s`) |
-| Python MT5 Bridge (`test_bridge.py`) | PASS | **3/3 PASS** (`0.028 s`) |
-| **Combined local total** | **PASS** | **111 passed, 0 failed, 2 skipped** (Redis-only CI tests skipped without local Docker) |
-| OpenAPI & Postman | PASS | `v0.5.1` (`109` paths / `117` ops); `19` folders |
-| Local Docker / live PG16 / live Redis 7 | `BLOCKED` | Docker Desktop unavailable locally; baseline previously verified green on CI `52491849470` / `52494505832` (`04a93005`) |
-| Terminal cost incurred | **\$0.00** | Zero terminals created |
-| Terminal cleanup required | **None** | Zero terminals active |
+| `pnpm.cmd db:validate` | **PASS** | `prisma\schema.prisma is valid` |
+| `pnpm.cmd build` (4 packages) | **PASS** | Prisma Client v6.19.3 + `nest build` |
+| `pnpm.cmd typecheck` | **PASS** | `0` errors |
+| `pnpm.cmd lint` | **PASS** | `0` errors, `0` warnings |
+| `trading-core` unit tests | **PASS** | **8/8 suites, 35/35 PASS** |
+| `@bui-help/api` unit tests | **PASS** | **20/20 suites, 76/76 PASS** (`19/19` existing + `metarpc-account-journal.spec.ts` `4/4`) |
+| `@bui-help/api` E2E & integration (memory mode) | **PASS** | **10/10 suites, 16 passed, 2 skipped** |
+| Python MT5 Bridge (`test_bridge.py`) | **PASS** | **3/3 PASS** (`0.008 s`) |
+| **Combined local total** | **PASS** | **130 passed, 0 failed, 2 skipped** (projected **`132/132`** on PG16 + Redis 7 CI) |
+| `pnpm.cmd openapi:export` | **PASS** | Exported `Frontend/openapi.v1.json` (`v0.5.2`) |
+| `pnpm.cmd audit --prod --audit-level=high` | **PASS** | `No known vulnerabilities found` |
+| Secret scan (`git grep`) | **PASS** | `SECRET_SCAN=CLEAN` |
+| Terminals created / deleted | **0 / 0** | Existing terminal untouched |
 
-## 5. Safety & Stop Conditions Confirmed
+## 5. Safety Invariants Preserved
 
-- `MARKET_DATA_PROVIDER=MOCK`
-- `TRADING_ACCOUNT_PROVIDER=MOCK`
-- `METARPC_ENABLED=false`
-- `METARPC_ALLOW_TERMINAL_CREATION=false`
-- `METARPC_DEMO_ONLY=true`
-- `METARPC_READ_ONLY=true`
-- `GLOBAL_TRADING_ENABLED=false`
-- `LIVE_TRADING_ENABLED=false`
-- `tradeExecution=false`
-- No commits, pushes, merges, deployments, or PR #7 merges performed.
+- Local `Backend/api/.env`: `METARPC_ALLOW_TERMINAL_CREATION=false`, `METARPC_DELETE_ON_DISCONNECT=false`, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`.
+- Committed templates/defaults: `MARKET_DATA_PROVIDER=MOCK`, `TRADING_ACCOUNT_PROVIDER=MOCK`, `METARPC_ENABLED=false`, `METARPC_ALLOW_TERMINAL_CREATION=false`, `METARPC_DELETE_ON_DISCONNECT=false`, `METARPC_DEMO_ONLY=true`, `METARPC_READ_ONLY=true`, `GLOBAL_TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, `tradeExecution=false`.
+
+## 6. Exact Remaining Owner Decisions Needed
+
+1. **Read-only terminal hardening:** Confirm whether to keep the existing terminal strictly for internal read-only PoC use, or replace it with a `MetaQuotes-Demo` terminal launched with the **investor password + `readOnly: true` (`TERMINAL_READ_ONLY`)** so `accountTradeAllowed=false` can be verified directly.
+2. **Non-empty trade-history verification:** Provide an authorized DEMO account that **already** contains closed positions (we will not execute trades to fabricate history), or formally accept `BLOCKED_NO_CLOSED_HISTORY` / `TESTED_WITH_MOCK` for Phase 6.1 sign-off.
+3. **CI Push / PR Approval:** Authorize branching, committing, pushing, and opening a PR targeting `develop` so GitHub Actions verifies the remaining **PostgreSQL 16 + Redis 7 + BullMQ** integration suites (mocking MetaRPC — zero billable terminals in CI).
+4. **Market-data redistribution:** Confirm broker/provider permission before exposing live MetaRPC quotes publicly to City Trader members.
+5. **Phase 7 start:** Explicitly approve closing Phase 6.1 before moving to Phase 7 frontend integration.

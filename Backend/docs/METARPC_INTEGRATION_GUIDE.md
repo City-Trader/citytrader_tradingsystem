@@ -1,10 +1,26 @@
 # City Trader — MetaRPC Integration Guide (Phase 6.1)
 
-> **Status:** Provider-independent architecture implemented locally; **official `@metarpc/nodemt5` SDK NOT installed** pending upstream `LICENSE` discrepancy resolution (`package.json` states `MIT`, repository root has no `LICENSE` file).
+> **Status:** Option B (`MetaRpcRestReadOnlyAdapter`) implemented locally against the official `https://mt5.mrpc.pro/` REST API Console specification (`84` documented endpoints; zero `@metarpc/nodemt5` SDK installed or copied). Live demo PoC remains gated pending explicit owner approval and out-of-band demo credentials.
 
 ## 1. Architecture Overview
 
-Phase 6.1 implements a **server-level shared read-only `METARPC` market data provider** alongside `MOCK` and `MT5_BRIDGE` without installing unapproved SDK code or exposing trading RPCs to controllers, workers, or strategy engines.
+Phase 6.1 implements a **server-level shared read-only `METARPC` market data provider** alongside `MOCK` and `MT5_BRIDGE` using Node 22 native `fetch` + `WebSocket` (zero extra npm dependencies, zero trading RPCs):
+
+### Verified Official MetaRPC REST & WebSocket Endpoints Used (Option B)
+
+| Capability | Official Method & Path | Key Safety Details |
+| --- | --- | --- |
+| Connect | `POST /ConnectEx` | JSON body (no creds in URL), `APIKey` header, sticky **`readOnly: true`** (`TERMINAL_READ_ONLY`), finite `expiration` |
+| Health / State | `GET /CheckConnect`, `GET /ConnectState` | `id` header required |
+| Disconnect | `GET /Disconnect?delete=true\|false` | `delete=true` only for temporary PoC terminal |
+| Account | `GET /AccountSummary` | Conservative `DEMO`-only check; rejects `REAL`, `CONTEST`, `UNKNOWN` |
+| Symbols | `GET /SymbolParamsMany`, `/SymbolSelect`, `/SymbolIsSynchronized` | Discovers broker suffixes, contract specs & stops/freeze levels |
+| Quote Snapshot | `GET /SymbolInfoTick` | Prefers `timeMscUtc` |
+| OHLC History | `GET /QuoteHistory/Bars` | `QH_PERIOD_*` (`M1=1`..`D1=1440`), `fromTimeUtc`/`toTimeUtc`, bounded `nextPageToken` |
+| Live Tick Stream | `WS /OnSymbolTick` | `wss://<host>/OnSymbolTick?id=<guid>&apikey=<key>&symbolNames=<list>` (`apikey` scrubbed from errors) |
+| Positions & History | `GET /OpenedOrders`, `/PositionsHistory`, `/DealsHistory` | `positionOpenTimeFromUtc` overlapping lookback; `BMT5_DEAL_TYPE_BALANCE` excluded |
+
+Zero references to `/OrderSend`, `/OrderModify`, `/OrderClose`, `/OrderCheck`, `/OrderSendWithoutChecks`, or `/DemoAccount/Open`. Empty `MRPC_API_KEY` is rejected **before** any network call (prevents implicit 6-hour trial terminals).
 
 ```text
 NestJS MarketDataService / CandlesService
