@@ -14,6 +14,7 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
   private subClient: Redis;
   private adapterPubClient: Redis | null = null;
   private adapterSubClient: Redis | null = null;
+  private isShuttingDown = false;
 
   constructor(private readonly config: AppConfigService) {
     this.prefix = config.redisKeyPrefix;
@@ -21,7 +22,7 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
       lazyConnect: true,
       maxRetriesPerRequest: 2,
       enableOfflineQueue: false,
-      retryStrategy: (times: number) => Math.min(times * 250, 5000),
+      retryStrategy: (times: number) => (this.isShuttingDown ? null : Math.min(times * 250, 5000)),
     };
 
     this.client = new Redis(config.redisUrl, baseOpts);
@@ -51,6 +52,12 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
       if (this.config.wsEnableRedisAdapter) {
         this.adapterPubClient = this.client.duplicate();
         this.adapterSubClient = this.subClient.duplicate();
+        this.adapterPubClient.on('error', (err) =>
+          this.logger.warn({ err: err.message }, 'Redis adapter pub client error'),
+        );
+        this.adapterSubClient.on('error', (err) =>
+          this.logger.warn({ err: err.message }, 'Redis adapter sub client error'),
+        );
         await Promise.all([this.adapterPubClient.connect(), this.adapterSubClient.connect()]);
       }
       this.logger.log('Connected to Redis (cache + pub/sub).');
@@ -66,6 +73,8 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
   }
 
   public async onModuleDestroy(): Promise<void> {
+    this.isShuttingDown = true;
+    this.handlers.clear();
     const clients = [this.client, this.subClient, this.adapterPubClient, this.adapterSubClient];
     await Promise.allSettled(
       clients.filter((c): c is Redis => c !== null).map((c) => c.quit().catch(() => c.disconnect())),
@@ -74,38 +83,69 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
   }
 
   public async get(key: string): Promise<string | null> {
-    if (this.client.status !== 'ready') {
+    if (this.isShuttingDown || this.client.status !== 'ready') {
       return null;
     }
-    return this.client.get(`${this.prefix}${key}`);
+    try {
+      return await this.client.get(`${this.prefix}${key}`);
+    } catch (error) {
+      if (this.isShuttingDown) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   public async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
-    if (this.client.status !== 'ready') {
+    if (this.isShuttingDown || this.client.status !== 'ready') {
       return;
     }
-    if (ttlSeconds && ttlSeconds > 0) {
-      await this.client.set(`${this.prefix}${key}`, value, 'EX', ttlSeconds);
-    } else {
-      await this.client.set(`${this.prefix}${key}`, value);
+    try {
+      if (ttlSeconds && ttlSeconds > 0) {
+        await this.client.set(`${this.prefix}${key}`, value, 'EX', ttlSeconds);
+      } else {
+        await this.client.set(`${this.prefix}${key}`, value);
+      }
+    } catch (error) {
+      if (this.isShuttingDown) {
+        return;
+      }
+      throw error;
     }
   }
 
   public async del(key: string): Promise<void> {
-    if (this.client.status !== 'ready') {
+    if (this.isShuttingDown || this.client.status !== 'ready') {
       return;
     }
-    await this.client.del(`${this.prefix}${key}`);
+    try {
+      await this.client.del(`${this.prefix}${key}`);
+    } catch (error) {
+      if (this.isShuttingDown) {
+        return;
+      }
+      throw error;
+    }
   }
 
   public async publish(channel: string, payload: string): Promise<void> {
-    if (this.client.status !== 'ready') {
+    if (this.isShuttingDown || this.client.status !== 'ready') {
       return;
     }
-    await this.client.publish(`${this.prefix}${channel}`, payload);
+    try {
+      await this.client.publish(`${this.prefix}${channel}`, payload);
+    } catch (error) {
+      if (this.isShuttingDown) {
+        return;
+      }
+      throw error;
+    }
   }
 
   public async subscribe(channel: string, handler: EventHandler): Promise<void> {
+    if (this.isShuttingDown) {
+      return;
+    }
     let set = this.handlers.get(channel);
     const first = !set;
     if (!set) {
@@ -114,7 +154,14 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
     }
     set.add(handler);
     if (first && this.subClient.status === 'ready') {
-      await this.subClient.subscribe(`${this.prefix}${channel}`);
+      try {
+        await this.subClient.subscribe(`${this.prefix}${channel}`);
+      } catch (error) {
+        if (this.isShuttingDown) {
+          return;
+        }
+        throw error;
+      }
     }
   }
 
@@ -126,8 +173,15 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
     set.delete(handler);
     if (set.size === 0) {
       this.handlers.delete(channel);
-      if (this.subClient.status === 'ready') {
-        await this.subClient.unsubscribe(`${this.prefix}${channel}`);
+      if (!this.isShuttingDown && this.subClient.status === 'ready') {
+        try {
+          await this.subClient.unsubscribe(`${this.prefix}${channel}`);
+        } catch (error) {
+          if (this.isShuttingDown) {
+            return;
+          }
+          throw error;
+        }
       }
     }
   }
@@ -146,11 +200,12 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
   }
 
   public getCommandClient(): Redis | null {
-    return this.client.status === 'ready' ? this.client : null;
+    return !this.isShuttingDown && this.client.status === 'ready' ? this.client : null;
   }
 
   public getRedisAdapterClients(): { pubClient: Redis; subClient: Redis } | null {
     if (
+      !this.isShuttingDown &&
       this.adapterPubClient &&
       this.adapterSubClient &&
       this.adapterPubClient.status === 'ready' &&

@@ -534,7 +534,12 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
 
     if (broadcastIfChanged && prev !== this.currentConnectionState) {
       this.logger.log(`Market feed state transition: ${prev} -> ${this.currentConnectionState}`);
-      void this.bus.publish(MARKET_CHANNELS.status, JSON.stringify(this.getStatusEvent()));
+      void this.bus.publish(MARKET_CHANNELS.status, JSON.stringify(this.getStatusEvent())).catch((err) => {
+        this.logger.debug(
+          { err: err instanceof Error ? err.message : err },
+          'Skipped market status publish during shutdown/disconnect.',
+        );
+      });
     }
   }
 
