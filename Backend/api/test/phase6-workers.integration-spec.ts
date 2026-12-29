@@ -39,7 +39,7 @@ describe('Phase 6: Background Jobs Queue Semantics (integration)', () => {
 
     const failedList = await queues.getFailedJobs(10);
     expect(failedList.length).toBe(1);
-    expect(failedList[0].id).toBe('news:e1:v1:u1:30');
+    expect(failedList[0].id).toBe('news__e1__v1__u1__30');
 
     // Retry succeeds after transient failure clears
     shouldFail = false;

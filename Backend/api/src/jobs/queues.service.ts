@@ -200,13 +200,18 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
     this.memorySchedulers.set(schedulerId, { queue, name: jobName, everyMs });
   }
 
+  private normalizeBullJobId(raw: string): string {
+    return raw.replace(/:/g, '__');
+  }
+
   public async enqueue(
     queue: Phase6QueueName,
     jobName: string,
     data: Record<string, unknown>,
     opts?: { jobId?: string; delayMs?: number; attempts?: number; processImmediatelyInMemory?: boolean },
   ): Promise<{ id: string; deduplicated: boolean }> {
-    const jobId = opts?.jobId ?? `${queue}:${jobName}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const rawJobId = opts?.jobId ?? `${queue}-${jobName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const jobId = this.normalizeBullJobId(rawJobId);
 
     if (this.driver === 'bullmq') {
       const q = this.queues.get(queue);
@@ -218,7 +223,7 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
           HttpStatus.SERVICE_UNAVAILABLE,
         );
       }
-      const existing = opts?.jobId ? await q.getJob(opts.jobId) : null;
+      const existing = opts?.jobId ? await q.getJob(jobId) : null;
       if (existing) {
         return { id: String(existing.id), deduplicated: true };
       }
@@ -232,8 +237,8 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
       return { id: String(added.id), deduplicated: false };
     }
 
-    if (opts?.jobId && this.memoryJobs.has(opts.jobId)) {
-      return { id: opts.jobId, deduplicated: true };
+    if (opts?.jobId && this.memoryJobs.has(jobId)) {
+      return { id: jobId, deduplicated: true };
     }
     const rec: MemoryJobRecord = {
       id: jobId,
@@ -393,6 +398,7 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
   }
 
   public async retryJob(jobId: string, queueHint?: string): Promise<{ queue: Phase6QueueName; id: string }> {
+    const normalizedId = this.normalizeBullJobId(jobId);
     if (this.driver === 'bullmq') {
       const candidates = queueHint
         ? [this.assertAllowedQueue(queueHint)]
@@ -400,16 +406,16 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
       for (const queue of candidates) {
         const q = this.queues.get(queue);
         if (!q) continue;
-        const job = await q.getJob(jobId);
+        const job = await q.getJob(normalizedId);
         if (job) {
           await job.retry();
-          return { queue, id: jobId };
+          return { queue, id: normalizedId };
         }
       }
       throw new AppException(ErrorCode.JOB_NOT_FOUND, `Job "${jobId}" not found.`, HttpStatus.NOT_FOUND);
     }
 
-    const mem = this.memoryJobs.get(jobId);
+    const mem = this.memoryJobs.get(normalizedId);
     if (!mem) {
       throw new AppException(ErrorCode.JOB_NOT_FOUND, `Job "${jobId}" not found.`, HttpStatus.NOT_FOUND);
     }
@@ -444,13 +450,14 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
 
   /** Helper for unit/E2E verification of memory retry semantics. */
   public async cancelJobsByPrefix(queue: Phase6QueueName, prefix: string): Promise<number> {
+    const normalizedPrefix = this.normalizeBullJobId(prefix);
     let removed = 0;
     if (this.driver === 'bullmq') {
       const q = this.queues.get(queue);
       if (!q) return 0;
       const delayed = await q.getDelayed(0, 500);
       for (const job of delayed) {
-        if (String(job.id ?? '').startsWith(prefix)) {
+        if (String(job.id ?? '').startsWith(normalizedPrefix)) {
           await job.remove();
           removed += 1;
         }
@@ -458,7 +465,7 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
       return removed;
     }
     for (const [id, rec] of this.memoryJobs.entries()) {
-      if (rec.queue === queue && id.startsWith(prefix) && (rec.status === 'delayed' || rec.status === 'waiting')) {
+      if (rec.queue === queue && id.startsWith(normalizedPrefix) && (rec.status === 'delayed' || rec.status === 'waiting')) {
         this.memoryJobs.delete(id);
         removed += 1;
       }

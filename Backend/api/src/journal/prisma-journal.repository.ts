@@ -7,6 +7,7 @@ import {
   JournalTradeDirection,
 } from '@bui-help/shared-types';
 import { Injectable } from '@nestjs/common';
+import Decimal from 'decimal.js';
 import { PrismaService } from '../database/prisma.service';
 import {
   CreateJournalEntryInput,
@@ -16,9 +17,14 @@ import {
   UpdateJournalEntryInput,
 } from './journal-repository.interface';
 
-function decStr(v: unknown): string | null {
+function decStr(v: unknown, dp?: number): string | null {
   if (v === null || v === undefined) return null;
-  return String(v);
+  if (dp === undefined) return String(v);
+  try {
+    return new Decimal(String(v)).toFixed(dp);
+  } catch {
+    return String(v);
+  }
 }
 
 function toDto(row: {
@@ -80,11 +86,11 @@ function toDto(row: {
     commission: decStr(row.commission),
     swap: decStr(row.swap),
     otherFees: decStr(row.otherFees),
-    netProfit: decStr(row.netProfit),
+    netProfit: decStr(row.netProfit, 4),
     accountCurrency: row.accountCurrency,
     initialRiskAmount: decStr(row.initialRiskAmount),
     plannedRiskReward: decStr(row.plannedRiskReward),
-    realizedRMultiple: decStr(row.realizedRMultiple),
+    realizedRMultiple: decStr(row.realizedRMultiple, 4),
     strategyId: row.strategyId,
     entryDate: row.entryDate.toISOString(),
     title: row.title,
