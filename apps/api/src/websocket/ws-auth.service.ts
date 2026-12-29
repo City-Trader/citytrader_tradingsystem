@@ -1,40 +1,91 @@
-import { ErrorCode } from '@bui-help/shared-types';
-import { Injectable, Logger } from '@nestjs/common';
-import jwt from 'jsonwebtoken';
+import {
+  ErrorCode,
+  IBVerificationStatus,
+  MarketAccessPolicy,
+  RoleName,
+  UserStatus,
+} from '@bui-help/shared-types';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Socket } from 'socket.io';
+import { TokenService } from '../auth/services/token.service';
+import { AppException } from '../common/exceptions/app.exception';
 import { AppConfigService } from '../config/app-config.service';
+import {
+  IDENTITY_REPOSITORY,
+  IdentityRepository,
+} from '../users/identity-repository.interface';
 
 export interface SocketAuthContext {
   authenticated: boolean;
   isAnonymousMock: boolean;
   userId?: string;
+  sessionId?: string;
+  emailVerified: boolean;
   roles: string[];
-  email?: string;
+  ibStatus?: IBVerificationStatus | 'NONE';
+}
+
+export interface SocketAuthResult {
+  ok: boolean;
+  context?: SocketAuthContext;
+  errorCode?: ErrorCode;
+  message?: string;
 }
 
 @Injectable()
 export class WsAuthService {
   private readonly logger = new Logger(WsAuthService.name);
 
-  constructor(private readonly config: AppConfigService) {}
+  constructor(
+    private readonly config: AppConfigService,
+    private readonly tokenService: TokenService,
+    @Inject(IDENTITY_REPOSITORY) private readonly identityRepo: IdentityRepository,
+  ) {}
 
-  public authenticateMarketSocket(client: Socket): {
-    ok: boolean;
-    context?: SocketAuthContext;
-    errorCode?: ErrorCode;
-    message?: string;
-  } {
+  public async authenticateMarketSocket(client: Socket): Promise<SocketAuthResult> {
     const token = this.extractToken(client);
     if (token) {
-      return this.verifyJwt(token);
+      const auth = await this.verifyTokenAndSession(token);
+      if (!auth.ok || !auth.context) {
+        return auth;
+      }
+      if (this.config.marketAccessPolicy === MarketAccessPolicy.IB_VERIFIED) {
+        const isAdmin =
+          auth.context.roles.includes(RoleName.ADMIN) ||
+          auth.context.roles.includes(RoleName.SUPER_ADMIN);
+        if (!isAdmin) {
+          if (!auth.context.emailVerified) {
+            return {
+              ok: false,
+              errorCode: ErrorCode.EMAIL_VERIFICATION_REQUIRED,
+              message: 'Verify your email address to subscribe to /market.',
+            };
+          }
+          if (
+            auth.context.ibStatus !== IBVerificationStatus.VERIFIED ||
+            !auth.context.roles.includes(RoleName.IB_VERIFIED_MEMBER)
+          ) {
+            return {
+              ok: false,
+              errorCode: ErrorCode.IB_VERIFICATION_REQUIRED,
+              message: 'Verified IB membership is required to access /market.',
+            };
+          }
+        }
+      }
+      return auth;
     }
 
-    if (this.config.wsPublicMockAllowed) {
+    if (
+      this.config.marketAccessPolicy === MarketAccessPolicy.PUBLIC_MOCK &&
+      this.config.wsPublicMockAllowed
+    ) {
       return {
         ok: true,
         context: {
           authenticated: false,
           isAnonymousMock: true,
+          emailVerified: false,
           roles: ['PUBLIC_MOCK'],
         },
       };
@@ -47,12 +98,7 @@ export class WsAuthService {
     };
   }
 
-  public authenticatePrivateSocket(client: Socket): {
-    ok: boolean;
-    context?: SocketAuthContext;
-    errorCode?: ErrorCode;
-    message?: string;
-  } {
+  public async authenticatePrivateSocket(client: Socket): Promise<SocketAuthResult> {
     const token = this.extractToken(client);
     if (!token) {
       return {
@@ -61,7 +107,7 @@ export class WsAuthService {
         message: 'Authentication token is required for private namespaces.',
       };
     }
-    return this.verifyJwt(token);
+    return this.verifyTokenAndSession(token);
   }
 
   private extractToken(client: Socket): string | null {
@@ -76,45 +122,71 @@ export class WsAuthService {
     return null;
   }
 
-  private verifyJwt(token: string): {
-    ok: boolean;
-    context?: SocketAuthContext;
-    errorCode?: ErrorCode;
-    message?: string;
-  } {
+  private async verifyTokenAndSession(token: string): Promise<SocketAuthResult> {
+    let claims;
     try {
-      const payload = jwt.verify(token, this.config.jwtAccessSecret) as jwt.JwtPayload;
-      const userId = typeof payload.sub === 'string' ? payload.sub : undefined;
-      if (!userId) {
-        return {
-          ok: false,
-          errorCode: ErrorCode.UNAUTHORIZED,
-          message: 'Invalid token subject claim.',
-        };
-      }
-      const roles = Array.isArray(payload.roles)
-        ? payload.roles.filter((r): r is string => typeof r === 'string')
-        : [];
-      return {
-        ok: true,
-        context: {
-          authenticated: true,
-          isAnonymousMock: false,
-          userId,
-          roles,
-          email: typeof payload.email === 'string' ? payload.email : undefined,
-        },
-      };
+      claims = this.tokenService.verifyAccessToken(token);
     } catch (err) {
-      this.logger.debug(
-        { err: err instanceof Error ? err.message : 'invalid' },
-        'Rejected WebSocket JWT handshake.',
-      );
+      const msg =
+        err instanceof AppException ? err.message : 'Invalid or expired authentication token.';
+      this.logger.debug({ err: msg }, 'Rejected WebSocket JWT handshake.');
       return {
         ok: false,
         errorCode: ErrorCode.UNAUTHORIZED,
-        message: 'Invalid or expired authentication token.',
+        message: msg,
       };
     }
+
+    const [user, session] = await Promise.all([
+      this.identityRepo.findUserById(claims.sub),
+      this.identityRepo.findSessionById(claims.sid),
+    ]);
+
+    if (!user) {
+      return {
+        ok: false,
+        errorCode: ErrorCode.UNAUTHORIZED,
+        message: 'Account not found.',
+      };
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      return {
+        ok: false,
+        errorCode: ErrorCode.ACCOUNT_DISABLED,
+        message: 'Account is disabled.',
+      };
+    }
+    if (user.tokenVersion !== claims.tv) {
+      return {
+        ok: false,
+        errorCode: ErrorCode.SESSION_REVOKED,
+        message: 'Session has been invalidated. Please reconnect with a fresh access token.',
+      };
+    }
+    if (
+      !session ||
+      session.userId !== user.id ||
+      session.revokedAt !== null ||
+      session.expiresAt <= new Date()
+    ) {
+      return {
+        ok: false,
+        errorCode: ErrorCode.SESSION_REVOKED,
+        message: 'Session has been revoked or expired.',
+      };
+    }
+
+    return {
+      ok: true,
+      context: {
+        authenticated: true,
+        isAnonymousMock: false,
+        userId: user.id,
+        sessionId: session.id,
+        emailVerified: Boolean(user.emailVerifiedAt),
+        roles: [...user.roles],
+        ibStatus: user.ibStatus,
+      },
+    };
   }
 }

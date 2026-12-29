@@ -145,6 +145,10 @@ export class RedisBusService implements CacheAndEventBus, OnModuleInit, OnModule
     }
   }
 
+  public getCommandClient(): Redis | null {
+    return this.client.status === 'ready' ? this.client : null;
+  }
+
   public getRedisAdapterClients(): { pubClient: Redis; subClient: Redis } | null {
     if (
       this.adapterPubClient &&

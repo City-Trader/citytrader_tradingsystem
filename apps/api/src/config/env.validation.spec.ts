@@ -8,9 +8,43 @@ describe('envValidationSchema production guardrails', () => {
     MARKET_STORE_DRIVER: 'prisma',
     CACHE_DRIVER: 'redis',
     MARKET_WS_PUBLIC_MOCK: false,
+    MARKET_ACCESS_POLICY: 'AUTHENTICATED',
+    EMAIL_PROVIDER: 'SMTP',
+    SMTP_HOST: 'smtp.example.com',
+    IB_VERIFICATION_PROVIDER: 'MANUAL',
+    REFRESH_COOKIE_SECURE: true,
     CORS_ORIGINS: 'https://app.buihelp.example',
-    JWT_ACCESS_SECRET: 'a-very-strong-random-production-secret-64-chars-minimum-value!',
+    JWT_ACCESS_SECRET: 'a-very-strong-random-production-access-secret-64-chars-minimum!',
+    JWT_REFRESH_SECRET: 'another-strong-random-production-refresh-secret-64-chars-value!',
   };
+
+  it('rejects insecure Phase 3 settings in production', () => {
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, EMAIL_PROVIDER: 'DEV' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, EMAIL_PROVIDER: 'TEST' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, IB_VERIFICATION_PROVIDER: 'MOCK' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({ ...validProdEnv, MARKET_ACCESS_POLICY: 'PUBLIC_MOCK' }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({
+        ...validProdEnv,
+        JWT_REFRESH_SECRET: validProdEnv.JWT_ACCESS_SECRET,
+      }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({
+        ...validProdEnv,
+        REFRESH_COOKIE_SAME_SITE: 'none',
+        REFRESH_COOKIE_SECURE: false,
+      }).error,
+    ).toBeDefined();
+  });
 
   it('accepts hardened production configuration', () => {
     const { error } = envValidationSchema.validate(validProdEnv);

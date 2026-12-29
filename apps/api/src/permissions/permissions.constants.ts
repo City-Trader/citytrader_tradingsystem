@@ -1,0 +1,42 @@
+import { Permission, RoleName } from '@bui-help/shared-types';
+
+export const ROLE_PERMISSIONS: Readonly<Record<RoleName, readonly Permission[]>> = {
+  [RoleName.USER]: ['market:basic:read', 'ib:submit', 'ib:read:own'],
+  [RoleName.IB_VERIFIED_MEMBER]: [
+    'market:basic:read',
+    'market:member:read',
+    'ib:submit',
+    'ib:read:own',
+  ],
+  [RoleName.ADMIN]: [
+    'market:basic:read',
+    'market:member:read',
+    'ib:read:own',
+    'ib:review',
+    'users:read',
+    'audit:read',
+  ],
+  [RoleName.SUPER_ADMIN]: [
+    'market:basic:read',
+    'market:member:read',
+    'ib:read:own',
+    'ib:review',
+    'users:read',
+    'users:manage',
+    'audit:read',
+    'roles:manage',
+  ],
+};
+
+export function resolvePermissionsForRoles(roles: readonly RoleName[]): Permission[] {
+  const set = new Set<Permission>();
+  for (const role of roles) {
+    const perms = ROLE_PERMISSIONS[role];
+    if (perms) {
+      for (const perm of perms) {
+        set.add(perm);
+      }
+    }
+  }
+  return Array.from(set);
+}

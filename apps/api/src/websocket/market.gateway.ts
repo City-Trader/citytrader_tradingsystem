@@ -8,6 +8,7 @@ import {
   MarketSyncRequest,
   MarketUnsubscribeAck,
   MarketUnsubscribeRequest,
+  MarketAccessPolicy,
   Timeframe,
   WS_EVENTS,
   WS_NAMESPACES,
@@ -24,6 +25,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
+import { AUTH_EVENTS_CHANNEL } from '../auth/guards/auth.guards';
 import { CandlesService } from '../candles/candles.service';
 import { MetricsService } from '../common/metrics/metrics.service';
 import { AppConfigService } from '../config/app-config.service';
@@ -63,25 +65,39 @@ export class MarketGateway
     // Authenticate at handshake level so rejections deliver `connect_error` deterministically
     // across both single-node and Socket.IO Redis adapter deployments.
     server.use((socket, next) => {
-      const auth = this.wsAuth.authenticateMarketSocket(socket);
-      if (!auth.ok) {
-        const err = new Error(auth.message ?? 'Unauthorized connection.') as Error & {
-          data?: { code: string; message: string };
-        };
-        err.data = {
-          code: auth.errorCode ?? ErrorCode.UNAUTHORIZED,
-          message: auth.message ?? 'Unauthorized connection.',
-        };
-        next(err);
-        return;
-      }
-      socket.data.auth = auth.context;
-      next();
+      void this.wsAuth
+        .authenticateMarketSocket(socket)
+        .then((auth) => {
+          if (!auth.ok) {
+            const err = new Error(auth.message ?? 'Unauthorized connection.') as Error & {
+              data?: { code: string; message: string };
+            };
+            err.data = {
+              code: auth.errorCode ?? ErrorCode.UNAUTHORIZED,
+              message: auth.message ?? 'Unauthorized connection.',
+            };
+            next(err);
+            return;
+          }
+          socket.data.auth = auth.context;
+          next();
+        })
+        .catch(() => {
+          const err = new Error('Authentication check failed.') as Error & {
+            data?: { code: string; message: string };
+          };
+          err.data = {
+            code: ErrorCode.UNAUTHORIZED,
+            message: 'Authentication check failed.',
+          };
+          next(err);
+        });
     });
   }
 
   public async onModuleInit(): Promise<void> {
     await this.ensureBusSubscription(MARKET_CHANNELS.status);
+    await this.ensureBusSubscription(AUTH_EVENTS_CHANNEL);
   }
 
   public async onModuleDestroy(): Promise<void> {
@@ -93,12 +109,8 @@ export class MarketGateway
 
   public handleConnection(client: Socket): void {
     if (!client.data.auth) {
-      const auth = this.wsAuth.authenticateMarketSocket(client);
-      if (!auth.ok) {
-        client.disconnect(true);
-        return;
-      }
-      client.data.auth = auth.context;
+      client.disconnect(true);
+      return;
     }
 
     this.clientSubscriptions.set(client.id, new Set());
@@ -347,6 +359,11 @@ export class MarketGateway
       return;
     }
 
+    if (channel === AUTH_EVENTS_CHANNEL) {
+      this.handleAuthEvent(payload as { userId?: string; sessionId?: string; reason?: string });
+      return;
+    }
+
     if (channel === MARKET_CHANNELS.status) {
       this.server.emit(WS_EVENTS.MARKET_STATUS, payload);
       return;
@@ -407,6 +424,35 @@ export class MarketGateway
 
   private candleRoom(symbol: string, timeframe: Timeframe): string {
     return `market:${symbol}:${timeframe}`;
+  }
+
+  private handleAuthEvent(event: { userId?: string; sessionId?: string; reason?: string }): void {
+    if (!this.server || !event.userId) {
+      return;
+    }
+    const isIbRevoked = event.reason === 'IB_VERIFICATION_REVOKED';
+    if (isIbRevoked && this.config.marketAccessPolicy !== MarketAccessPolicy.IB_VERIFIED) {
+      return;
+    }
+    for (const sock of this.server.sockets.values()) {
+      const auth = sock.data.auth as { userId?: string; sessionId?: string } | undefined;
+      if (!auth || auth.userId !== event.userId) {
+        continue;
+      }
+      if (event.sessionId && auth.sessionId !== event.sessionId) {
+        continue;
+      }
+      if (event.reason === 'IB_VERIFICATION_APPROVED') {
+        continue;
+      }
+      sock.emit(WS_EVENTS.MARKET_ERROR, {
+        code: isIbRevoked ? ErrorCode.IB_VERIFICATION_REQUIRED : ErrorCode.SESSION_REVOKED,
+        message: isIbRevoked
+          ? 'Your IB membership was revoked.'
+          : 'Your session has been revoked. Please reconnect with fresh credentials.',
+      });
+      sock.disconnect(true);
+    }
   }
 
   private quoteRoom(symbol: string): string {

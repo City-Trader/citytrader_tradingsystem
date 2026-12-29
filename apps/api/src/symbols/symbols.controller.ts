@@ -1,10 +1,12 @@
 import { SymbolCategory } from '@bui-help/shared-types';
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { MarketAccessGuard } from '../auth/guards/market-access.guard';
 import { withMeta } from '../common/interceptors/response-envelope.interceptor';
 import { SymbolsService } from './symbols.service';
 
 @ApiTags('Market Data')
+@UseGuards(MarketAccessGuard)
 @Controller('symbols')
 export class SymbolsController {
   constructor(private readonly symbolsService: SymbolsService) {}

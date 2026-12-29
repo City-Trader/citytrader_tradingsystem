@@ -1,7 +1,7 @@
 # Default backend repository code ownership.
 * @Sovannykhem
-/docs/openapi.v1.json @Sovannykhem
-/docs/API_CONTRACT.md @Sovannykhem
-/docs/WEBSOCKET_PROTOCOL.md @Sovannykhem
+/docs/Frontend/openapi.v1.json @Sovannykhem
+/docs/Backend/API_CONTRACT.md @Sovannykhem
+/docs/Backend/WEBSOCKET_PROTOCOL.md @Sovannykhem
 /packages/database/prisma/ @Sovannykhem
 /.github/ @Sovannykhem

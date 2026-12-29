@@ -19,7 +19,7 @@ flowchart TB
 ```
 
 - **Why Backend runs separately from Vercel:** Persistent Socket.IO connections, continuous market data ingestion, candle aggregation, BullMQ background workers, and future MT5 connections require long-running processes — never short-lived serverless functions.
-- **Cross-Repo Contract:** Backend publishes versioned `docs/openapi.v1.json` (`pnpm openapi:export`) and `docs/WEBSOCKET_PROTOCOL.md`; `bui-help-frontend` generates TypeScript API types from the OpenAPI contract.
+- **Cross-Repo Contract:** Backend publishes versioned `docs/Frontend/openapi.v1.json` (`pnpm openapi:export`) and `docs/Backend/WEBSOCKET_PROTOCOL.md`; `bui-help-frontend` generates TypeScript API types from the OpenAPI contract.
 
 ## Architectural Style
 

@@ -2,17 +2,26 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AdminModule } from './admin/admin.module';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
 import { BrokerModule } from './broker/broker.module';
 import { CandlesModule } from './candles/candles.module';
 import { CommonModule } from './common/common.module';
 import { RequestIdMiddleware, RequestWithId } from './common/middleware/request-id.middleware';
+import { SharedThrottlerStorage } from './common/throttler/redis-throttler.storage';
 import { AppConfigModule } from './config/app-config.module';
 import { AppConfigService } from './config/app-config.service';
 import { DatabaseModule } from './database/database.module';
+import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
+import { IbVerificationModule } from './ib-verification/ib-verification.module';
 import { MarketDataModule } from './market-data/market-data.module';
+import { PermissionsModule } from './permissions/permissions.module';
+import { CACHE_EVENT_BUS, CacheAndEventBus } from './redis/event-bus.interface';
 import { RedisModule } from './redis/redis.module';
 import { SymbolsModule } from './symbols/symbols.module';
+import { UsersModule } from './users/users.module';
 import { WebsocketModule } from './websocket/websocket.module';
 
 @Module({
@@ -31,12 +40,16 @@ import { WebsocketModule } from './websocket/websocket.module';
               'res.headers["set-cookie"]',
               '*.password',
               '*.passwordHash',
+              '*.currentPassword',
+              '*.newPassword',
               '*.token',
               '*.refreshToken',
+              '*.accessToken',
               '*.secret',
               '*.apiKey',
               '*.brokerPassword',
               '*.encryptedCredentials',
+              '*.smtpPassword',
             ],
             censor: '[REDACTED]',
           },
@@ -46,9 +59,11 @@ import { WebsocketModule } from './websocket/websocket.module';
         },
       }),
     }),
+    RedisModule,
     ThrottlerModule.forRootAsync({
-      inject: [AppConfigService],
-      useFactory: (config: AppConfigService) => ({
+      inject: [AppConfigService, CACHE_EVENT_BUS],
+      useFactory: (config: AppConfigService, bus: CacheAndEventBus) => ({
+        storage: new SharedThrottlerStorage(bus),
         throttlers: [
           {
             ttl: config.throttleTtlMs,
@@ -59,8 +74,14 @@ import { WebsocketModule } from './websocket/websocket.module';
     }),
     CommonModule,
     DatabaseModule,
-    RedisModule,
+    AuditModule,
+    EmailModule,
+    PermissionsModule,
+    UsersModule,
+    AuthModule,
     BrokerModule,
+    IbVerificationModule,
+    AdminModule,
     SymbolsModule,
     CandlesModule,
     MarketDataModule,

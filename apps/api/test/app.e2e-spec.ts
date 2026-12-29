@@ -14,18 +14,23 @@ import {
 } from '@bui-help/shared-types';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { io, Socket } from 'socket.io-client';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { EMAIL_PROVIDER } from '../src/email/email-provider.interface';
+import { TestEmailProvider } from '../src/email/email-providers';
+import { CACHE_EVENT_BUS, CacheAndEventBus } from '../src/redis/event-bus.interface';
 import { ConfiguredIoAdapter } from '../src/websocket/configured-io.adapter';
 
 const TEST_JWT_SECRET =
-  process.env.JWT_ACCESS_SECRET || 'test-e2e-jwt-secret-minimum-32-characters-long';
+  process.env.JWT_ACCESS_SECRET || 'test-e2e-jwt-access-secret-minimum-32-chars-long';
 
 describe('Bui & Help API & WebSocket MVP (e2e)', () => {
   let app: INestApplication;
   let baseUrl: string;
+  let emailProvider: TestEmailProvider;
   const openSockets: Socket[] = [];
 
   function trackSocket(socket: Socket): Socket {
@@ -39,6 +44,7 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    app.use(cookieParser());
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(
       new ValidationPipe({
@@ -51,6 +57,18 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
     app.useWebSocketAdapter(new ConfiguredIoAdapter(app));
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
+    emailProvider = app.get<TestEmailProvider>(EMAIL_PROVIDER);
+
+    const bus = app.get<CacheAndEventBus>(CACHE_EVENT_BUS);
+    if (process.env.NODE_ENV === 'test' && bus.mode === 'redis') {
+      const client = bus.getCommandClient();
+      if (client) {
+        const keys = await client.keys('throttle:*');
+        if (keys.length > 0) {
+          await client.del(...keys);
+        }
+      }
+    }
   });
 
   afterEach(() => {
@@ -232,11 +250,43 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
     });
     expect(unauthErr.data?.code).toBe(ErrorCode.UNAUTHORIZED);
 
-    const validToken = jwt.sign(
-      { sub: 'user-e2e-1', roles: ['USER'], email: 'trader@example.com' },
+    // Register & login a real user with an active session for private namespace check.
+    const email = `ws-e2e-${Date.now()}@example.com`;
+    const password = 'StrongWsPassword123!';
+    await request(baseUrl)
+      .post('/api/v1/auth/register')
+      .send({ fullName: 'WS Tester', email, password })
+      .expect(201);
+    const verifyMsg = emailProvider.getLatestFor(email, 'EMAIL_VERIFICATION');
+    expect(verifyMsg?.testToken).toBeTruthy();
+    await request(baseUrl)
+      .post('/api/v1/auth/email/verify')
+      .send({ token: verifyMsg!.testToken })
+      .expect(200);
+    const loginRes = await request(baseUrl)
+      .post('/api/v1/auth/login')
+      .send({ email, password })
+      .expect(200);
+    const validToken = loginRes.body.data.accessToken as string;
+
+    // Also verify expired/forged JWT is rejected cleanly.
+    const forgedToken = jwt.sign(
+      { sub: 'forged', sid: 'forged-sid', jti: '1', tv: 0, roles: ['USER'] },
       TEST_JWT_SECRET,
-      { expiresIn: '5m' },
+      { expiresIn: -10, issuer: 'bui-help-trading-api', audience: 'bui-help-trading-web' },
     );
+    const expiredSocket = trackSocket(
+      io(`${baseUrl}${WS_NAMESPACES.ACCOUNT}`, {
+        transports: ['websocket'],
+        auth: { token: forgedToken },
+        reconnection: false,
+      }),
+    );
+    const expiredErr = await new Promise<Error & { data?: { code?: string } }>((resolve) => {
+      expiredSocket.once('connect_error', resolve);
+    });
+    expect(expiredErr.data?.code).toBe(ErrorCode.UNAUTHORIZED);
+
     const authPrivate = trackSocket(
       io(`${baseUrl}${WS_NAMESPACES.ACCOUNT}`, {
         transports: ['websocket'],

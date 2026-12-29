@@ -61,13 +61,13 @@ jobs:
       - name: Export & verify OpenAPI contract
         run: |
           pnpm openapi:export
-          test -s docs/openapi.v1.json
+          test -s docs/Frontend/openapi.v1.json
 
       - name: Upload versioned OpenAPI artifact
         uses: actions/upload-artifact@v4
         with:
           name: openapi-contract-v1
-          path: docs/openapi.v1.json
+          path: docs/Frontend/openapi.v1.json
           retention-days: 30
 
   integration:
@@ -108,8 +108,14 @@ jobs:
       CACHE_DRIVER: redis
       MARKET_DATA_PROVIDER: MOCK
       MARKET_WS_PUBLIC_MOCK: "true"
+      MARKET_ACCESS_POLICY: PUBLIC_MOCK
+      EMAIL_PROVIDER: TEST
+      IB_VERIFICATION_PROVIDER: MANUAL
       WS_ENABLE_REDIS_ADAPTER: "true"
-      JWT_ACCESS_SECRET: ci-only-ephemeral-jwt-secret-minimum-32-chars
+      JWT_ACCESS_SECRET: ci-only-ephemeral-jwt-access-secret-min-32-chars
+      JWT_REFRESH_SECRET: ci-only-ephemeral-jwt-refresh-secret-distinct-32
+      JWT_ISSUER: bui-help-trading-api
+      JWT_AUDIENCE: bui-help-trading-web
       GLOBAL_TRADING_ENABLED: "false"
       LIVE_TRADING_ENABLED: "false"
 

@@ -1,4 +1,4 @@
-import { MarketDataProviderType, PriceBasis } from '@bui-help/shared-types';
+import { MarketAccessPolicy, MarketDataProviderType, PriceBasis } from '@bui-help/shared-types';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -49,8 +49,125 @@ export class AppConfigService {
   get jwtAccessSecret(): string {
     return this.config.get<string>(
       'JWT_ACCESS_SECRET',
-      'dev-only-jwt-secret-change-in-production-32chars',
+      'dev-only-jwt-access-secret-change-in-production-32chars',
     );
+  }
+
+  get jwtRefreshSecret(): string {
+    return this.config.get<string>(
+      'JWT_REFRESH_SECRET',
+      'dev-only-jwt-refresh-secret-change-in-production-32chars',
+    );
+  }
+
+  get jwtIssuer(): string {
+    return this.config.get<string>('JWT_ISSUER', 'bui-help-trading-api');
+  }
+
+  get jwtAudience(): string {
+    return this.config.get<string>('JWT_AUDIENCE', 'bui-help-trading-web');
+  }
+
+  get jwtAccessTtl(): string {
+    const explicit = this.config.get<string>('JWT_ACCESS_TTL', '').trim();
+    if (explicit) {
+      return explicit;
+    }
+    return this.config.get<string>('JWT_ACCESS_EXPIRES_IN', '15m');
+  }
+
+  get jwtRefreshTtl(): string {
+    return this.config.get<string>('JWT_REFRESH_TTL', '7d');
+  }
+
+  get frontendUrl(): string {
+    return this.config.get<string>('APP_FRONTEND_URL', 'http://localhost:3000').replace(/\/+$/, '');
+  }
+
+  get refreshCookieName(): string {
+    return this.config.get<string>('REFRESH_COOKIE_NAME', 'buihelp_refresh_token');
+  }
+
+  get refreshCookieSameSite(): 'lax' | 'strict' | 'none' {
+    return this.config.get<'lax' | 'strict' | 'none'>('REFRESH_COOKIE_SAME_SITE', 'lax');
+  }
+
+  get refreshCookieSecure(): boolean {
+    const explicit = this.config.get<boolean | undefined>('REFRESH_COOKIE_SECURE');
+    if (typeof explicit === 'boolean') {
+      return explicit;
+    }
+    return this.nodeEnv === 'production' || this.nodeEnv === 'staging';
+  }
+
+  get refreshCookieDomain(): string | undefined {
+    const val = this.config.get<string>('REFRESH_COOKIE_DOMAIN', '').trim();
+    return val || undefined;
+  }
+
+  get emailProvider(): 'DEV' | 'SMTP' | 'TEST' {
+    return this.config.get<'DEV' | 'SMTP' | 'TEST'>('EMAIL_PROVIDER', 'DEV');
+  }
+
+  get emailTokenTtlMin(): number {
+    return this.config.get<number>('EMAIL_TOKEN_TTL_MIN', 30);
+  }
+
+  get emailResendCooldownSec(): number {
+    return this.config.get<number>('EMAIL_RESEND_COOLDOWN_SEC', 60);
+  }
+
+  get emailMaxAttempts(): number {
+    return this.config.get<number>('EMAIL_MAX_ATTEMPTS', 5);
+  }
+
+  get passwordResetTtlMin(): number {
+    return this.config.get<number>('PASSWORD_RESET_TTL_MIN', 30);
+  }
+
+  get smtpHost(): string {
+    return this.config.get<string>('SMTP_HOST', '');
+  }
+
+  get smtpPort(): number {
+    return this.config.get<number>('SMTP_PORT', 587);
+  }
+
+  get smtpSecure(): boolean {
+    return this.config.get<boolean>('SMTP_SECURE', false);
+  }
+
+  get smtpUser(): string {
+    return this.config.get<string>('SMTP_USER', '');
+  }
+
+  get smtpPassword(): string {
+    return this.config.get<string>('SMTP_PASSWORD', '');
+  }
+
+  get emailFrom(): string {
+    return this.config.get<string>('EMAIL_FROM', 'noreply@buihelp.local');
+  }
+
+  get ibVerificationProvider(): 'MANUAL' | 'LIRUNEX_PARTNER_API' | 'MOCK' {
+    return this.config.get<'MANUAL' | 'LIRUNEX_PARTNER_API' | 'MOCK'>(
+      'IB_VERIFICATION_PROVIDER',
+      'MANUAL',
+    );
+  }
+
+  get ibSubmitRateLimitPerHour(): number {
+    return this.config.get<number>('IB_SUBMIT_RATE_LIMIT_PER_HOUR', 5);
+  }
+
+  get marketAccessPolicy(): MarketAccessPolicy {
+    const explicit = this.config.get<MarketAccessPolicy | undefined>('MARKET_ACCESS_POLICY');
+    if (explicit) {
+      return explicit;
+    }
+    return this.wsPublicMockAllowed
+      ? MarketAccessPolicy.PUBLIC_MOCK
+      : MarketAccessPolicy.AUTHENTICATED;
   }
 
   get marketStoreDriver(): 'prisma' | 'memory' {

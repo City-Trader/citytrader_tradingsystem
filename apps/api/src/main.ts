@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
@@ -18,6 +19,7 @@ async function bootstrap(): Promise<void> {
   const config = app.get(AppConfigService);
 
   // Security headers (allow Swagger assets cleanly only when Swagger is enabled)
+  app.use(cookieParser());
   app.use(
     helmet({
       contentSecurityPolicy: config.swaggerEnabled ? false : undefined,
