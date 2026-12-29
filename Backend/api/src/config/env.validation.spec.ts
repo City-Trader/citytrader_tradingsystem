@@ -35,6 +35,18 @@ describe('envValidationSchema production guardrails', () => {
       }).error,
     ).toBeDefined();
     expect(
+      envValidationSchema.validate({
+        ...validProdEnv,
+        DEMO_SIMULATED_TRADING_ENABLED: true,
+      }).error,
+    ).toBeDefined();
+    expect(
+      envValidationSchema.validate({
+        ...validProdEnv,
+        CREDENTIAL_ENCRYPTION_KEY: 'short-key',
+      }).error,
+    ).toBeDefined();
+    expect(
       envValidationSchema.validate({ ...validProdEnv, MARKET_ACCESS_POLICY: 'PUBLIC_MOCK' }).error,
     ).toBeDefined();
     expect(

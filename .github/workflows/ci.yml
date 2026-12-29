@@ -70,6 +70,22 @@ jobs:
           path: Frontend/openapi.v1.json
           retention-days: 30
 
+  python-bridge:
+    name: Python MT5 Bridge Tests (Read-Only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Python bridge stdlib unit tests
+        working-directory: Backend/mt5-bridge
+        run: python -m unittest -v test_bridge.py
+
   integration:
     name: Integration Tests (PostgreSQL + Redis)
     runs-on: ubuntu-latest
@@ -145,9 +161,9 @@ jobs:
           pnpm db:migrate
           pnpm db:seed
 
-      - name: Verify Phase 4 additive schema & safe strategy seed
+      - name: Verify Phase 4 & Phase 5 additive schema & safe defaults
         run: |
-          node -e "const { PrismaClient } = require('./database'); (async () => { const p = new PrismaClient(); const s = await p.signalStrategyVersion.findUnique({ where: { code_version: { code: 'OWNER_STRATEGY_PLACEHOLDER', version: '0.1.0' } } }); if (!s || s.isActive !== false || s.status !== 'DRAFT' || s.simulationOnly !== true) { throw new Error('Unsafe strategy seed state: ' + JSON.stringify(s)); } const lc = await p.signalLifecycleEvent.count(); const ob = await p.signalOutboxEvent.count(); console.log('Phase 4 DB OK:', { status: s.status, isActive: s.isActive, lc, ob }); await p.\$disconnect(); })().catch((e) => { console.error(e); process.exit(1); });"
+          node -e "const { PrismaClient } = require('./database'); (async () => { const p = new PrismaClient(); const s = await p.signalStrategyVersion.findUnique({ where: { code_version: { code: 'OWNER_STRATEGY_PLACEHOLDER', version: '0.1.0' } } }); if (!s || s.isActive !== false || s.status !== 'DRAFT' || s.simulationOnly !== true) { throw new Error('Unsafe strategy seed state: ' + JSON.stringify(s)); } const lc = await p.signalLifecycleEvent.count(); const ob = await p.signalOutboxEvent.count(); const ba = await p.brokerAccount.count(); const ta = await p.tradeAction.count(); const ps = await p.positionSnapshot.count(); const st = await p.systemSetting.findUnique({ where: { key: 'trading.live_enabled' } }); if (st?.valueJson?.enabled !== false) { throw new Error('Live trading setting must remain false!'); } console.log('Phase 4+5 DB OK:', { status: s.status, isActive: s.isActive, lc, ob, ba, ta, ps, liveEnabled: st?.valueJson?.enabled }); await p.\$disconnect(); })().catch((e) => { console.error(e); process.exit(1); });"
 
       - name: Run E2E tests against live PostgreSQL & Redis
         run: pnpm test:e2e
