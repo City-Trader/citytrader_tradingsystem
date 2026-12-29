@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 
-export const API_CONTRACT_VERSION = '0.5.2';
+export const API_CONTRACT_VERSION = '0.5.3';
 
 export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
@@ -12,7 +12,8 @@ export function createSwaggerDocument(app: INestApplication): OpenAPIObject {
         'Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, ' +
         'Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket, ' +
         'Phase 6 Economic Calendar / News Alerts / BullMQ Workers / Notifications & /notifications WS / Telegram Bot & Linking / Independent VIP_MEMBER Membership / Trading Journal / Analytics, ' +
-        'Phase 6.1A Provider-Independent MetaRPC Foundation [additive METARPC enum & CONNECTING/UNCONFIGURED states; SDK installation & real demo PoC remain BLOCKED]). ' +
+        'Phase 6.1 MetaRPC Option B REST/WS Read-Only DEMO Integration [upstream terminal read-only protection remains NOT_VERIFIED; Python MT5 Bridge preserved], ' +
+        'Phase 7 Backend Integration Support [SUPER_ADMIN-only user role/suspend/reactivate APIs, user-owned NewsAlertRule CRUD, opt-in dev seed accounts, staging hardening]). ' +
         'IB verification is NO LONGER required for City Trader access. Legacy /ib endpoints are deprecated and preserved for historical audit records only. ' +
         'Default local market data and economic calendar sources are SIMULATED MOCK data — never presented as live feeds. ' +
         'Production Buy/Sell strategies remain disabled until owner approval. ' +
