@@ -19,6 +19,7 @@ import jwt from 'jsonwebtoken';
 import { io, Socket } from 'socket.io-client';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { AppConfigService } from '../src/config/app-config.service';
 import { EMAIL_PROVIDER } from '../src/email/email-provider.interface';
 import { TestEmailProvider } from '../src/email/email-providers';
 import { CACHE_EVENT_BUS, CacheAndEventBus } from '../src/redis/event-bus.interface';
@@ -63,9 +64,14 @@ describe('Bui & Help API & WebSocket MVP (e2e)', () => {
     if (process.env.NODE_ENV === 'test' && bus.mode === 'redis') {
       const client = bus.getCommandClient();
       if (client) {
-        const keys = await client.keys('throttle:*');
-        if (keys.length > 0) {
-          await client.del(...keys);
+        const prefix = app.get(AppConfigService).redisKeyPrefix;
+        const [throttleKeys, candleKeys] = await Promise.all([
+          client.keys('throttle:*'),
+          client.keys(`${prefix}candles:final:*`),
+        ]);
+        const allKeys = [...throttleKeys, ...candleKeys];
+        if (allKeys.length > 0) {
+          await client.del(...allKeys);
         }
       }
     }
