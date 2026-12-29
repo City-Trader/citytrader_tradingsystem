@@ -50,7 +50,7 @@ export interface AuditRepository {
 }
 
 const SENSITIVE_KEY_PATTERN =
-  /pass(word)?|token|secret|cookie|authorization|otp|code|hash|credential|api[-_]?key/i;
+  /pass(word)?|investor[-_]?pass(word)?|token|secret|cookie|authorization|otp|code|hash|credential|api[-_]?key|mrpc[-_]?api[-_]?key|terminal[-_]?guid/i;
 
 export function redactAuditMetadata(
   input: Record<string, unknown> | undefined,

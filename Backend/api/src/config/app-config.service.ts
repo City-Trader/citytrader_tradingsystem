@@ -390,6 +390,105 @@ export class AppConfigService {
     return this.config.get<number>('MT5_BRIDGE_RECONNECT_MAX_MS', 30000);
   }
 
+  // Phase 6.1: MetaRPC NodeMT5 (read-only shared demo market data provider; disabled by default)
+  get metarpcEnabled(): boolean {
+    return this.config.get<boolean>('METARPC_ENABLED', false);
+  }
+
+  get metarpcAllowTerminalCreation(): boolean {
+    return this.config.get<boolean>('METARPC_ALLOW_TERMINAL_CREATION', false);
+  }
+
+  get metarpcDemoOnly(): boolean {
+    return this.config.get<boolean>('METARPC_DEMO_ONLY', true);
+  }
+
+  get metarpcReadOnly(): boolean {
+    return this.config.get<boolean>('METARPC_READ_ONLY', true);
+  }
+
+  get mrpcApiKey(): string {
+    return this.config.get<string>('MRPC_API_KEY', '').trim();
+  }
+
+  get metarpcHost(): string {
+    return this.config.get<string>('METARPC_HOST', 'mt5.mrpc.pro').trim();
+  }
+
+  get metarpcPort(): number {
+    return this.config.get<number>('METARPC_PORT', 443);
+  }
+
+  get metarpcTerminalId(): string {
+    return this.config.get<string>('METARPC_TERMINAL_ID', '').trim();
+  }
+
+  get metarpcTerminalExpirationMin(): number {
+    return this.config.get<number>('METARPC_TERMINAL_EXPIRATION_MIN', 60);
+  }
+
+  get metarpcDeleteOnDisconnect(): boolean {
+    return this.config.get<boolean>('METARPC_DELETE_ON_DISCONNECT', false);
+  }
+
+  get metarpcServer(): string {
+    return this.config.get<string>('METARPC_SERVER', '').trim();
+  }
+
+  get metarpcLogin(): string {
+    return this.config.get<string>('METARPC_LOGIN', '').trim();
+  }
+
+  get metarpcInvestorPassword(): string {
+    return this.config.get<string>('METARPC_INVESTOR_PASSWORD', '').trim();
+  }
+
+  get metarpcSymbolMap(): Record<string, string> {
+    const raw = this.config.get<string>('METARPC_SYMBOL_MAP_JSON', '{}').trim();
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      const normalized: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        normalized[k.trim().toUpperCase()] = v.trim();
+      }
+      return normalized;
+    } catch {
+      return {};
+    }
+  }
+
+  get metarpcCallTimeoutMs(): number {
+    return this.config.get<number>('METARPC_CALL_TIMEOUT_MS', 10000);
+  }
+
+  get metarpcReconnectMaxMs(): number {
+    return this.config.get<number>('METARPC_RECONNECT_MAX_MS', 30000);
+  }
+
+  get metarpcLockTtlSec(): number {
+    return this.config.get<number>('METARPC_LOCK_TTL_SEC', 30);
+  }
+
+  get metarpcLockRenewMs(): number {
+    return this.config.get<number>('METARPC_LOCK_RENEW_MS', 10000);
+  }
+
+  get metarpcHistoryMaxLookbackDays(): number {
+    return this.config.get<number>('METARPC_HISTORY_MAX_LOOKBACK_DAYS', 90);
+  }
+
+  get metarpcConfigured(): boolean {
+    return Boolean(
+      this.metarpcEnabled &&
+        this.mrpcApiKey &&
+        this.metarpcHost &&
+        this.metarpcServer &&
+        this.metarpcLogin &&
+        this.metarpcInvestorPassword,
+    );
+  }
+
   get throttleTtlMs(): number {
     return this.config.get<number>('THROTTLE_TTL_MS', 60000);
   }
