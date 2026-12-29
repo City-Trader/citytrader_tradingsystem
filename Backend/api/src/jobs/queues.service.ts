@@ -473,6 +473,34 @@ export class QueuesService implements OnModuleInit, OnModuleDestroy {
     return removed;
   }
 
+  public async cancelJobsMatching(queue: Phase6QueueName, substring: string): Promise<number> {
+    const normalizedSub = this.normalizeBullJobId(substring);
+    let removed = 0;
+    if (this.driver === 'bullmq') {
+      const q = this.queues.get(queue);
+      if (!q) return 0;
+      const [delayed, waiting] = await Promise.all([q.getDelayed(0, 500), q.getWaiting(0, 500)]);
+      for (const job of [...delayed, ...waiting]) {
+        if (String(job.id ?? '').includes(normalizedSub)) {
+          await job.remove();
+          removed += 1;
+        }
+      }
+      return removed;
+    }
+    for (const [id, rec] of this.memoryJobs.entries()) {
+      if (
+        rec.queue === queue &&
+        id.includes(normalizedSub) &&
+        (rec.status === 'delayed' || rec.status === 'waiting')
+      ) {
+        this.memoryJobs.delete(id);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
   public getRegisteredSchedulerIds(): string[] {
     return Array.from(this.memorySchedulers.keys());
   }
