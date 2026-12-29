@@ -3,6 +3,13 @@ import { HttpStatus } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception';
 import { AppConfigService } from '../../config/app-config.service';
 import {
+  MetaRpcRateLimiterMetrics,
+  MetaRpcRateLimiterService,
+  MetaRpcRequestPriority,
+  isProviderThrottleSignal,
+  parseProviderRetryAfterMs,
+} from './metarpc-rate-limiter.service';
+import {
   MetaRpcAccountInfo,
   MetaRpcAttachResult,
   MetaRpcBar,
@@ -56,6 +63,20 @@ const QUOTE_HISTORY_TIMEFRAME_MAP: Record<MetaRpcTimeframeCode, number> = {
 };
 
 const MAX_PAGINATION_PAGES = 20;
+const MAX_THROTTLE_RETRIES = 2;
+
+const CRITICAL_ENDPOINTS = new Set<string>([
+  '/ConnectEx',
+  '/Disconnect',
+  '/CheckConnect',
+  '/ConnectState',
+  '/AccountSummary',
+  '/QuoteHistory/Bars',
+]);
+
+export function classifyMetaRpcEndpointPriority(pathOnly: string): MetaRpcRequestPriority {
+  return CRITICAL_ENDPOINTS.has(pathOnly) ? 'CRITICAL' : 'NORMAL';
+}
 
 function parseEpochSec(raw: unknown): number | undefined {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
@@ -245,9 +266,15 @@ export class MetaRpcRestReadOnlyAdapter implements MetaRpcReadOnlyClient {
     private readonly deps: {
       fetchFn?: MetaRpcFetchFn;
       wsCtor?: MetaRpcWsCtor;
+      rateLimiter?: MetaRpcRateLimiterService;
+      sleepFn?: (ms: number) => Promise<void>;
     } = {},
   ) {
     this.lastServer = config.metarpcServer;
+  }
+
+  public getRateLimiterMetrics(): MetaRpcRateLimiterMetrics | null {
+    return this.deps.rateLimiter ? this.deps.rateLimiter.getMetrics() : null;
   }
 
   public async connect(options: MetaRpcConnectOptions): Promise<boolean> {
@@ -930,6 +957,7 @@ export class MetaRpcRestReadOnlyAdapter implements MetaRpcReadOnlyClient {
       headers?: Record<string, string>;
       body?: Record<string, unknown>;
       requireTerminalId?: boolean;
+      priority?: MetaRpcRequestPriority;
     },
   ): Promise<T> {
     this.assertApiKeyPresent();
@@ -942,6 +970,12 @@ export class MetaRpcRestReadOnlyAdapter implements MetaRpcReadOnlyClient {
       );
     }
 
+    const pathOnly = path.split('?')[0];
+    const priority = opts.priority ?? classifyMetaRpcEndpointPriority(pathOnly);
+    const rlServer = this.lastServer || this.config.metarpcServer || 'unknown';
+    const rlTerminalId =
+      this.terminalId ?? opts.headers?.id ?? this.config.metarpcTerminalId ?? 'unassigned';
+
     const headers: Record<string, string> = {
       Accept: 'application/json',
       APIKey: this.config.mrpcApiKey,
@@ -953,52 +987,127 @@ export class MetaRpcRestReadOnlyAdapter implements MetaRpcReadOnlyClient {
     }
 
     const fetchFn = this.deps.fetchFn ?? fetch;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.config.metarpcCallTimeoutMs);
+    const sleepFn = this.deps.sleepFn ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
 
-    try {
-      const res = await fetchFn(`${this.httpBaseUrl()}${path}`, {
-        method: opts.method,
-        headers,
-        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
-        signal: controller.signal,
-      });
-
-      const rawText = await res.text();
-      if (!res.ok) {
-        throw new AppException(
-          ErrorCode.BROKER_UNAVAILABLE,
-          `MetaRPC REST ${opts.method} ${path.split('?')[0]} failed with HTTP ${res.status}: ${this.scrubSecrets(rawText.slice(0, 300))}`,
-          HttpStatus.SERVICE_UNAVAILABLE,
-          { provider: MarketDataProviderType.METARPC, httpStatus: res.status },
-        );
+    for (let attempt = 0; attempt <= MAX_THROTTLE_RETRIES; attempt += 1) {
+      if (this.deps.rateLimiter) {
+        await this.deps.rateLimiter.acquireSlot({
+          server: rlServer,
+          terminalId: rlTerminalId,
+          endpoint: pathOnly,
+          priority,
+        });
       }
 
-      const parsed = (rawText ? JSON.parse(rawText) : {}) as MrpcReply<T>;
-      if (parsed.error && (parsed.error.errorMessage || parsed.error.errorCode)) {
-        const msg = parsed.error.errorMessage ?? parsed.error.errorCode ?? 'MetaRPC error';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.config.metarpcCallTimeoutMs);
+      const startedAt = Date.now();
+
+      try {
+        const res = await fetchFn(`${this.httpBaseUrl()}${path}`, {
+          method: opts.method,
+          headers,
+          ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+          signal: controller.signal,
+        });
+
+        const rawText = await res.text();
+        this.deps.rateLimiter?.recordLatency(pathOnly, Date.now() - startedAt);
+        const retryAfterHeader =
+          typeof res.headers?.get === 'function' ? res.headers.get('retry-after') : null;
+
+        if (!res.ok) {
+          if (isProviderThrottleSignal(res.status, null, rawText)) {
+            const retryAfterMs = parseProviderRetryAfterMs(retryAfterHeader, rawText, 1500);
+            await this.deps.rateLimiter?.reportProviderThrottle({
+              server: rlServer,
+              terminalId: rlTerminalId,
+              retryAfterMs,
+            });
+            if (attempt < MAX_THROTTLE_RETRIES) {
+              const backoffMs = Math.min(
+                10_000,
+                Math.round(Math.max(retryAfterMs, 500 * (attempt + 1)) * (0.9 + Math.random() * 0.25)),
+              );
+              await sleepFn(backoffMs);
+              continue;
+            }
+            throw new AppException(
+              ErrorCode.RATE_LIMITED,
+              `MetaRPC REST ${opts.method} ${pathOnly} rate-limited (HTTP ${res.status}): ${this.scrubSecrets(rawText.slice(0, 300))}`,
+              HttpStatus.TOO_MANY_REQUESTS,
+              { provider: MarketDataProviderType.METARPC, httpStatus: res.status },
+            );
+          }
+
+          throw new AppException(
+            ErrorCode.BROKER_UNAVAILABLE,
+            `MetaRPC REST ${opts.method} ${pathOnly} failed with HTTP ${res.status}: ${this.scrubSecrets(rawText.slice(0, 300))}`,
+            HttpStatus.SERVICE_UNAVAILABLE,
+            { provider: MarketDataProviderType.METARPC, httpStatus: res.status },
+          );
+        }
+
+        const parsed = (rawText ? JSON.parse(rawText) : {}) as MrpcReply<T>;
+        if (parsed.error && (parsed.error.errorMessage || parsed.error.errorCode)) {
+          const msg = parsed.error.errorMessage ?? parsed.error.errorCode ?? 'MetaRPC error';
+          if (isProviderThrottleSignal(res.status, parsed.error.errorCode, parsed.error.errorMessage)) {
+            const retryAfterMs = parseProviderRetryAfterMs(retryAfterHeader, msg, 1500);
+            await this.deps.rateLimiter?.reportProviderThrottle({
+              server: rlServer,
+              terminalId: rlTerminalId,
+              retryAfterMs,
+            });
+            if (attempt < MAX_THROTTLE_RETRIES) {
+              const backoffMs = Math.min(
+                10_000,
+                Math.round(Math.max(retryAfterMs, 500 * (attempt + 1)) * (0.9 + Math.random() * 0.25)),
+              );
+              await sleepFn(backoffMs);
+              continue;
+            }
+            throw new AppException(
+              ErrorCode.RATE_LIMITED,
+              `MetaRPC rate limit exceeded: ${this.scrubSecrets(msg)}`,
+              HttpStatus.TOO_MANY_REQUESTS,
+              {
+                provider: MarketDataProviderType.METARPC,
+                mrpcErrorCode: parsed.error.errorCode,
+              },
+            );
+          }
+
+          throw new AppException(
+            ErrorCode.BROKER_UNAVAILABLE,
+            `MetaRPC error: ${this.scrubSecrets(msg)}`,
+            HttpStatus.SERVICE_UNAVAILABLE,
+            {
+              provider: MarketDataProviderType.METARPC,
+              mrpcErrorCode: parsed.error.errorCode,
+            },
+          );
+        }
+
+        return parsed.data ?? ({} as T);
+      } catch (err) {
+        if (err instanceof AppException) throw err;
+        this.deps.rateLimiter?.recordLatency(pathOnly, Date.now() - startedAt);
         throw new AppException(
           ErrorCode.BROKER_UNAVAILABLE,
-          `MetaRPC error: ${this.scrubSecrets(msg)}`,
+          `MetaRPC request failed: ${this.scrubSecrets(err instanceof Error ? err.message : String(err))}`,
           HttpStatus.SERVICE_UNAVAILABLE,
-          {
-            provider: MarketDataProviderType.METARPC,
-            mrpcErrorCode: parsed.error.errorCode,
-          },
+          { provider: MarketDataProviderType.METARPC },
         );
+      } finally {
+        clearTimeout(timer);
       }
-
-      return (parsed.data ?? ({} as T));
-    } catch (err) {
-      if (err instanceof AppException) throw err;
-      throw new AppException(
-        ErrorCode.BROKER_UNAVAILABLE,
-        `MetaRPC request failed: ${this.scrubSecrets(err instanceof Error ? err.message : String(err))}`,
-        HttpStatus.SERVICE_UNAVAILABLE,
-        { provider: MarketDataProviderType.METARPC },
-      );
-    } finally {
-      clearTimeout(timer);
     }
+
+    throw new AppException(
+      ErrorCode.RATE_LIMITED,
+      `MetaRPC REST ${opts.method} ${pathOnly} exceeded throttle retry limit.`,
+      HttpStatus.TOO_MANY_REQUESTS,
+      { provider: MarketDataProviderType.METARPC },
+    );
   }
 }

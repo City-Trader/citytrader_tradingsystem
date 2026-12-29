@@ -45,13 +45,21 @@ export class RiskService {
       defaultSpreadPoints: spec.defaultSpreadPoints,
       commissionPerLot: spec.commissionPerLot,
       isMockSpec: spec.isMockSpec,
-      specFreshness: spec.isMockSpec ? 'MOCK' : 'FRESH',
-      updatedAt: new Date().toISOString(),
+      specFreshness: spec.isMockSpec ? 'MOCK' : spec.isStaleSpec ? 'STALE' : 'FRESH',
+      updatedAt: spec.specFetchedAt ?? new Date().toISOString(),
     };
   }
 
   public async estimate(dto: RiskEstimateDto): Promise<RiskEstimateResponseDto> {
     const spec = await this.getSymbolRiskSpec(dto.symbol);
+    if (spec.specFreshness === 'STALE') {
+      throw new AppException(
+        ErrorCode.RISK_SPEC_UNAVAILABLE,
+        `Symbol specifications for '${spec.symbol}' are stale and could not be refreshed from broker; refusing risk calculation.`,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        { symbol: spec.symbol, specFreshness: 'STALE' },
+      );
+    }
     if (!spec.tickSize || !spec.tickValue || !spec.contractSize) {
       throw new AppException(
         ErrorCode.RISK_SPEC_UNAVAILABLE,
