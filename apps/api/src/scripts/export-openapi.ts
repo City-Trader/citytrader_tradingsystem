@@ -9,6 +9,7 @@ async function exportOpenApi(): Promise<void> {
   process.env.MARKET_STORE_DRIVER = 'memory';
   process.env.CACHE_DRIVER = 'memory';
   process.env.MARKET_DATA_PROVIDER = 'MOCK';
+  process.env.EMAIL_PROVIDER = 'TEST';
   process.env.LOG_LEVEL = 'silent';
 
   const { AppModule } = await import('../app.module');
@@ -17,7 +18,7 @@ async function exportOpenApi(): Promise<void> {
   await app.init();
 
   const document = createSwaggerDocument(app);
-  const outPath = resolve(__dirname, '../../../../docs/openapi.v1.json');
+  const outPath = resolve(__dirname, '../../../../docs/frontend-handoff/openapi.v1.json');
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
 

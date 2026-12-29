@@ -33,11 +33,62 @@
 ```
 
 ### Stable Error Codes
-`VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`, `FEED_STALE`, `FEED_DISCONNECTED`, `MARKET_CLOSED`, `INVALID_SYMBOL`, `INVALID_TIMEFRAME`, `INVALID_VOLUME`, `BROKER_UNAVAILABLE`, `PROVIDER_NOT_CONFIGURED`, `NOT_IMPLEMENTED_YET`.
+`VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNAL_ERROR`, `FEED_STALE`, `FEED_DISCONNECTED`, `MARKET_CLOSED`, `INVALID_SYMBOL`, `INVALID_TIMEFRAME`, `INVALID_VOLUME`, `BROKER_UNAVAILABLE`, `PROVIDER_NOT_CONFIGURED`, `SUBSCRIPTION_LIMIT_EXCEEDED`, `NOT_IMPLEMENTED_YET`, `EMAIL_VERIFICATION_REQUIRED`, `VERIFICATION_TOKEN_INVALID`, `VERIFICATION_TOKEN_EXPIRED`, `VERIFICATION_COOLDOWN_ACTIVE`, `VERIFICATION_ATTEMPTS_EXCEEDED`, `ACCOUNT_DISABLED`, `SESSION_REVOKED`, `INVALID_CREDENTIALS`, `EMAIL_ALREADY_REGISTERED`, `IB_VERIFICATION_REQUIRED`, `IB_ALREADY_PENDING`, `INVALID_IB_TRANSITION`, `IB_ACCOUNT_CONFLICT`, `CSRF_ORIGIN_REJECTED`.
 
 ---
 
-## Implemented Endpoints (Phase 1 & Phase 2)
+## Implemented Endpoints (Phase 1, Phase 2 & Phase 3)
+
+**OpenAPI Contract Version:** `0.2.0` (`docs/frontend-handoff/openapi.v1.json`) — all 8 Phase 1–2 paths preserved verbatim.
+
+### Authentication (`/api/v1/auth`)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/auth/register` | Public (throttled) | Register user (`USER` role, unverified email), creates verification challenge |
+| `POST` | `/auth/email/verify` | Public (throttled) | Consume single-use verification token |
+| `POST` | `/auth/email/resend` | Optional JWT / `{ email }` (throttled) | Resend verification email with cooldown; generic unauth response |
+| `POST` | `/auth/login` | Public (throttled) | Argon2id login; returns short-lived JWT access token + HttpOnly refresh cookie |
+| `POST` | `/auth/refresh` | Refresh Cookie + CSRF Origin check | Atomic refresh token rotation with reuse-detection family revocation |
+| `POST` | `/auth/logout` | Refresh Cookie + CSRF Origin check | Revokes current session & clears cookie |
+| `POST` | `/auth/logout-all` | Bearer JWT + CSRF Origin check | Revokes all active sessions & bumps `tokenVersion` |
+| `GET` | `/auth/me` | Bearer JWT | Returns safe user profile, roles, permissions, `ibStatus`, `entitlements` |
+| `POST` | `/auth/forgot-password` | Public (throttled) | Always returns generic `200`; sends hashed single-use reset challenge if eligible |
+| `POST` | `/auth/reset-password` | Public (throttled) | Consumes reset token, updates password, revokes all active sessions |
+| `POST` | `/auth/change-password` | Bearer JWT | Requires `currentPassword`; updates password & revokes all sessions |
+
+### User Profile & Sessions (`/api/v1/users`)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/users/me` | Bearer JWT | Profile + roles + entitlements |
+| `PATCH` | `/users/me` | Bearer JWT | Update `fullName`, `timezone`, `preferredLocale` only (no mass assignment) |
+| `GET` | `/users/me/sessions` | Bearer JWT | List active sessions (`isCurrent` flag) |
+| `DELETE` | `/users/me/sessions/:id` | Bearer JWT | Revoke owned active session (also drops live WS sockets) |
+
+### IB Verification (`/api/v1/ib`)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/ib/verify` | JWT + Verified Email + `ib:submit` | Submit `{ mt5AccountId, brokerServer, email }` (never accepts MT5 password) |
+| `GET` | `/ib/status` | JWT + `ib:read:own` | Latest IB verification record or `{ status: "NONE" }` |
+| `GET` | `/ib/history` | JWT + `ib:read:own` | Full immutable submission & review history for current user |
+
+### Admin Management (`/api/v1/admin`)
+
+All endpoints require `ADMIN` or `SUPER_ADMIN` role + explicit permission.
+
+| Method | Path | Permission | Description |
+| --- | --- | --- | --- |
+| `GET` | `/admin/ib-verifications` | `ib:review` | Paginated list (`page`, `limit`, `status`, `mt5AccountId`, `from`, `to`) |
+| `GET` | `/admin/ib-verifications/:id` | `ib:review` | Verification detail + immutable `reviews` history |
+| `POST` | `/admin/ib-verifications/:id/approve` | `ib:review` | `PENDING → VERIFIED` (`evidenceReference` required); atomically grants `IB_VERIFIED_MEMBER` |
+| `POST` | `/admin/ib-verifications/:id/reject` | `ib:review` | `PENDING → REJECTED` (`reason` required) |
+| `POST` | `/admin/ib-verifications/:id/revoke` | `ib:review` | `VERIFIED → REVOKED` (`reason` required); atomically removes `IB_VERIFIED_MEMBER` |
+| `GET` | `/admin/users` | `users:read` | Paginated safe user list (never hashes/tokens) |
+| `GET` | `/admin/audit-logs` | `audit:read` | Paginated immutable redacted audit trail |
+
+*(Note: Market endpoints below are governed by `MARKET_ACCESS_POLICY`: `PUBLIC_MOCK` only in non-prod with `MOCK` + `MARKET_WS_PUBLIC_MOCK=true`; `AUTHENTICATED` or `IB_VERIFIED` otherwise. IB verification NEVER grants `tradeExecution`.)*
 
 ### System & Observability
 
@@ -216,11 +267,10 @@ Returns real-time market feed health, capability flags, latency metrics, session
 
 ---
 
-## Reserved Contracts (Planned — Phases 3–6)
+## Reserved Contracts (Planned — Phases 4–6)
 
 These endpoints are specified in the technical handoff and **not yet mounted** until their corresponding phase is implemented:
 
-- **Phase 3 — Auth & IB Verification**: `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET /auth/me`, `POST /ib/verify`, `GET /ib/status`, `GET /admin/ib-verifications`, `GET /admin/users`, `GET /admin/audit-logs`.
 - **Phase 4 — Signals & Risk**: `GET /signals`, `GET /signals/:id`, `POST /risk/estimate`.
 - **Phase 5 — MT5 Accounts & Bulk Actions**: `POST /accounts/connect`, `GET /accounts`, `GET /accounts/:id`, `DELETE /accounts/:id`, `GET /accounts/:id/positions`, `GET /accounts/:id/history`, `POST /accounts/:id/bulk-actions/preview`, `POST /accounts/:id/bulk-actions/confirm`, `GET /accounts/:id/bulk-actions/:actionId`.
 - **Phase 6 — News & Journal**: `GET /news`, `GET /news/upcoming`, `GET /journal`, `POST /journal`.

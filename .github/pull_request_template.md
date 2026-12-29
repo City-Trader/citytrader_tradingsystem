@@ -12,7 +12,7 @@
 ## Contract & Cross-Repo Impact (`bui-help-frontend`)
 - [ ] No breaking API / WebSocket changes
 - [ ] Breaking change coordinated with frontend developer
-- [ ] Regenerated `docs/openapi.v1.json` (`pnpm openapi:export`) and updated `docs/API_CONTRACT.md` / `docs/WEBSOCKET_PROTOCOL.md` if applicable
+- [ ] Regenerated `docs/frontend-handoff/openapi.v1.json` (`pnpm openapi:export`) and updated `docs/backend/API_CONTRACT.md` / `docs/backend/WEBSOCKET_PROTOCOL.md` if applicable
 
 ## Security & Safety Checklist
 - [ ] No credentials, API keys, `.env` files, or real broker data committed

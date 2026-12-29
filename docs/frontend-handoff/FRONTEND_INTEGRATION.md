@@ -18,7 +18,7 @@ NEXT_PUBLIC_WS_URL=https://api.example.com
   - `NEXT_PUBLIC_WS_URL=http://localhost:4000`
 - **Swagger UI (non-prod):** `http://localhost:4000/api/docs`
 - **OpenAPI JSON (live):** `http://localhost:4000/api/docs-json`
-- **Versioned OpenAPI artifact (cross-repo):** `docs/openapi.v1.json` (exported by `pnpm openapi:export` and uploaded on every GitHub Actions CI run).
+- **Versioned OpenAPI artifact (cross-repo):** `docs/frontend-handoff/openapi.v1.json` (exported by `pnpm openapi:export` and uploaded on every GitHub Actions CI run).
 
 ### Generating TypeScript API Types in `bui-help-frontend`
 
@@ -35,10 +35,56 @@ The backend allows **only** explicitly configured origins:
 
 Share your exact Vercel project slug/domains with the backend developer so preview and production origins are allowlisted cleanly.
 
-## 2. Authentication Flow
+## 2. Authentication, Cookies & Cross-Origin Vercel Architecture (Phase 3)
 
-- **Phase 2 (current MVP):** `/market` accepts anonymous connections ONLY in non-production when `MARKET_WS_PUBLIC_MOCK=true`. All private namespaces (`/account`, `/signals`, `/notifications`) ALWAYS require a JWT bearer token via `auth: { token: accessToken }`.
-- **Phase 3 (next):** `POST /api/v1/auth/login` will return short-lived JWT access token + HttpOnly rotating refresh cookie (never store passwords or refresh tokens in `localStorage`).
+Recommended production domain layout (placeholders):
+- Frontend (Vercel): `https://app.example.com`
+- Backend (VPS / Railway / Render): `https://api.example.com`
+
+### Token Storage Rules
+- **Access token (`15m` default):** Store in **application memory only** (React state/store/module ref) — never `localStorage`.
+- **Refresh token (`7d` default):** Stored by backend in an **`HttpOnly`, `SameSite`, `Secure` cookie** (`buihelp_refresh_token`, path `/api/v1/auth`). Send `credentials: 'include'` on `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/logout-all`, `/auth/reset-password`, and `/auth/change-password`.
+- **Cross-site Vercel Preview Deployments:** Browsers block or restrict third-party cookies across unrelated domains (`*.vercel.app` ↔ `api.example.com`). Prefer **same-site custom subdomains** (`app.example.com` + `api.example.com`, `SameSite=Lax`) or a **Next.js BFF proxy route** (`/api/proxy/*`) for preview environments — never weaken cookie or CORS security.
+
+### Single-Flight Refresh Coordinator (Prevents Concurrent Refresh Races)
+Because the backend enforces **atomic refresh token rotation with reuse detection**, two parallel tabs/requests calling `/auth/refresh` with the same cookie will revoke the session family. Deduplicate refreshes in the frontend API client:
+
+```ts
+let refreshPromise: Promise<string | null> | null = null;
+
+export async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const body = await res.json();
+        return body.success ? (body.data.accessToken as string) : null;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+```
+
+### Phase 3 REST Flow Summary
+1. `POST /auth/register` `{ fullName, email, password }` → creates `USER` account + sends verification email.
+2. `POST /auth/email/verify` `{ token }` → single-use verification (required before IB submission).
+3. `POST /auth/login` `{ email, password }` → sets HttpOnly refresh cookie, returns `{ accessToken, expiresIn, user }`.
+4. `GET /auth/me` (`Authorization: Bearer <accessToken>`) → user profile, roles, permissions, `ibStatus`, `entitlements` (`tradeExecution` is always `false`).
+5. `POST /ib/verify` `{ mt5AccountId, brokerServer, email }` → **never ask users for MT5 trading passwords**.
+6. `GET /ib/status` & `GET /ib/history` → poll verification status (`PENDING`, `VERIFIED`, `REJECTED`, `REVOKED`).
+7. Admin (`ADMIN` / `SUPER_ADMIN` only): `GET /admin/ib-verifications`, `POST /admin/ib-verifications/:id/{approve,reject,revoke}`, `GET /admin/users`, `GET /admin/audit-logs`.
+8. Socket.IO auth: pass `auth: { token: accessToken }` on `/market` (when `MARKET_ACCESS_POLICY !== 'PUBLIC_MOCK'`) and ALWAYS on `/account`, `/signals`, `/notifications`. On `connect_error` with `err.data.code === 'UNAUTHORIZED'`, run `refreshAccessToken()`, update `socket.auth = { token }`, and call `socket.connect()`.
+
+### Live vs Mock vs Not Yet Implemented
+- **LIVE (Phase 1–3):** Auth, Email verification (`DEV`/`TEST` locally; `SMTP` required in prod), Sessions & refresh rotation, Password reset/change, RBAC, User profile, IB manual submission/review/revocation, Entitlements, Audit logs, Health/Metrics/OpenAPI.
+- **MOCK_ONLY:** Market data feed (`XAUUSD`), historical candles, quotes, optional `MockIBVerificationProvider` (dev/test only).
+- **NOT_IMPLEMENTED (Phases 4–6):** Signal engine, Risk calculator, MT5 account link & bulk TP/SL, Economic calendar, Telegram bot, Trading journal.
 
 ## 3. REST Endpoints for Chart MVP
 

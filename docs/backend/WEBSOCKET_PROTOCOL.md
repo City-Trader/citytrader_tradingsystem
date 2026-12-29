@@ -12,7 +12,9 @@
 | `/signals` | **Mandatory JWT** (even in dev) | Auth gate live; signal streams planned (Phase 4) |
 | `/notifications` | **Mandatory JWT** (even in dev) | Auth gate live; alert streams planned (Phase 6) |
 
-> **Auth Rejection Contract:** Invalid or missing tokens are rejected during the Socket.IO handshake middleware and delivered as a client `connect_error` event with `err.data.code === "UNAUTHORIZED"`.
+> **Auth Rejection Contract (Phase 3 Hardened):** Every JWT passed via `auth: { token }` or `Authorization: Bearer <jwt>` is verified against HS256 signature, `issuer`, `audience`, `expiration`, `sub`, `sid`, `jti`, `tv` **AND** checked live against active non-revoked session state and `User.status === 'ACTIVE'`. Missing/invalid/expired/revoked tokens are rejected at handshake with `connect_error` (`err.data.code` is `UNAUTHORIZED`, `SESSION_REVOKED`, `ACCOUNT_DISABLED`, `EMAIL_VERIFICATION_REQUIRED`, or `IB_VERIFICATION_REQUIRED`).
+>
+> **Live Session & Membership Revocation:** When a user logs out, revokes a session, resets/changes password, or loses `IB_VERIFIED` status (under `MARKET_ACCESS_POLICY=IB_VERIFIED`), the backend publishes on `auth:session-events` (Redis Pub/Sub) and disconnects matching sockets immediately with `market:error`. Clients should refresh their access token via `POST /api/v1/auth/refresh` and reconnect with the fresh token.
 
 ## Connection States
 
