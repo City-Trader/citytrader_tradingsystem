@@ -8,7 +8,7 @@ import {
   MarketDataProviderType,
   TradingSafetyStatusDto,
 } from '@bui-help/shared-types';
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedPrincipal } from '../auth/decorators/auth.decorators';
@@ -17,6 +17,10 @@ import {
   TRADING_ACCOUNT_PROVIDER,
   TradingAccountProvider,
 } from '../broker/interfaces/trading-account-provider.interface';
+import {
+  METARPC_CLIENT_ADAPTER,
+  MetaRpcReadOnlyClient,
+} from '../broker/metarpc/metarpc-client.interface';
 import { MetaRpcTradingAccountProvider } from '../broker/providers/metarpc-trading-account.provider';
 import {
   LirunexTradingAccountProvider,
@@ -42,6 +46,9 @@ export class AccountsService {
   private readonly logger = new Logger(AccountsService.name);
   private sequence = 0;
 
+  private readonly lastMarginLevels = new Map<string, string | null>();
+  private readonly lastPendingCounts = new Map<string, number>();
+
   constructor(
     private readonly config: AppConfigService,
     @Inject(BROKER_ACCOUNT_REPOSITORY) private readonly repo: BrokerAccountRepository,
@@ -50,6 +57,7 @@ export class AccountsService {
     private readonly marketData: MarketDataService,
     private readonly audit: AuditService,
     @Inject(CACHE_EVENT_BUS) private readonly bus: CacheAndEventBus,
+    @Optional() @Inject(METARPC_CLIENT_ADAPTER) private readonly metaRpcClient?: MetaRpcReadOnlyClient,
   ) {}
 
   public getCurrentSequence(): number {
@@ -78,7 +86,9 @@ export class AccountsService {
         new LirunexTradingAccountProvider().getHealth(),
         new MetaApiTradingAccountProvider().getHealth(),
         new MT5BridgeTradingAccountProvider().getHealth(),
-        new MetaRpcTradingAccountProvider(this.config).getHealth(),
+        this.provider.providerType === MarketDataProviderType.METARPC
+          ? this.provider.getHealth()
+          : new MetaRpcTradingAccountProvider(this.config, this.metaRpcClient).getHealth(),
       ],
       disclaimer:
         'Live real-money trading is strictly disabled in Phase 5. Only explicitly labeled SIMULATED MOCK demo accounts may run previewed/confirmed demo actions in non-production.',
@@ -91,7 +101,12 @@ export class AccountsService {
     correlationId: string,
   ): Promise<BrokerAccountDto> {
     const requestedProvider = dto.provider ?? MarketDataProviderType.MOCK;
-    if (requestedProvider !== MarketDataProviderType.MOCK) {
+    const isMetaRpcReadOnlyAllowed =
+      requestedProvider === MarketDataProviderType.METARPC &&
+      this.provider.providerType === MarketDataProviderType.METARPC &&
+      this.config.metarpcEnabled;
+
+    if (requestedProvider !== MarketDataProviderType.MOCK && !isMetaRpcReadOnlyAllowed) {
       await this.audit.log({
         actorUserId: principal.userId,
         actorRole: principal.roles.join(','),
@@ -109,7 +124,7 @@ export class AccountsService {
       );
     }
 
-    if (this.config.isProduction) {
+    if (requestedProvider === MarketDataProviderType.MOCK && this.config.isProduction) {
       throw new AppException(
         ErrorCode.PROVIDER_NOT_CONFIGURED,
         'MOCK simulated broker accounts cannot be connected in production.',
@@ -134,32 +149,46 @@ export class AccountsService {
 
     const accountType = dto.accountType ?? AccountType.DEMO;
     const isLiveType = accountType === AccountType.LIVE || accountType === AccountType.CENT_LIVE;
+    if (isMetaRpcReadOnlyAllowed && isLiveType) {
+      throw new AppException(
+        ErrorCode.LIVE_TRADING_BLOCKED,
+        'Only DEMO/CENT_DEMO accounts may be linked with read-only METARPC in Phase 6.1.',
+        HttpStatus.FORBIDDEN,
+        { provider: requestedProvider },
+      );
+    }
     const isCent =
       accountType === AccountType.CENT_DEMO ||
       accountType === AccountType.CENT_LIVE ||
       dto.currency === 'USC';
     const currency = dto.currency ?? (isCent ? 'USC' : 'USD');
 
-    // Real/LIVE account types are NEVER marked simulated and NEVER allowed trading in Phase 5.
-    const isSimulated = !isLiveType;
+    // Real/LIVE account types and METARPC read-only broker accounts are NEVER marked simulated.
+    const isSimulated = requestedProvider === MarketDataProviderType.MOCK && !isLiveType;
     const demoSimulatedTrading =
       isSimulated && this.config.demoSimulatedTradingEnabled && dto.enableDemoSimulation !== false;
 
     const encrypted = dto.credentialSecret ? this.vault.encrypt(dto.credentialSecret) : null;
     const credentialRef =
-      dto.externalSecretRef?.trim() || `mock://${principal.userId}/${randomUUID()}`;
+      dto.externalSecretRef?.trim() ||
+      (isMetaRpcReadOnlyAllowed
+        ? `metarpc://${principal.userId}/${this.config.metarpcServer}/${dto.accountLogin.trim()}`
+        : `mock://${principal.userId}/${randomUUID()}`);
 
     const created = await this.repo.create({
       userId: principal.userId,
       brokerServerId: server.id,
-      provider: MarketDataProviderType.MOCK,
+      provider: requestedProvider,
       accountLogin: dto.accountLogin.trim(),
       accountLabel: dto.accountLabel?.trim() || null,
       accountType,
       currency,
       isCentAccount: isCent,
       isSimulated,
-      status: isSimulated ? BrokerAccountStatus.CONNECTED : BrokerAccountStatus.PENDING,
+      status:
+        isSimulated || isMetaRpcReadOnlyAllowed
+          ? BrokerAccountStatus.CONNECTED
+          : BrokerAccountStatus.PENDING,
       credentialRef,
       encryptedCredentials: encrypted?.ciphertext ?? null,
       encryptionKeyVersion: encrypted?.keyVersion ?? null,
@@ -185,7 +214,7 @@ export class AccountsService {
       },
     });
 
-    if (isSimulated) {
+    if (isSimulated || isMetaRpcReadOnlyAllowed) {
       return this.syncAccount(principal, created.id, correlationId);
     }
 
@@ -270,7 +299,10 @@ export class AccountsService {
     correlationId: string,
   ): Promise<BrokerAccountDto> {
     const acc = await this.getOwnedRecordOrThrow(accountId, principal.userId);
-    if (!acc.isSimulated) {
+    const isMetaRpcDemo =
+      acc.provider === MarketDataProviderType.METARPC &&
+      (acc.accountType === AccountType.DEMO || acc.accountType === AccountType.CENT_DEMO);
+    if (!acc.isSimulated && !isMetaRpcDemo) {
       // Live/non-simulated accounts cannot pull fake data from MockTradingAccountProvider.
       return this.toDto(acc);
     }
@@ -286,7 +318,7 @@ export class AccountsService {
     const credRef = acc.credentialRef ?? `mock://${acc.userId}/${acc.id}`;
     const quoteHint = this.getQuoteHint();
 
-    const [summary, openPositions, historyItems] = await Promise.all([
+    const [summary, openPositions, pendingOrders, historyItems] = await Promise.all([
       this.provider.getAccountSummary(credRef, {
         accountLogin: acc.accountLogin,
         brokerServer: acc.brokerServerCode,
@@ -299,8 +331,12 @@ export class AccountsService {
         currency: acc.currency,
         quoteHint,
       }),
+      this.provider.getPendingOrders(credRef),
       this.provider.getTradeHistory(credRef),
     ]);
+
+    this.lastMarginLevels.set(acc.id, summary.marginLevel ?? null);
+    this.lastPendingCounts.set(acc.id, pendingOrders.length);
 
     await this.repo.replaceOpenPositions(
       acc.id,
@@ -414,6 +450,12 @@ export class AccountsService {
       lastEquity: record.lastEquity,
       lastMargin: record.lastMargin,
       lastFreeMargin: record.lastFreeMargin,
+      ...(this.lastMarginLevels.has(record.id)
+        ? { lastMarginLevel: this.lastMarginLevels.get(record.id) ?? null }
+        : {}),
+      ...(this.lastPendingCounts.has(record.id)
+        ? { lastPendingOrderCount: this.lastPendingCounts.get(record.id) }
+        : {}),
       lastSyncedAt: record.lastSyncedAt?.toISOString() ?? null,
       lastErrorCode: record.lastErrorCode,
       createdAt: record.createdAt.toISOString(),
