@@ -141,6 +141,7 @@ export function XauusdChart({
         textColor: palette.text,
         fontFamily: 'var(--font-geist), Geist, system-ui, sans-serif',
         fontSize: 12,
+        attributionLogo: false,
       },
       grid: {
         vertLines: { color: palette.grid },

@@ -271,6 +271,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Activity size={14} />
             <span>{GOLD_SYMBOL} only · {FEED_STATUS_META[feedState].label}</span>
           </button>
+          <a
+            href="https://www.tradingview.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={css.footerBtn}
+            style={{ textDecoration: 'none' }}
+          >
+            Charts by TradingView
+          </a>
           <button
             type="button"
             className={css.footerBtn}
