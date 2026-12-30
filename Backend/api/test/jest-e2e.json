@@ -1,0 +1,16 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "testEnvironment": "node",
+  "setupFiles": ["<rootDir>/test/setup-e2e.js"],
+  "testRegex": "test/.*\\.(e2e-spec|integration-spec)\\.ts$",
+  "transform": {
+    "^.+\\.ts$": ["ts-jest", { "tsconfig": "<rootDir>/tsconfig.test.json" }]
+  },
+  "moduleNameMapper": {
+    "^@bui-help/shared-types$": "<rootDir>/../shared-types/src/index.ts",
+    "^@bui-help/trading-core$": "<rootDir>/../trading-core/src/index.ts",
+    "^@bui-help/database$": "<rootDir>/../../database/src/index.ts"
+  },
+  "testTimeout": 20000
+}

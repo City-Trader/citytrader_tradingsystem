@@ -39,7 +39,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: Backend/api/Dockerfile
       target: dev
     container_name: buihelp-api
     restart: unless-stopped
@@ -68,6 +68,39 @@ services:
       retries: 5
       start_period: 30s
     stop_grace_period: 15s
+    networks:
+      - buihelp_net
+
+  # Optional standalone BullMQ background worker (start with: docker compose --profile worker up -d worker)
+  worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: Backend/api/Dockerfile
+      target: production
+    container_name: citytrader-worker
+    restart: unless-stopped
+    command: ["node", "Backend/api/dist/worker.js"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-buihelp}:${POSTGRES_PASSWORD:-buihelp_local_dev_change_me}@postgres:5432/${POSTGRES_DB:-buihelp_trading}?schema=public
+      REDIS_URL: redis://redis:6379
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MARKET_STORE_DRIVER: prisma
+      CACHE_DRIVER: redis
+      ECONOMIC_CALENDAR_PROVIDER: MOCK
+      TELEGRAM_ENABLED: "false"
+      TELEGRAM_DELIVERY_MODE: MOCK
+      GLOBAL_TRADING_ENABLED: "false"
+      LIVE_TRADING_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 20s
     networks:
       - buihelp_net
 

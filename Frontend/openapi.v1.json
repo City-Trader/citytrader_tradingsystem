@@ -1,0 +1,5200 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/users/me": {
+      "get": {
+        "operationId": "UsersController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get current authenticated user profile and entitlements",
+        "tags": [
+          "Users"
+        ]
+      },
+      "patch": {
+        "operationId": "UsersController_updateMe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update safe profile fields (roles/verification cannot be modified)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/me/sessions": {
+      "get": {
+        "operationId": "UsersController_listMySessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active sessions for the current user",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/me/sessions/{id}": {
+      "delete": {
+        "operationId": "UsersController_revokeMySession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke one of the current user active sessions",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "AuthController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Register a new user account (USER role, email unverified)",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/email/verify": {
+      "post": {
+        "operationId": "AuthController_verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Verify email using single-use token",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/email/resend": {
+      "post": {
+        "operationId": "AuthController_resendEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendVerificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Resend email verification link (cooldown enforced)",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Authenticate with email/password; sets HttpOnly refresh cookie",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Rotate HttpOnly refresh cookie and issue new access token",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Revoke current refresh session and clear refresh cookie",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/logout-all": {
+      "post": {
+        "operationId": "AuthController_logoutAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke all active sessions for the current user",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return current authenticated user profile, roles, and entitlements",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "operationId": "AuthController_forgotPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Request password reset email (always returns generic success)",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "operationId": "AuthController_resetPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Reset password using single-use token; revokes all active sessions",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/change-password": {
+      "post": {
+        "operationId": "AuthController_changePassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change password (requires current password); revokes all sessions",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/ib/verify": {
+      "post": {
+        "deprecated": true,
+        "operationId": "IbVerificationController_submit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitIbVerificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "[DEPRECATED] Legacy IB verification submission (no longer required for City Trader access)",
+        "tags": [
+          "IB Verification (Deprecated)"
+        ]
+      }
+    },
+    "/api/v1/ib/status": {
+      "get": {
+        "deprecated": true,
+        "operationId": "IbVerificationController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "[DEPRECATED] Get legacy IB verification status (preserved for historical records)",
+        "tags": [
+          "IB Verification (Deprecated)"
+        ]
+      }
+    },
+    "/api/v1/ib/history": {
+      "get": {
+        "deprecated": true,
+        "operationId": "IbVerificationController_history",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "[DEPRECATED] Get legacy IB verification history (preserved for audit history)",
+        "tags": [
+          "IB Verification (Deprecated)"
+        ]
+      }
+    },
+    "/api/v1/admin/ib-verifications": {
+      "get": {
+        "operationId": "AdminController_listIbVerifications",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "VERIFIED",
+                "REJECTED",
+                "REVOKED"
+              ]
+            }
+          },
+          {
+            "name": "mt5AccountId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "569324144",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List IB verification requests with filters and pagination",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/ib-verifications/{id}": {
+      "get": {
+        "operationId": "AdminController_getIbVerification",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get single IB verification request and immutable review history",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/ib-verifications/{id}/approve": {
+      "post": {
+        "operationId": "AdminController_approveIbVerification",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIbVerificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a PENDING IB verification request (requires evidence reference)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/ib-verifications/{id}/reject": {
+      "post": {
+        "operationId": "AdminController_rejectIbVerification",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectOrRevokeIbDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject a PENDING IB verification request (requires reason)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/ib-verifications/{id}/revoke": {
+      "post": {
+        "operationId": "AdminController_revokeIbVerification",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectOrRevokeIbDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a VERIFIED IB membership and remove entitlements immediately",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "operationId": "AdminController_listUsers",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "VIP_MEMBER",
+                "IB_VERIFIED_MEMBER",
+                "ADMIN",
+                "SUPER_ADMIN"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "SUSPENDED",
+                "DELETED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List registered users (safe fields only, never hashes/tokens)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/roles": {
+      "patch": {
+        "operationId": "AdminController_updateUserRoles",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRolesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace user roles (SUPER_ADMIN only; revokes sessions and disconnects WS on change)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/suspend": {
+      "post": {
+        "operationId": "AdminController_suspendUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend user account (SUPER_ADMIN only; revokes all sessions and disconnects WS)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/reactivate": {
+      "post": {
+        "operationId": "AdminController_reactivateUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended user account (SUPER_ADMIN only; does not restore sessions)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "operationId": "AdminController_listAuditLogs",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actorUserId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetUserId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resourceType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUCCESS",
+                "DENIED",
+                "FAILURE"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read immutable redacted security & operational audit logs",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/membership/me": {
+      "get": {
+        "operationId": "MembershipController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user City Trader VIP membership status & history",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/membership/status": {
+      "get": {
+        "operationId": "MembershipController_getStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user membership & Telegram sync summary",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships": {
+      "get": {
+        "operationId": "MembershipController_adminList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin list all City Trader memberships",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/approve": {
+      "post": {
+        "operationId": "MembershipController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembershipDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin approve VIP membership (email verification required)",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/revoke": {
+      "post": {
+        "operationId": "MembershipController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembershipDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin revoke VIP membership and queue Telegram removal",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/admin/memberships/{id}/resync": {
+      "post": {
+        "operationId": "MembershipController_resync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin trigger Telegram VIP reconciliation",
+        "tags": [
+          "VIP Membership"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authenticated user notifications (user-isolated)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_unreadCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user unread notification count",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/preferences": {
+      "get": {
+        "operationId": "NotificationsController_getPreferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get notification & news alert preferences",
+        "tags": [
+          "Notifications"
+        ]
+      },
+      "patch": {
+        "operationId": "NotificationsController_updatePreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update notification & news alert preferences (marketing opt-in explicit)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "patch": {
+        "operationId": "NotificationsController_markAllRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark all notifications as read for current user",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "patch": {
+        "operationId": "NotificationsController_markRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a single notification as read (ownership enforced)",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/symbols": {
+      "get": {
+        "operationId": "SymbolsController_listSymbols",
+        "parameters": [
+          {
+            "name": "enabled",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "METALS",
+                "FOREX",
+                "INDICES",
+                "CRYPTO"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "List supported symbols and broker-aware specifications",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/symbols/{symbol}": {
+      "get": {
+        "operationId": "SymbolsController_getSymbol",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get specification for a single canonical symbol",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/candles": {
+      "get": {
+        "operationId": "MarketDataController_getCandles",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "query",
+            "description": "Canonical symbol name",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tf",
+            "required": false,
+            "in": "query",
+            "description": "Candle timeframe (alias for `timeframe`)",
+            "schema": {
+              "example": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "description": "Candle timeframe",
+            "schema": {
+              "example": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 500,
+              "example": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive start openTime in Unix seconds (UTC)",
+            "schema": {
+              "example": 1760000100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Exclusive end openTime in Unix seconds (UTC)",
+            "schema": {
+              "example": 1760086500,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historical candles with source metadata."
+          },
+          "400": {
+            "description": "Invalid symbol or timeframe."
+          }
+        },
+        "summary": "Get historical OHLC candles sorted oldest-first (Lightweight Charts format)",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/quotes": {
+      "get": {
+        "operationId": "MarketDataController_getQuotes",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "description": "Single symbol or comma-separated symbols. Omit to return all enabled symbols.",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get latest normalized Bid/Ask quote snapshot(s)",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/market/status": {
+      "get": {
+        "operationId": "MarketDataController_getMarketStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get live market feed status, capabilities, latency metrics, and mock indicator",
+        "tags": [
+          "Market Data"
+        ]
+      }
+    },
+    "/api/v1/key-levels": {
+      "get": {
+        "operationId": "KeyLevelsController_list",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "description": "Optional canonical symbol filter.",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "description": "Source timeframe used to resolve session bars.",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "minPreviousBars",
+            "required": false,
+            "in": "query",
+            "description": "Override minimum closed bars required for previous session completeness.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1440,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List broker-session-aware PDH/PDL/MLP key levels for enabled symbols",
+        "tags": [
+          "Key Levels"
+        ]
+      }
+    },
+    "/api/v1/key-levels/{symbol}": {
+      "get": {
+        "operationId": "KeyLevelsController_getOne",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "description": "Optional canonical symbol filter.",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "description": "Source timeframe used to resolve session bars.",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "minPreviousBars",
+            "required": false,
+            "in": "query",
+            "description": "Override minimum closed bars required for previous session completeness.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1440,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get PDH/PDL/MLP key levels for a single symbol",
+        "tags": [
+          "Key Levels"
+        ]
+      }
+    },
+    "/api/v1/indicators": {
+      "get": {
+        "operationId": "IndicatorsController_list",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "smaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "emaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "atrPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rsiPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rollingPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compute deterministic closed-bar indicators for enabled symbols",
+        "tags": [
+          "Indicators"
+        ]
+      }
+    },
+    "/api/v1/indicators/{symbol}": {
+      "get": {
+        "operationId": "IndicatorsController_getOne",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "M5",
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "smaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "emaPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "atrPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rsiPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 14,
+              "type": "number"
+            }
+          },
+          {
+            "name": "rollingPeriod",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compute deterministic closed-bar indicators for one symbol",
+        "tags": [
+          "Indicators"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies": {
+      "get": {
+        "operationId": "AdminStrategiesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List all versioned strategies and their approval/activation states",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      },
+      "post": {
+        "operationId": "AdminStrategiesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStrategyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new DRAFT strategy version (never auto-activated)",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}": {
+      "get": {
+        "operationId": "AdminStrategiesController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get strategy version details",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/versions": {
+      "post": {
+        "operationId": "AdminStrategiesController_createVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStrategyVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new immutable version for an existing strategy code",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/approve": {
+      "post": {
+        "operationId": "AdminStrategiesController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a DRAFT strategy version (SUPER_ADMIN only)",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/activate": {
+      "post": {
+        "operationId": "AdminStrategiesController_activate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate an approved strategy (refuses unapproved or prod test fixtures)",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/admin/strategies/{id}/disable": {
+      "post": {
+        "operationId": "AdminStrategiesController_disable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Disable a strategy version immediately",
+        "tags": [
+          "Admin - Strategies"
+        ]
+      }
+    },
+    "/api/v1/signals": {
+      "get": {
+        "operationId": "SignalsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "TP1_HIT",
+                "TP2_HIT",
+                "SL_HIT",
+                "EXPIRED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "strategyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC start filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC end filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List paginated signals (requires verified email + VIP_MEMBER role or admin)",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/active": {
+      "get": {
+        "operationId": "SignalsController_active",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "TP1_HIT",
+                "TP2_HIT",
+                "SL_HIT",
+                "EXPIRED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "strategyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC start filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC end filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active non-terminal signals (PENDING, ACTIVE, TP1_HIT)",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/history": {
+      "get": {
+        "operationId": "SignalsController_history",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "XAUUSD",
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "TP1_HIT",
+                "TP2_HIT",
+                "SL_HIT",
+                "EXPIRED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "strategyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC start filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO-8601 UTC end filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List terminal signal history (TP2_HIT, SL_HIT, EXPIRED, CANCELLED)",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/{id}": {
+      "get": {
+        "operationId": "SignalsController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get single signal details",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/signals/{id}/events": {
+      "get": {
+        "operationId": "SignalsController_getEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get immutable ordered lifecycle events for a signal",
+        "tags": [
+          "Signals"
+        ]
+      }
+    },
+    "/api/v1/risk/estimate": {
+      "post": {
+        "operationId": "RiskController_estimate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskEstimateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Broker-aware USD/USC risk & downward-normalized lot estimate (analytics only)",
+        "tags": [
+          "Risk Calculator"
+        ]
+      }
+    },
+    "/api/v1/risk/average-entry": {
+      "post": {
+        "operationId": "RiskController_averageEntry",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AverageEntryRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Weighted average entry price separated by symbol, direction, and contractSize",
+        "tags": [
+          "Risk Calculator"
+        ]
+      }
+    },
+    "/api/v1/risk/symbol-specs/{symbol}": {
+      "get": {
+        "operationId": "RiskController_getSpec",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retrieve broker symbol risk specifications (clearly marked when mock)",
+        "tags": [
+          "Risk Calculator"
+        ]
+      }
+    },
+    "/api/v1/accounts/providers/status": {
+      "get": {
+        "operationId": "AccountsController_getProvidersStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get trading account provider capability & safety status (no secrets).",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/connect": {
+      "post": {
+        "operationId": "AccountsController_connect",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link a simulated DEMO/CENT_DEMO account (MOCK provider). Non-MOCK providers fail with PROVIDER_NOT_CONFIGURED. Live trading remains disabled.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts": {
+      "get": {
+        "operationId": "AccountsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List broker accounts owned by the authenticated user.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}": {
+      "get": {
+        "operationId": "AccountsController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a single owned broker account (strict tenant isolation).",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      },
+      "delete": {
+        "operationId": "AccountsController_disconnect",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Disconnect (soft-delete) an owned broker account and purge stored credentials.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/sync": {
+      "post": {
+        "operationId": "AccountsController_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Synchronize account equity, margin, open positions, and closed history from provider.",
+        "tags": [
+          "Broker Accounts (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/positions": {
+      "get": {
+        "operationId": "PositionsController_getPositions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "side",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "BUY",
+                "SELL"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List open positions, pending orders, and weighted average entry prices for an owned account.",
+        "tags": [
+          "Positions & History (Phase 5)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/exposure": {
+      "get": {
+        "operationId": "PositionsController_getExposure",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compute net/hedged volume, gross notional exposure, margin level %, and per-symbol average entry breakdown.",
+        "tags": [
+          "Positions & History (Phase 5)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/history": {
+      "get": {
+        "operationId": "PositionsController_getHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List paginated closed positions/deals for an owned account.",
+        "tags": [
+          "Positions & History (Phase 5)"
+        ]
+      }
+    },
+    "/api/v1/trading/safety-status": {
+      "get": {
+        "operationId": "TradingController_getSafetyStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return global/live trading safety switches, emergency stop, and provider readiness.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/admin/trading/emergency-disable": {
+      "post": {
+        "operationId": "TradingController_emergencyDisable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyToggleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Immediately halt all simulated and future trade previews/confirmations across instances.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/admin/trading/emergency-clear": {
+      "post": {
+        "operationId": "TradingController_emergencyClear",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyToggleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clear runtime emergency stop (SUPER_ADMIN only). Does NOT enable live trading.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/breakeven-policy/evaluate": {
+      "post": {
+        "operationId": "TradingController_evaluateBreakevenPolicy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateBreakevenPolicyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Evaluate an explicit Auto Breakeven policy against open positions (read-only; never executes trades automatically).",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/preview": {
+      "post": {
+        "operationId": "TradingController_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkActionPreviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Generate an expiring bulk TP/SL or close preview with broker stopsLevel/freezeLevel/lot validation. No order is executed.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/confirm": {
+      "post": {
+        "operationId": "TradingController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkActionConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm and execute a previewed action on a SIMULATED MOCK demo account only. Real/live accounts are strictly blocked.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/{actionId}/cancel": {
+      "post": {
+        "operationId": "TradingController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a previewed bulk trade action before execution.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/{actionId}/reconcile": {
+      "post": {
+        "operationId": "TradingController_reconcile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reconcile an ambiguous (NEEDS_RECONCILIATION) trade action against provider state without blind retry.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions": {
+      "get": {
+        "operationId": "TradingController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List paginated bulk trade actions for an owned account.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}/bulk-actions/{actionId}": {
+      "get": {
+        "operationId": "TradingController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retrieve a specific bulk trade action and per-ticket outcomes.",
+        "tags": [
+          "Bulk Trade Manager (Phase 5 — Demo Simulated Only)"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/status": {
+      "get": {
+        "operationId": "JobsController_getStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inspect BullMQ / background queue backlog and health",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/failed": {
+      "get": {
+        "operationId": "JobsController_getFailed",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List bounded failed background jobs (no raw sensitive payloads)",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{id}/retry": {
+      "post": {
+        "operationId": "JobsController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retry a known failed background job on an approved queue",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{queue}/pause": {
+      "post": {
+        "operationId": "JobsController_pause",
+        "parameters": [
+          {
+            "name": "queue",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pause an approved background queue",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{queue}/resume": {
+      "post": {
+        "operationId": "JobsController_resume",
+        "parameters": [
+          {
+            "name": "queue",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resume an approved background queue",
+        "tags": [
+          "Admin Jobs"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/events": {
+      "get": {
+        "operationId": "EconomicCalendarController_listEvents",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List economic calendar events with bounded filters and pagination",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/upcoming": {
+      "get": {
+        "operationId": "EconomicCalendarController_upcoming",
+        "parameters": [
+          {
+            "name": "currency",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "impact",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List upcoming economic events (static route before :id)",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/status": {
+      "get": {
+        "operationId": "EconomicCalendarController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get economic calendar provider status and freshness",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/events/manual": {
+      "post": {
+        "operationId": "EconomicCalendarController_manualUpsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualCalendarEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Admin manual upsert for authorized economic calendar announcement",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/sync": {
+      "post": {
+        "operationId": "EconomicCalendarController_triggerSync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Trigger bounded economic calendar provider synchronization",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/economic-calendar/events/{id}": {
+      "get": {
+        "operationId": "EconomicCalendarController_getById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get single economic event by ID",
+        "tags": [
+          "Economic Calendar"
+        ]
+      }
+    },
+    "/api/v1/news-alerts/rules": {
+      "get": {
+        "operationId": "NewsAlertsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authenticated user news alert rules (user-isolated)",
+        "tags": [
+          "News Alert Rules"
+        ]
+      },
+      "post": {
+        "operationId": "NewsAlertsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNewsAlertRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a custom economic news alert rule for the current user",
+        "tags": [
+          "News Alert Rules"
+        ]
+      }
+    },
+    "/api/v1/news-alerts/rules/{id}": {
+      "get": {
+        "operationId": "NewsAlertsController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a single owned news alert rule (404 on cross-tenant access)",
+        "tags": [
+          "News Alert Rules"
+        ]
+      },
+      "patch": {
+        "operationId": "NewsAlertsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNewsAlertRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an owned news alert rule and reschedule pending alerts",
+        "tags": [
+          "News Alert Rules"
+        ]
+      },
+      "delete": {
+        "operationId": "NewsAlertsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete an owned news alert rule and cancel its pending jobs",
+        "tags": [
+          "News Alert Rules"
+        ]
+      }
+    },
+    "/api/v1/telegram/link": {
+      "post": {
+        "operationId": "TelegramController_createLink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a short-lived one-time Telegram linking challenge",
+        "tags": [
+          "Telegram"
+        ]
+      },
+      "delete": {
+        "operationId": "TelegramController_unlink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Explicitly unlink Telegram account and revoke pending challenges",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
+    "/api/v1/telegram/status": {
+      "get": {
+        "operationId": "TelegramController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authenticated user Telegram linking & VIP sync status",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
+    "/api/v1/telegram/webhook": {
+      "post": {
+        "operationId": "TelegramController_webhook",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Official Telegram Bot API webhook (secret-token verified, replay-safe)",
+        "tags": [
+          "Telegram"
+        ]
+      }
+    },
+    "/api/v1/journal/entries": {
+      "post": {
+        "operationId": "JournalController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManualJournalEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a manual trading journal entry",
+        "tags": [
+          "Trading Journal"
+        ]
+      },
+      "get": {
+        "operationId": "JournalController_list",
+        "parameters": [
+          {
+            "name": "brokerAccountId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "strategyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authenticated user journal entries with filters",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/preview": {
+      "post": {
+        "operationId": "JournalController_importPreview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsvImportPreviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview CSV trade import with row validation and duplicate detection",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/confirm": {
+      "post": {
+        "operationId": "JournalController_importConfirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsvImportConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirm a previously previewed CSV import job (idempotent)",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/jobs/{id}": {
+      "get": {
+        "operationId": "JournalController_getImportJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inspect status and error report for a CSV import job",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/import/broker-history": {
+      "post": {
+        "operationId": "JournalController_importBrokerHistory",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBrokerHistoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import closed trades from authorized read-only METARPC history (returns 503 when MOCK or unconfigured)",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/export": {
+      "get": {
+        "operationId": "JournalController_exportCsv",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export user journal entries as formula-injection-safe CSV",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/journal/entries/{id}": {
+      "get": {
+        "operationId": "JournalController_getById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a single journal entry (ownership enforced)",
+        "tags": [
+          "Trading Journal"
+        ]
+      },
+      "patch": {
+        "operationId": "JournalController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateJournalEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update journal annotations (imported financial fields remain immutable)",
+        "tags": [
+          "Trading Journal"
+        ]
+      },
+      "delete": {
+        "operationId": "JournalController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a journal entry (ownership enforced)",
+        "tags": [
+          "Trading Journal"
+        ]
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "operationId": "AnalyticsController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Closed-trade performance overview (pure Decimal, empty-state safe)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/pnl-curve": {
+      "get": {
+        "operationId": "AnalyticsController_pnlCurve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cumulative closed-trade realized P&L curve",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/drawdown": {
+      "get": {
+        "operationId": "AnalyticsController_drawdown",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Realized P&L drawdown (true equity drawdown remains null)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/daily": {
+      "get": {
+        "operationId": "AnalyticsController_daily",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Daily closed-trade performance breakdown (UTC)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/weekly": {
+      "get": {
+        "operationId": "AnalyticsController_weekly",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ISO weekly closed-trade performance breakdown (UTC)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/monthly": {
+      "get": {
+        "operationId": "AnalyticsController_monthly",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Monthly closed-trade performance breakdown (UTC)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/symbols": {
+      "get": {
+        "operationId": "AnalyticsController_symbols",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Per-symbol performance breakdown",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/strategies": {
+      "get": {
+        "operationId": "AnalyticsController_strategies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Per-strategy performance breakdown",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/sessions": {
+      "get": {
+        "operationId": "AnalyticsController_sessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Per-session performance breakdown (ASIA / LONDON / NEW_YORK / ROLLOVER)",
+        "tags": [
+          "Trading Analytics"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "operationId": "HealthController_getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Process is running."
+          }
+        },
+        "summary": "Liveness probe",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/ready": {
+      "get": {
+        "operationId": "HealthController_getReady",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service is ready."
+          },
+          "503": {
+            "description": "One or more dependencies are unavailable."
+          }
+        },
+        "summary": "Readiness probe checking database and cache dependencies",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/metrics": {
+      "get": {
+        "operationId": "HealthController_getMetrics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Prometheus text metrics endpoint (internal or token-protected)",
+        "tags": [
+          "System"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "City Trader Trading WebApp API",
+    "description": "Versioned REST API contract for the separate City Trader Next.js/Vercel frontend repository (Phase 1 Foundation, Phase 2 Real-Time Chart MVP, Phase 3 Auth / RBAC / Deprecated Legacy IB Records, Phase 4 Key Levels / Indicators / Strategy Framework / Signals / Risk Calculator, Phase 5 MT5 Account Management / Simulated Demo Bulk TP-SL / Private /account WebSocket, Phase 6 Economic Calendar / News Alerts / BullMQ Workers / Notifications & /notifications WS / Telegram Bot & Linking / Independent VIP_MEMBER Membership / Trading Journal / Analytics, Phase 6.1 MetaRPC Option B REST/WS Read-Only DEMO Integration [upstream terminal read-only protection remains NOT_VERIFIED; Python MT5 Bridge preserved], Phase 7 Backend Integration Support [SUPER_ADMIN-only user role/suspend/reactivate APIs, user-owned NewsAlertRule CRUD, opt-in dev seed accounts, staging hardening]). IB verification is NO LONGER required for City Trader access. Legacy /ib endpoints are deprecated and preserved for historical audit records only. Default local market data and economic calendar sources are SIMULATED MOCK data — never presented as live feeds. Production Buy/Sell strategies remain disabled until owner approval. Global trading and live trading remain disabled.",
+    "version": "0.5.3",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "description": "Local Development"
+    },
+    {
+      "url": "https://staging-api.example.com",
+      "description": "Staging (placeholder domain)"
+    },
+    {
+      "url": "https://api.example.com",
+      "description": "Production (placeholder domain)"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "buihelp_refresh_token"
+      }
+    },
+    "schemas": {
+      "UpdateProfileDto": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "example": "Sokha Trader",
+            "maxLength": 120
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Phnom_Penh",
+            "maxLength": 64
+          },
+          "preferredLocale": {
+            "type": "string",
+            "example": "km",
+            "maxLength": 16
+          }
+        }
+      },
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "example": "Example User"
+          },
+          "email": {
+            "type": "string",
+            "example": "user@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "ExamplePassword123!"
+          }
+        },
+        "required": [
+          "fullName",
+          "email",
+          "password"
+        ]
+      },
+      "VerifyEmailDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Single-use email verification token received by email"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ResendVerificationDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "user@example.com",
+            "description": "Required when calling unauthenticated; ignored when authenticated."
+          }
+        }
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "user@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "ExamplePassword123!"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "ForgotPasswordDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "user@example.com"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "ResetPasswordDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Single-use password reset token received by email"
+          },
+          "newPassword": {
+            "type": "string",
+            "example": "NewStrongPassword123!"
+          }
+        },
+        "required": [
+          "token",
+          "newPassword"
+        ]
+      },
+      "ChangePasswordDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "example": "NewStrongPassword123!"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
+      },
+      "SubmitIbVerificationDto": {
+        "type": "object",
+        "properties": {
+          "mt5AccountId": {
+            "type": "string",
+            "example": "569324144",
+            "description": "MT5 account login ID (string, no broker-specific fixed length assumption)"
+          },
+          "brokerServer": {
+            "type": "string",
+            "example": "Example-MT5-Server"
+          },
+          "email": {
+            "type": "string",
+            "example": "user@example.com"
+          }
+        },
+        "required": [
+          "mt5AccountId",
+          "brokerServer",
+          "email"
+        ]
+      },
+      "Object": {
+        "type": "object",
+        "properties": {}
+      },
+      "ApproveIbVerificationDto": {
+        "type": "object",
+        "properties": {
+          "evidenceReference": {
+            "type": "string",
+            "example": "IB-PORTAL-REF-2026-001",
+            "description": "Reference to verified broker/IB report or documentary evidence"
+          },
+          "notes": {
+            "type": "string",
+            "example": "Verified under Bui & Help IB group report."
+          }
+        },
+        "required": [
+          "evidenceReference"
+        ]
+      },
+      "RejectOrRevokeIbDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Account ID was not found under authorized IB partner records."
+          },
+          "evidenceReference": {
+            "type": "string",
+            "example": "IB-PORTAL-CHECK-2026-002"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "UpdateUserRolesDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "example": [
+              "USER",
+              "ADMIN"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "VIP_MEMBER",
+                "IB_VERIFIED_MEMBER",
+                "ADMIN",
+                "SUPER_ADMIN"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string",
+            "example": "Promoted to operations admin after security review."
+          }
+        },
+        "required": [
+          "roles",
+          "reason"
+        ]
+      },
+      "AdminUserReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Suspicious session activity reported by user."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "MembershipDecisionDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateNotificationPreferencesDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateStrategyDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "bui-help-custom-v1"
+          },
+          "version": {
+            "type": "string",
+            "example": "1.0.0"
+          },
+          "name": {
+            "type": "string",
+            "example": "Bui & Help Custom Strategy (Draft)"
+          },
+          "description": {
+            "type": "string"
+          },
+          "symbols": {
+            "example": [
+              "XAUUSD"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeframes": {
+            "type": "array",
+            "example": [
+              "M5"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          "executionMode": {
+            "type": "string",
+            "enum": [
+              "CANDLE_CLOSE",
+              "INTRABAR"
+            ],
+            "default": "CANDLE_CLOSE"
+          },
+          "simulationOnly": {
+            "type": "boolean",
+            "default": true
+          },
+          "requiresOwnerRules": {
+            "type": "boolean",
+            "default": true
+          },
+          "isTestFixture": {
+            "type": "boolean",
+            "default": false
+          },
+          "configJson": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "code",
+          "version",
+          "name",
+          "symbols",
+          "timeframes"
+        ]
+      },
+      "CreateStrategyVersionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "1.1.0"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeframes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "M1",
+                "M5",
+                "M15",
+                "M30",
+                "H1",
+                "H4",
+                "D1"
+              ]
+            }
+          },
+          "executionMode": {
+            "type": "string",
+            "enum": [
+              "CANDLE_CLOSE",
+              "INTRABAR"
+            ]
+          },
+          "configJson": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "RiskEstimateDto": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "example": "XAUUSD"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "example": "BUY"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "RISK_PERCENTAGE",
+              "FIXED_RISK_AMOUNT",
+              "LOT_SIZE_ESTIMATE"
+            ],
+            "example": "RISK_PERCENTAGE"
+          },
+          "entryPrice": {
+            "type": "string",
+            "example": "3640.00"
+          },
+          "stopLossPrice": {
+            "type": "string",
+            "example": "3635.00"
+          },
+          "tp1Price": {
+            "type": "string",
+            "example": "3647.50"
+          },
+          "tp2Price": {
+            "type": "string",
+            "example": "3650.00"
+          },
+          "accountEquity": {
+            "type": "string",
+            "example": "20000.00"
+          },
+          "accountCurrency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "USC"
+            ],
+            "example": "USC"
+          },
+          "accountCurrencyConfirmed": {
+            "type": "boolean",
+            "example": true,
+            "description": "Explicit confirmation of account currency units (never inferred from symbol suffix or login ID)."
+          },
+          "accountEquitySource": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "SIMULATED_FIXTURE"
+            ],
+            "default": "MANUAL"
+          },
+          "riskPercentage": {
+            "type": "string",
+            "example": "0.50"
+          },
+          "fixedRiskAmount": {
+            "type": "string",
+            "example": "100.00"
+          },
+          "lotSize": {
+            "type": "string",
+            "example": "0.01"
+          },
+          "includeSpreadCost": {
+            "type": "boolean",
+            "default": false
+          },
+          "includeCommission": {
+            "type": "boolean",
+            "default": false
+          },
+          "conversionRateToAccount": {
+            "type": "string",
+            "description": "Required when profitCurrency differs from accountCurrency (outside confirmed USD/USC peg)."
+          },
+          "conversionRateSource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "direction",
+          "mode",
+          "entryPrice",
+          "stopLossPrice",
+          "accountEquity",
+          "accountCurrency",
+          "accountCurrencyConfirmed"
+        ]
+      },
+      "AverageEntryPositionDto": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "example": "XAUUSD"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "volume": {
+            "type": "string",
+            "example": "0.10"
+          },
+          "entryPrice": {
+            "type": "string",
+            "example": "3630.00"
+          },
+          "contractSize": {
+            "type": "string",
+            "example": "100"
+          }
+        },
+        "required": [
+          "symbol",
+          "direction",
+          "volume",
+          "entryPrice"
+        ]
+      },
+      "AverageEntryRequestDto": {
+        "type": "object",
+        "properties": {
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AverageEntryPositionDto"
+            }
+          }
+        },
+        "required": [
+          "positions"
+        ]
+      },
+      "ConnectAccountDto": {
+        "type": "object",
+        "properties": {
+          "accountLogin": {
+            "type": "string",
+            "example": "500123456",
+            "description": "MT5 account login ID (stored safely as string)."
+          },
+          "brokerServerCode": {
+            "type": "string",
+            "example": "MOCK-DEMO-01",
+            "default": "MOCK-DEMO-01"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "MOCK",
+              "LIRUNEX_OFFICIAL",
+              "METAAPI",
+              "MT5_BRIDGE",
+              "METARPC"
+            ],
+            "default": "MOCK"
+          },
+          "accountLabel": {
+            "type": "string",
+            "example": "City Trader Demo Gold"
+          },
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "DEMO",
+              "LIVE",
+              "CENT_DEMO",
+              "CENT_LIVE"
+            ],
+            "default": "DEMO"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD",
+            "description": "Account currency (USD or USC for cent accounts)."
+          },
+          "credentialSecret": {
+            "type": "string",
+            "description": "Optional credential/investor secret for future authorized providers. Encrypted with AES-256-GCM; NEVER logged or returned. Not required for MOCK accounts."
+          },
+          "externalSecretRef": {
+            "type": "string",
+            "description": "Optional external vault/MetaApi secret reference ID."
+          },
+          "enableDemoSimulation": {
+            "type": "boolean",
+            "default": true,
+            "description": "Explicit opt-in for simulated MOCK demo bulk actions only. Always forced false for real/live accounts."
+          }
+        },
+        "required": [
+          "accountLogin"
+        ]
+      },
+      "EmergencyToggleDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Suspected broker quote anomaly — halting all execution."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "EvaluateBreakevenPolicyDto": {
+        "type": "object",
+        "properties": {
+          "triggerMode": {
+            "type": "string",
+            "enum": [
+              "PROFIT_POINTS",
+              "TP1_PRICE"
+            ],
+            "default": "PROFIT_POINTS"
+          },
+          "triggerPoints": {
+            "type": "number",
+            "example": 200,
+            "description": "Minimum floating profit points before moving SL to breakeven."
+          },
+          "tp1Price": {
+            "type": "number",
+            "example": 3632,
+            "description": "Explicit TP1 price trigger when triggerMode=TP1_PRICE."
+          },
+          "offsetPoints": {
+            "type": "object",
+            "default": 10,
+            "description": "Additional points beyond openPrice to lock in."
+          },
+          "onlyImproveStopLoss": {
+            "type": "object",
+            "default": true,
+            "description": "Never loosen an already-protected Stop Loss."
+          },
+          "positionTickets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "triggerMode"
+        ]
+      },
+      "SelectedTicketModificationDto": {
+        "type": "object",
+        "properties": {
+          "positionTicket": {
+            "type": "string",
+            "example": "9000010001"
+          },
+          "stopLoss": {
+            "type": "object",
+            "nullable": true
+          },
+          "takeProfit": {
+            "type": "object",
+            "nullable": true
+          },
+          "volume": {
+            "type": "number",
+            "description": "Optional partial close volume for CLOSE_SELECTED."
+          }
+        },
+        "required": [
+          "positionTicket"
+        ]
+      },
+      "BulkActionPreviewDto": {
+        "type": "object",
+        "properties": {
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "SET_ALL_BUY_TPSL",
+              "SET_ALL_SELL_TPSL",
+              "MODIFY_SELECTED",
+              "CLOSE_SELECTED",
+              "CLOSE_PROFIT_ONLY",
+              "CLOSE_ALL",
+              "AUTO_BREAKEVEN_TP1"
+            ]
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "example": "idem-preview-001",
+            "description": "Caller-supplied idempotency key to protect against duplicate execution."
+          },
+          "symbol": {
+            "type": "string",
+            "example": "XAUUSD"
+          },
+          "stopLoss": {
+            "type": "object",
+            "nullable": true,
+            "description": "Proposed SL for SET_ALL_BUY_TPSL / SET_ALL_SELL_TPSL."
+          },
+          "takeProfit": {
+            "type": "object",
+            "nullable": true,
+            "description": "Proposed TP for SET_ALL_BUY_TPSL / SET_ALL_SELL_TPSL."
+          },
+          "positionTickets": {
+            "description": "Explicit ticket IDs for MODIFY_SELECTED / CLOSE_SELECTED / AUTO_BREAKEVEN_TP1.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "modifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedTicketModificationDto"
+            }
+          },
+          "breakevenOffsetPoints": {
+            "type": "number",
+            "default": 0,
+            "description": "Offset in symbol points beyond openPrice when previewing AUTO_BREAKEVEN_TP1."
+          }
+        },
+        "required": [
+          "actionType",
+          "idempotencyKey"
+        ]
+      },
+      "BulkActionConfirmDto": {
+        "type": "object",
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "example": "idem-confirm-001",
+            "description": "Must match the preview idempotency key or uniquely identify this confirmation."
+          },
+          "confirm": {
+            "type": "boolean",
+            "example": true,
+            "description": "Must be explicitly true to confirm execution of a previewed simulated demo action."
+          }
+        },
+        "required": [
+          "previewId",
+          "idempotencyKey",
+          "confirm"
+        ]
+      },
+      "ManualCalendarEventDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateNewsAlertRuleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "High-Impact USD Releases"
+          },
+          "currencies": {
+            "example": [
+              "USD",
+              "EUR"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categories": {
+            "example": [
+              "INFLATION",
+              "CENTRAL_BANK"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minimumImpact": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "UNKNOWN"
+            ],
+            "default": "HIGH"
+          },
+          "reminderOffsetsMinutes": {
+            "example": [
+              60,
+              15,
+              0
+            ],
+            "description": "Allowed lead times in minutes: 0, 5, 15, 30, 60, 120, 1440",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "channels": {
+            "example": [
+              "IN_APP"
+            ],
+            "description": "Allowed delivery channels: IN_APP, TELEGRAM",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateNewsAlertRuleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Updated USD Rule"
+          },
+          "currencies": {
+            "example": [
+              "USD"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categories": {
+            "example": [
+              "EMPLOYMENT"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minimumImpact": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "UNKNOWN"
+            ]
+          },
+          "reminderOffsetsMinutes": {
+            "example": [
+              30,
+              5
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "channels": {
+            "example": [
+              "IN_APP"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateManualJournalEntryDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CsvImportPreviewDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CsvImportConfirmDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ImportBrokerHistoryDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateJournalEntryDto": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  }
+}
