@@ -27,7 +27,9 @@ import {
 } from 'lucide-react';
 import { AccountSwitcher } from '@/components/accounts/account-switcher';
 import { useAuth } from '@/components/auth-provider';
-import { useMarketStatus } from '@/components/providers/market-status-provider';
+import { useAccounts } from '@/components/providers/account-provider';
+import { usePageMarketStatus } from '@/hooks/use-page-market-status';
+import { executionPolicyLabel, flagLabel } from '@/lib/account-link';
 import { useTheme } from '@/components/providers/theme-provider';
 import { FeedBadge } from '@/components/ui/badge';
 import { BrandMark } from '@/components/ui/brand-mark';
@@ -39,7 +41,6 @@ import {
   GOLD_SYMBOL,
   PRIMARY_NAV_ITEMS,
   SECONDARY_ROUTE_HEADINGS,
-  TRADING_SAFETY_SUMMARY,
   type NavItem,
 } from '@/lib/constants';
 import { formatAgeMs, formatUtcDateTime, getUserInitials } from '@/lib/format';
@@ -88,8 +89,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { status: liveMarketStatus } = useMarketStatus();
+  const { providersStatus, loadingList, checkingPolicy, refreshAccounts } = useAccounts();
   const { user, loading, logout, isVip } = useAuth();
+  const liveMarketStatus = usePageMarketStatus(pathname === '/', user?.id);
+  const policyBadgeText = executionPolicyLabel({
+    loading: loadingList || checkingPolicy,
+    status: providersStatus,
+    user,
+  });
   const { showToast } = useToast();
   const utcClock = useUtcClock();
 
@@ -206,7 +213,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               state={feedState}
               compact
               onClick={() => setFeedDialogOpen(true)}
-              title="View market data source and connection status"
+              title={pathname === '/' ? 'Market data stream' : 'Market data snapshot'}
             />
           </div>
 
@@ -242,7 +249,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setPolicyOpen(true)}
           >
             <LockKeyhole size={13} />
-            <span>Trading disabled · Read-only</span>
+            <span>{policyBadgeText}</span>
           </button>
         </footer>
       </main>
@@ -403,6 +410,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <dd>{GOLD_SYMBOL} only</dd>
           </div>
           <div>
+            <dt>Source</dt>
+            <dd>{pathname === '/' ? 'Dashboard stream' : 'API snapshot · 30s'}</dd>
+          </div>
+          <div>
             <dt>Status</dt>
             <dd>{FEED_STATUS_META[feedState].label}</dd>
           </div>
@@ -425,7 +436,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </dd>
           </div>
           <div>
-            <dt>Quote age</dt>
+            <dt>{pathname === '/' ? 'Quote age' : 'Quote age at check'}</dt>
             <dd>{formatAgeMs(liveMarketStatus.quoteAgeMs)}</dd>
           </div>
           <div>
@@ -459,34 +470,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onClose={() => setPolicyOpen(false)}
         title="Execution policy"
       >
-        <HintBanner tone="amber" icon={<LockKeyhole size={17} />}>
-          All order placement, modification, and close actions are strictly disabled in City Trader.
+        <HintBanner tone={providersStatus?.emergencyStopActive === true ? 'danger' : 'amber'} icon={<LockKeyhole size={17} />}>
+          {providersStatus?.emergencyStopActive === true
+            ? `Emergency stop is active.${
+                typeof providersStatus.emergencyStopReason === 'string' &&
+                providersStatus.emergencyStopReason.trim()
+                  ? ` Reason: ${providersStatus.emergencyStopReason.trim()}`
+                  : ''
+              }`
+            : 'This interface is read-only. You cannot place, modify or close orders.'}
         </HintBanner>
         <dl className="ct-details">
           <div>
-            <dt>GLOBAL_TRADING_ENABLED</dt>
-            <dd>{String(TRADING_SAFETY_SUMMARY.globalTradingEnabled)}</dd>
+            <dt>Global trading</dt>
+            <dd>{flagLabel(providersStatus?.globalTradingEnabled)}</dd>
           </div>
           <div>
-            <dt>LIVE_TRADING_ENABLED</dt>
-            <dd>{String(TRADING_SAFETY_SUMMARY.liveTradingEnabled)}</dd>
+            <dt>Live trading</dt>
+            <dd>{flagLabel(providersStatus?.liveTradingEnabled)}</dd>
           </div>
           <div>
-            <dt>tradeExecution entitlement</dt>
-            <dd>{String(TRADING_SAFETY_SUMMARY.tradeExecutionEntitlement)}</dd>
+            <dt>Order permission</dt>
+            <dd>{flagLabel(user?.entitlements?.tradeExecution)}</dd>
+          </div>
+          <div>
+            <dt>Emergency stop</dt>
+            <dd>{flagLabel(providersStatus?.emergencyStopActive)}</dd>
           </div>
           <div>
             <dt>Upstream terminal read-only</dt>
-            <dd>{TRADING_SAFETY_SUMMARY.upstreamTerminalReadOnlyStatus}</dd>
+            <dd>NOT_VERIFIED</dd>
           </div>
         </dl>
         <p
           className="m-0 border-t pt-3 text-[0.86rem] leading-[1.55]"
           style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
         >
-          City Trader operates purely as a read-only analytics, journaling, calendar, and monitoring
-          workspace. Upstream broker terminal read-only protection remains unverified.
+          The broker has not confirmed read-only access on the terminal. The server flags
+          above describe City Trader only.
         </p>
+        <button type="button" className="ct-btn w-full" disabled={loadingList || checkingPolicy}
+          onClick={() => void refreshAccounts()}>
+          {loadingList || checkingPolicy ? 'Checking…' : 'Refresh server flags'}
+        </button>
         <button
           type="button"
           className="ct-btn ct-btn-accent w-full"

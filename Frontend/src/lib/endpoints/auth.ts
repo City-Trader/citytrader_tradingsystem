@@ -45,9 +45,14 @@ export async function loginAccount(
   return res.data;
 }
 
-export async function fetchAuthMe(signal?: AbortSignal): Promise<UserProfile> {
+export async function fetchAuthMe(
+  signal?: AbortSignal,
+  options?: { retryOn401?: boolean; timeoutMs?: number },
+): Promise<UserProfile> {
   const res = await apiFetch<ApiEnvelope<UserProfile>>('/auth/me', {
     method: 'GET',
+    retryOn401: options?.retryOn401,
+    timeoutMs: options?.timeoutMs,
     signal,
   });
   return res.data;

@@ -12,19 +12,68 @@ import type {
   TradingSafetyStatusDto,
 } from '@/types/domain';
 
+/** The API environment decides whether simulated links are allowed.
+ * A production Next.js build can also be used with a development API. */
+export async function fetchApiEnvironment(signal?: AbortSignal): Promise<string> {
+  type Health = { status: string; environment: string };
+  const response = await apiFetch<ApiEnvelope<Health> | Health>('/health', {
+    method: 'GET',
+    signal,
+    retryOn401: false,
+    timeoutMs: 8_000,
+  });
+  const health =
+    response && typeof response === 'object' && 'data' in response ? response.data : response;
+  if (
+    health?.status !== 'ok' ||
+    typeof health.environment !== 'string' ||
+    !['production', 'staging', 'development', 'test'].includes(health.environment)
+  ) {
+    throw new Error('API environment unavailable.');
+  }
+  return health.environment;
+}
+
 export async function fetchAccountProvidersStatus(
   signal?: AbortSignal,
+  options?: { retryOn401?: boolean },
 ): Promise<TradingSafetyStatusDto> {
   const res = await apiFetch<ApiEnvelope<TradingSafetyStatusDto>>(
     '/accounts/providers/status',
-    { method: 'GET', signal },
+    {
+      method: 'GET',
+      signal,
+      timeoutMs: 8_000,
+      retryOn401: options?.retryOn401,
+    },
   );
-  return res.data;
+  const status = res.data;
+  if (
+    !status ||
+    typeof status !== 'object' ||
+    !Array.isArray(status.providers) ||
+    typeof status.activeTradingAccountProvider !== 'string' ||
+    !status.providers.every(
+      (p) =>
+        p &&
+        typeof p.provider === 'string' &&
+        Boolean(p.provider.trim()) &&
+        typeof p.configured === 'boolean' &&
+        typeof p.isSimulated === 'boolean' &&
+        typeof p.supportsLiveTrading === 'boolean' &&
+        typeof p.message === 'string',
+    ) ||
+    new Set(status.providers.map((p) => p.provider)).size !== status.providers.length
+  ) {
+    throw new Error('Invalid provider status.');
+  }
+  return status;
 }
 
 export async function fetchAccounts(signal?: AbortSignal): Promise<BrokerAccountDto[]> {
   const res = await apiFetch<ApiEnvelope<BrokerAccountDto[]>>('/accounts', {
     method: 'GET',
+    timeoutMs: 12_000,
     signal,
   });
   return res.data;
@@ -45,15 +94,30 @@ export async function connectAccount(
   payload: ConnectAccountPayload,
   signal?: AbortSignal,
 ): Promise<BrokerAccountDto> {
-  // Safety guard: never permit live account types or demo bulk-execution opt-in from this UI.
+  // Credentials for the authorized MetaRPC terminal are managed by the server.
+  if (
+    (payload.accountType !== 'DEMO' && payload.accountType !== 'CENT_DEMO') ||
+    (payload.provider !== 'MOCK' && payload.provider !== 'METARPC') ||
+    typeof payload.accountLogin !== 'string' ||
+    !payload.accountLogin.trim() ||
+    (payload.currency !== undefined && payload.currency !== 'USD' && payload.currency !== 'USC')
+  ) {
+    throw new Error('Only supported demo accounts can be linked.');
+  }
   const safePayload: ConnectAccountPayload = {
-    ...payload,
-    accountType: payload.accountType === 'CENT_DEMO' ? 'CENT_DEMO' : 'DEMO',
+    accountLogin: payload.accountLogin.trim(),
+    accountLabel: payload.accountLabel?.trim() || undefined,
+    brokerServerCode: payload.brokerServerCode?.trim() || undefined,
+    accountType: payload.accountType,
+    currency: payload.currency,
+    provider: payload.provider,
     enableDemoSimulation: false,
   };
   const res = await apiFetch<ApiEnvelope<BrokerAccountDto>>('/accounts/connect', {
     method: 'POST',
     body: JSON.stringify(safePayload),
+    retryOn401: false,
+    timeoutMs: 15_000,
     signal,
   });
   return res.data;
