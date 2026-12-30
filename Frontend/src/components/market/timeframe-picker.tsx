@@ -209,9 +209,11 @@ export function TimeframePicker({
                           className="flex-1 border-0 bg-transparent px-2.5 py-2 text-center text-[0.86rem] font-semibold"
                           style={{ color: selected ? 'var(--gold)' : 'var(--text)' }}
                           title={
-                            meta.derived
-                              ? `${meta.label} (aggregated from real ${meta.baseFrame} broker candles)`
-                              : `${meta.label} (native broker candles)`
+                            tf === 'MN1' || tf === 'MN3' || tf === 'MN6' || tf === 'MN12'
+                              ? `${meta.label} (1833–present historical open dataset)`
+                              : meta.derived
+                                ? `${meta.label} (aggregated from real ${meta.baseFrame} broker candles)`
+                                : `${meta.label} (native broker candles)`
                           }
                         >
                           {meta.label}
@@ -250,9 +252,9 @@ export function TimeframePicker({
           )}
 
           <p className="m-0 text-[0.78rem] leading-[1.45]" style={{ color: 'var(--muted)' }}>
-            Star timeframes to pin them on the toolbar. 2m–12M are aggregated directly from real
-            broker OHLC candles (UTC-aligned). Seconds, tick, and range bars require a sub-second
-            tick archive and are not simulated.
+            Star timeframes to pin them on the toolbar. 1M–12M automatically load the full
+            1833–present history (World Bank CC BY 4.0 &amp; Timothy Green). 1m–1W use real broker
+            OHLC candles. Seconds, tick, and range bars are not simulated.
           </p>
         </div>
       </Dialog>

@@ -23,7 +23,12 @@ import {
 
 type HistRange = '10Y' | '50Y' | '1971' | 'ALL';
 type HistStyle = 'CANDLES' | 'AREA';
-type HistBucket = '3M' | '6M' | '12M';
+export type HistBucket = '1M' | '3M' | '6M' | '12M';
+
+export interface GoldHistoricalChartProps {
+  initialBucket?: HistBucket;
+  onBucketChange?: (bucket: HistBucket) => void;
+}
 
 interface HistOhlcBar {
   time: number;
@@ -44,6 +49,7 @@ const RANGE_OPTIONS: ReadonlyArray<{ id: HistRange; label: string }> = [
 ];
 
 const BUCKET_OPTIONS: ReadonlyArray<{ id: HistBucket; label: string }> = [
+  { id: '1M', label: '1M' },
   { id: '3M', label: '3M' },
   { id: '6M', label: '6M' },
   { id: '12M', label: '12M' },
@@ -55,7 +61,7 @@ function dateToUtcSec(ym: string): number {
   return Math.floor(Date.UTC(y, m - 1, 1) / 1000);
 }
 
-function getHistBucket(ym: string, bucket: HistBucket): { sec: number; label: string } {
+function getHistBucket(ym: string, bucket: Exclude<HistBucket, '1M'>): { sec: number; label: string } {
   const y = Number(ym.slice(0, 4));
   const m = Number(ym.slice(5, 7)); // 1..12
   if (bucket === '12M') {
@@ -83,6 +89,7 @@ function aggregateHistoricalBars(
   points: GoldHistoricalPoint[],
   bucket: HistBucket,
 ): HistOhlcBar[] {
+  if (bucket === '1M') return [];
   const out: HistOhlcBar[] = [];
   for (const pt of points) {
     const val = Number(pt.price);
@@ -138,12 +145,15 @@ function getPalette(theme: 'dark' | 'light') {
   };
 }
 
-export function GoldHistoricalChart() {
+export function GoldHistoricalChart({
+  initialBucket = '12M',
+  onBucketChange,
+}: GoldHistoricalChartProps = {}) {
   const { theme } = useTheme();
   const [dataset, setDataset] = useState<GoldHistoricalDataset>(() => getBundledGoldHistory());
   const [range, setRange] = useState<HistRange>('ALL');
-  const [style, setStyle] = useState<HistStyle>('CANDLES');
-  const [bucket, setBucket] = useState<HistBucket>('12M');
+  const [style, setStyle] = useState<HistStyle>(initialBucket === '1M' ? 'AREA' : 'CANDLES');
+  const [bucket, setBucket] = useState<HistBucket>(initialBucket);
   const [logScale, setLogScale] = useState(true);
   const [hoveredPoint, setHoveredPoint] = useState<GoldHistoricalPoint | null>(null);
   const [hoveredBar, setHoveredBar] = useState<HistOhlcBar | null>(null);
@@ -386,43 +396,51 @@ export function GoldHistoricalChart() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {style === 'CANDLES' ? (
+          <div className="flex items-center gap-0.5 rounded-[6px] border p-0.5" style={{ borderColor: 'var(--border)' }}>
+            {BUCKET_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={bucket === opt.id}
+                onClick={() => {
+                  setBucket(opt.id);
+                  if (opt.id === '1M') {
+                    setStyle('AREA');
+                  } else if (bucket === '1M') {
+                    setStyle('CANDLES');
+                  }
+                  onBucketChange?.(opt.id);
+                }}
+                className="rounded-[4px] border-0 px-1.5 py-0.5 text-[0.73rem] font-medium"
+                style={{
+                  background: bucket === opt.id ? 'var(--gold-bg)' : 'transparent',
+                  color: bucket === opt.id ? 'var(--gold)' : 'var(--muted)',
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {bucket !== '1M' ? (
             <div className="flex items-center gap-0.5 rounded-[6px] border p-0.5" style={{ borderColor: 'var(--border)' }}>
-              {BUCKET_OPTIONS.map((opt) => (
+              {(['CANDLES', 'AREA'] as const).map((mode) => (
                 <button
-                  key={opt.id}
+                  key={mode}
                   type="button"
-                  aria-pressed={bucket === opt.id}
-                  onClick={() => setBucket(opt.id)}
-                  className="rounded-[4px] border-0 px-1.5 py-0.5 text-[0.73rem] font-medium"
+                  aria-pressed={style === mode}
+                  onClick={() => setStyle(mode)}
+                  className="rounded-[4px] border-0 px-2 py-0.5 text-[0.73rem] font-medium"
                   style={{
-                    background: bucket === opt.id ? 'var(--gold-bg)' : 'transparent',
-                    color: bucket === opt.id ? 'var(--gold)' : 'var(--muted)',
+                    background: style === mode ? 'var(--gold-bg)' : 'transparent',
+                    color: style === mode ? 'var(--gold)' : 'var(--muted)',
                   }}
                 >
-                  {opt.label}
+                  {mode === 'CANDLES' ? 'Candles' : 'Area'}
                 </button>
               ))}
             </div>
           ) : null}
-
-          <div className="flex items-center gap-0.5 rounded-[6px] border p-0.5" style={{ borderColor: 'var(--border)' }}>
-            {(['CANDLES', 'AREA'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={style === mode}
-                onClick={() => setStyle(mode)}
-                className="rounded-[4px] border-0 px-2 py-0.5 text-[0.73rem] font-medium"
-                style={{
-                  background: style === mode ? 'var(--gold-bg)' : 'transparent',
-                  color: style === mode ? 'var(--gold)' : 'var(--muted)',
-                }}
-              >
-                {mode === 'CANDLES' ? 'Candles' : 'Area'}
-              </button>
-            ))}
-          </div>
 
           <button
             type="button"

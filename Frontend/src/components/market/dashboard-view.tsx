@@ -23,7 +23,7 @@ import aurumCss from '@/components/aurum/aurum.module.css';
 import {
   GoldDashboard,
 } from '@/components/market/GoldDashboard';
-import { GoldHistoricalChart } from '@/components/market/gold-historical-chart';
+import { GoldHistoricalChart, type HistBucket } from '@/components/market/gold-historical-chart';
 import { IndicatorsDialog } from '@/components/market/indicators-dialog';
 import { InstrumentDetailsDialog } from '@/components/market/instrument-details-dialog';
 import {
@@ -58,7 +58,6 @@ const CHART_MODES: Array<{
 export function DashboardView() {
   const { selectedAccount, exposureData, hideBalances } = useAccounts();
   const [timeframe, setTimeframe] = useState<DisplayTimeframe>('M15');
-  const [historicalMode, setHistoricalMode] = useState(false);
   const [chartMode, setChartMode] = useState<ChartMode>('Candles');
   const [levelsVisible, setLevelsVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -71,6 +70,21 @@ export function DashboardView() {
   const [chartTypeOpen, setChartTypeOpen] = useState(false);
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+
+  const macroBucket: HistBucket | null =
+    timeframe === 'MN1'
+      ? '1M'
+      : timeframe === 'MN3'
+        ? '3M'
+        : timeframe === 'MN6'
+          ? '6M'
+          : timeframe === 'MN12'
+            ? '12M'
+            : null;
+  const historicalMode = macroBucket !== null;
+
+  const bucketToTf = (b: HistBucket): DisplayTimeframe =>
+    b === '1M' ? 'MN1' : b === '3M' ? 'MN3' : b === '6M' ? 'MN6' : 'MN12';
 
   const tfMeta = DISPLAY_FRAME_META[timeframe];
   const market = useMarketStream(tfMeta.baseFrame);
@@ -240,7 +254,7 @@ export function DashboardView() {
         timeframe={timeframe}
         onTimeframe={setTimeframe}
         historicalMode={historicalMode}
-        onToggleHistorical={setHistoricalMode}
+        onToggleHistorical={(next) => setTimeframe(next ? 'MN12' : 'M15')}
         levelsVisible={levelsVisible}
         onToggleLevels={() => setLevelsVisible((prev) => !prev)}
         incompleteBarDetected={market.incompleteBarDetected}
@@ -249,8 +263,12 @@ export function DashboardView() {
         onDetails={() => setDetailsOpen(true)}
         chartTools={historicalMode ? undefined : chartTools}
         chart={
-          historicalMode ? (
-            <GoldHistoricalChart />
+          macroBucket ? (
+            <GoldHistoricalChart
+              key={macroBucket}
+              initialBucket={macroBucket}
+              onBucketChange={(b) => setTimeframe(bucketToTf(b))}
+            />
           ) : (
             <XauusdChart
               key={timeframe}

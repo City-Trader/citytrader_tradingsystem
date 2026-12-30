@@ -6,6 +6,7 @@ import { ChartCandlestick, ChevronDown, Layers } from 'lucide-react';
 import { AurumAccountBanner } from '@/components/aurum/aurum-account-banner';
 import { AurumOrderTicket } from '@/components/aurum/aurum-order-ticket';
 import css from '@/components/aurum/aurum.module.css';
+import { GoldHistoricalChart, type HistBucket } from '@/components/market/gold-historical-chart';
 import { InstrumentDetailsDialog } from '@/components/market/instrument-details-dialog';
 import { TimeframePicker } from '@/components/market/timeframe-picker';
 import { XauusdChart } from '@/components/market/xauusd-chart';
@@ -37,6 +38,19 @@ export function AurumTradeView() {
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
   }, []);
+
+  const macroBucket: HistBucket | null =
+    timeframe === 'MN1'
+      ? '1M'
+      : timeframe === 'MN3'
+        ? '3M'
+        : timeframe === 'MN6'
+          ? '6M'
+          : timeframe === 'MN12'
+            ? '12M'
+            : null;
+  const bucketToTf = (b: HistBucket): DisplayTimeframe =>
+    b === '1M' ? 'MN1' : b === '3M' ? 'MN3' : b === '6M' ? 'MN6' : 'MN12';
 
   const tfMeta = DISPLAY_FRAME_META[timeframe];
   const market = useMarketStream(tfMeta.baseFrame);
@@ -142,8 +156,14 @@ export function AurumTradeView() {
                 </button>
               </div>
 
-              <div className={chartCss.plot} aria-busy={market.state === 'loading'}>
-                {chartNotice ? (
+              <div className={chartCss.plot} aria-busy={!macroBucket && market.state === 'loading'}>
+                {macroBucket ? (
+                  <GoldHistoricalChart
+                    key={macroBucket}
+                    initialBucket={macroBucket}
+                    onBucketChange={(b) => setTimeframe(bucketToTf(b))}
+                  />
+                ) : chartNotice ? (
                   <div className={chartCss.notice} role={market.state === 'error' ? 'alert' : 'status'}>
                     <p className="m-0 text-[0.92rem]">{chartNotice}</p>
                     {market.state === 'error' ? (
