@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AreaSeries,
+  CandlestickSeries,
   ColorType,
   CrosshairMode,
   LineStyle,
@@ -21,6 +22,19 @@ import {
 } from '@/lib/endpoints/gold-historical';
 
 type HistRange = '10Y' | '50Y' | '1971' | 'ALL';
+type HistStyle = 'CANDLES' | 'AREA';
+type HistBucket = '3M' | '6M' | '12M';
+
+interface HistOhlcBar {
+  time: number;
+  label: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  months: number;
+  includesAnnualRepeat: boolean;
+}
 
 const RANGE_OPTIONS: ReadonlyArray<{ id: HistRange; label: string }> = [
   { id: '10Y', label: '10Y' },
@@ -29,10 +43,72 @@ const RANGE_OPTIONS: ReadonlyArray<{ id: HistRange; label: string }> = [
   { id: 'ALL', label: 'All (1833)' },
 ];
 
+const BUCKET_OPTIONS: ReadonlyArray<{ id: HistBucket; label: string }> = [
+  { id: '3M', label: '3M' },
+  { id: '6M', label: '6M' },
+  { id: '12M', label: '12M' },
+];
+
 function dateToUtcSec(ym: string): number {
   const y = Number(ym.slice(0, 4));
   const m = Number(ym.slice(5, 7));
   return Math.floor(Date.UTC(y, m - 1, 1) / 1000);
+}
+
+function getHistBucket(ym: string, bucket: HistBucket): { sec: number; label: string } {
+  const y = Number(ym.slice(0, 4));
+  const m = Number(ym.slice(5, 7)); // 1..12
+  if (bucket === '12M') {
+    return { sec: Math.floor(Date.UTC(y, 0, 1) / 1000), label: `${y}` };
+  }
+  if (bucket === '6M') {
+    const h = m <= 6 ? 1 : 2;
+    return {
+      sec: Math.floor(Date.UTC(y, h === 1 ? 0 : 6, 1) / 1000),
+      label: `${y} H${h}`,
+    };
+  }
+  const q = Math.floor((m - 1) / 3) + 1;
+  return {
+    sec: Math.floor(Date.UTC(y, (q - 1) * 3, 1) / 1000),
+    label: `${y} Q${q}`,
+  };
+}
+
+/**
+ * Aggregates real monthly averages into multi-month OHLC candles strictly from observed values.
+ * Pre-1960 annual repeats remain flat (O=H=L=C) — zero fabricated wicks.
+ */
+function aggregateHistoricalBars(
+  points: GoldHistoricalPoint[],
+  bucket: HistBucket,
+): HistOhlcBar[] {
+  const out: HistOhlcBar[] = [];
+  for (const pt of points) {
+    const val = Number(pt.price);
+    if (!Number.isFinite(val) || val <= 0) continue;
+    const { sec, label } = getHistBucket(pt.date, bucket);
+    const prev = out[out.length - 1];
+    if (prev && prev.time === sec) {
+      prev.high = Math.max(prev.high, val);
+      prev.low = Math.min(prev.low, val);
+      prev.close = val;
+      prev.months += 1;
+      if (pt.isAnnualRepeat) prev.includesAnnualRepeat = true;
+    } else {
+      out.push({
+        time: sec,
+        label,
+        open: val,
+        high: val,
+        low: val,
+        close: val,
+        months: 1,
+        includesAnnualRepeat: pt.isAnnualRepeat,
+      });
+    }
+  }
+  return out;
 }
 
 function getPalette(theme: 'dark' | 'light') {
@@ -41,6 +117,8 @@ function getPalette(theme: 'dark' | 'light') {
       text: '#616d81',
       grid: '#e9ebf0',
       border: '#dee2eb',
+      up: '#008365',
+      down: '#d03650',
       line: '#995f03',
       top: 'rgba(153, 95, 3, 0.22)',
       bottom: 'rgba(153, 95, 3, 0.01)',
@@ -51,6 +129,8 @@ function getPalette(theme: 'dark' | 'light') {
     text: '#969faf',
     grid: '#222833',
     border: '#282e39',
+    up: '#32d2a1',
+    down: '#ff707e',
     line: '#f1c272',
     top: 'rgba(241, 194, 114, 0.25)',
     bottom: 'rgba(241, 194, 114, 0.01)',
@@ -62,13 +142,17 @@ export function GoldHistoricalChart() {
   const { theme } = useTheme();
   const [dataset, setDataset] = useState<GoldHistoricalDataset>(() => getBundledGoldHistory());
   const [range, setRange] = useState<HistRange>('ALL');
+  const [style, setStyle] = useState<HistStyle>('CANDLES');
+  const [bucket, setBucket] = useState<HistBucket>('12M');
   const [logScale, setLogScale] = useState(true);
-  const [hovered, setHovered] = useState<GoldHistoricalPoint | null>(null);
+  const [hoveredPoint, setHoveredPoint] = useState<GoldHistoricalPoint | null>(null);
+  const [hoveredBar, setHoveredBar] = useState<HistOhlcBar | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const seriesRef = useRef<ISeriesApi<'Area'> | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick' | 'Area'> | null>(null);
   const pointByTimeRef = useRef<Map<number, GoldHistoricalPoint>>(new Map());
+  const barByTimeRef = useRef<Map<number, HistOhlcBar>>(new Map());
 
   // Attempt live DB-backed endpoint; fall back silently to verified bundled snapshot.
   useEffect(() => {
@@ -92,7 +176,10 @@ export function GoldHistoricalChart() {
     return pts.filter((p) => p.date >= cutoff);
   }, [dataset.points, range]);
 
-  const activePoint = hovered ?? filteredPoints[filteredPoints.length - 1] ?? null;
+  const bars = useMemo(
+    () => aggregateHistoricalBars(filteredPoints, bucket),
+    [filteredPoints, bucket],
+  );
 
   // Create chart once
   useEffect(() => {
@@ -131,26 +218,7 @@ export function GoldHistoricalChart() {
       handleScale: true,
     });
 
-    const series = chart.addSeries(AreaSeries, {
-      lineColor: palette.line,
-      topColor: palette.top,
-      bottomColor: palette.bottom,
-      lineWidth: 2,
-      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
-    });
-
-    // Mark August 1971 end-of-gold-standard price level ($43/oz) for context
-    series.createPriceLine({
-      price: 43,
-      color: palette.ref,
-      lineWidth: 1,
-      lineStyle: LineStyle.Dashed,
-      axisLabelVisible: true,
-      title: '1971: $43',
-    });
-
     chartRef.current = chart;
-    seriesRef.current = series;
 
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
@@ -161,10 +229,12 @@ export function GoldHistoricalChart() {
 
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || typeof param.time !== 'number') {
-        setHovered(null);
+        setHoveredPoint(null);
+        setHoveredBar(null);
         return;
       }
-      setHovered(pointByTimeRef.current.get(param.time) ?? null);
+      setHoveredPoint(pointByTimeRef.current.get(param.time) ?? null);
+      setHoveredBar(barByTimeRef.current.get(param.time) ?? null);
     });
 
     return () => {
@@ -177,11 +247,10 @@ export function GoldHistoricalChart() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Theme updates
+  // Theme updates for chart frame
   useEffect(() => {
     const chart = chartRef.current;
-    const series = seriesRef.current;
-    if (!chart || !series) return;
+    if (!chart) return;
     const palette = getPalette(theme);
     chart.applyOptions({
       layout: { textColor: palette.text },
@@ -196,11 +265,6 @@ export function GoldHistoricalChart() {
       rightPriceScale: { borderColor: palette.border },
       timeScale: { borderColor: palette.border },
     });
-    series.applyOptions({
-      lineColor: palette.line,
-      topColor: palette.top,
-      bottomColor: palette.bottom,
-    });
   }, [theme]);
 
   // Scale toggle (Log vs Linear)
@@ -212,27 +276,90 @@ export function GoldHistoricalChart() {
     });
   }, [logScale]);
 
-  // Data updates
+  // Rebuild series when style, theme, or aggregated data changes
   useEffect(() => {
-    const series = seriesRef.current;
     const chart = chartRef.current;
-    if (!series || !chart) return;
-    const map = new Map<number, GoldHistoricalPoint>();
-    const data = filteredPoints
-      .map((p) => {
-        const sec = dateToUtcSec(p.date);
-        const val = Number(p.price);
-        if (!Number.isFinite(val) || val <= 0) return null;
-        map.set(sec, p);
-        return { time: sec as UTCTimestamp, value: val };
-      })
-      .filter((item): item is { time: UTCTimestamp; value: number } => item !== null);
-    pointByTimeRef.current = map;
-    series.setData(data);
-    chart.timeScale().fitContent();
-  }, [filteredPoints]);
+    if (!chart) return;
+    const palette = getPalette(theme);
 
-  const activeVal = activePoint ? Number(activePoint.price) : null;
+    if (seriesRef.current) {
+      chart.removeSeries(seriesRef.current);
+      seriesRef.current = null;
+    }
+
+    if (style === 'CANDLES') {
+      const s = chart.addSeries(CandlestickSeries, {
+        upColor: palette.up,
+        downColor: palette.down,
+        borderUpColor: palette.up,
+        borderDownColor: palette.down,
+        wickUpColor: palette.up,
+        wickDownColor: palette.down,
+        priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+      });
+      const map = new Map<number, HistOhlcBar>();
+      s.setData(
+        bars.map((b) => {
+          map.set(b.time, b);
+          return {
+            time: b.time as UTCTimestamp,
+            open: b.open,
+            high: b.high,
+            low: b.low,
+            close: b.close,
+          };
+        }),
+      );
+      barByTimeRef.current = map;
+      pointByTimeRef.current = new Map();
+      s.createPriceLine({
+        price: 43,
+        color: palette.ref,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: '1971: $43',
+      });
+      seriesRef.current = s;
+    } else {
+      const s = chart.addSeries(AreaSeries, {
+        lineColor: palette.line,
+        topColor: palette.top,
+        bottomColor: palette.bottom,
+        lineWidth: 2,
+        priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+      });
+      const map = new Map<number, GoldHistoricalPoint>();
+      const data = filteredPoints
+        .map((p) => {
+          const sec = dateToUtcSec(p.date);
+          const val = Number(p.price);
+          if (!Number.isFinite(val) || val <= 0) return null;
+          map.set(sec, p);
+          return { time: sec as UTCTimestamp, value: val };
+        })
+        .filter((item): item is { time: UTCTimestamp; value: number } => item !== null);
+      pointByTimeRef.current = map;
+      barByTimeRef.current = new Map();
+      s.setData(data);
+      s.createPriceLine({
+        price: 43,
+        color: palette.ref,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: '1971: $43',
+      });
+      seriesRef.current = s;
+    }
+
+    chart.timeScale().fitContent();
+  }, [style, theme, bars, filteredPoints]);
+
+  const activeBar = hoveredBar ?? bars[bars.length - 1] ?? null;
+  const activePoint = hoveredPoint ?? filteredPoints[filteredPoints.length - 1] ?? null;
+  const fmt = (n: number) =>
+    `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -240,14 +367,14 @@ export function GoldHistoricalChart() {
         className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[0.79rem]"
         style={{ borderColor: 'var(--border)', background: 'var(--field)' }}
       >
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           {RANGE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
               aria-pressed={range === opt.id}
               onClick={() => setRange(opt.id)}
-              className="rounded-[6px] border-0 px-2 py-1 text-[0.78rem] font-medium"
+              className="rounded-[6px] border-0 px-2 py-1 text-[0.77rem] font-medium"
               style={{
                 background: range === opt.id ? 'var(--gold-bg)' : 'transparent',
                 color: range === opt.id ? 'var(--gold)' : 'var(--label)',
@@ -258,33 +385,84 @@ export function GoldHistoricalChart() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {style === 'CANDLES' ? (
+            <div className="flex items-center gap-0.5 rounded-[6px] border p-0.5" style={{ borderColor: 'var(--border)' }}>
+              {BUCKET_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={bucket === opt.id}
+                  onClick={() => setBucket(opt.id)}
+                  className="rounded-[4px] border-0 px-1.5 py-0.5 text-[0.73rem] font-medium"
+                  style={{
+                    background: bucket === opt.id ? 'var(--gold-bg)' : 'transparent',
+                    color: bucket === opt.id ? 'var(--gold)' : 'var(--muted)',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-0.5 rounded-[6px] border p-0.5" style={{ borderColor: 'var(--border)' }}>
+            {(['CANDLES', 'AREA'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={style === mode}
+                onClick={() => setStyle(mode)}
+                className="rounded-[4px] border-0 px-2 py-0.5 text-[0.73rem] font-medium"
+                style={{
+                  background: style === mode ? 'var(--gold-bg)' : 'transparent',
+                  color: style === mode ? 'var(--gold)' : 'var(--muted)',
+                }}
+              >
+                {mode === 'CANDLES' ? 'Candles' : 'Area'}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             aria-pressed={logScale}
             onClick={() => setLogScale((prev) => !prev)}
-            className="rounded-[6px] border px-2 py-0.5 text-[0.75rem] font-medium"
+            className="rounded-[6px] border px-2 py-0.5 text-[0.73rem] font-medium"
             style={{
               borderColor: logScale ? 'var(--gold-border)' : 'var(--border)',
               background: logScale ? 'var(--gold-bg)' : 'transparent',
               color: logScale ? 'var(--gold)' : 'var(--muted)',
             }}
           >
-            {logScale ? 'Log scale' : 'Linear scale'}
+            {logScale ? 'Log' : 'Linear'}
           </button>
         </div>
       </div>
 
       <div className="relative min-h-0 flex-1">
-        {activePoint ? (
+        {style === 'CANDLES' && activeBar ? (
+          <div
+            className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap items-baseline gap-2 rounded-[8px] px-2 py-1 text-[0.76rem] tabular-nums"
+            style={{ background: 'color-mix(in srgb, var(--surface) 86%, transparent)' }}
+          >
+            <strong style={{ color: 'var(--text)' }}>{activeBar.label}</strong>
+            <span style={{ color: activeBar.close >= activeBar.open ? 'var(--green)' : 'var(--red)' }}>
+              O {fmt(activeBar.open)} · H {fmt(activeBar.high)} · L {fmt(activeBar.low)} · C {fmt(activeBar.close)}
+            </span>
+            {activeBar.includesAnnualRepeat ? (
+              <span style={{ color: 'var(--muted)' }}>Annual flat (≤1959)</span>
+            ) : null}
+          </div>
+        ) : style === 'AREA' && activePoint ? (
           <div
             className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap items-baseline gap-2 rounded-[8px] px-2 py-1 text-[0.78rem]"
             style={{ background: 'color-mix(in srgb, var(--surface) 84%, transparent)' }}
           >
             <strong style={{ color: 'var(--text)' }}>{activePoint.date}</strong>
             <strong style={{ color: 'var(--gold)' }}>
-              {activeVal !== null && Number.isFinite(activeVal)
-                ? `$${activeVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / oz`
+              {Number.isFinite(Number(activePoint.price))
+                ? `${fmt(Number(activePoint.price))} / oz`
                 : 'N/A'}
             </strong>
             <span style={{ color: 'var(--muted)' }}>
@@ -292,7 +470,12 @@ export function GoldHistoricalChart() {
             </span>
           </div>
         ) : null}
-        <div ref={containerRef} className="h-full w-full" aria-label="Historical gold price chart 1833 to present" />
+
+        <div
+          ref={containerRef}
+          className="h-full w-full"
+          aria-label="Historical gold price chart 1833 to present"
+        />
       </div>
 
       <div
@@ -300,7 +483,9 @@ export function GoldHistoricalChart() {
         style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
       >
         <span>
-          Historical monthly average (not live broker OHLC) · {dataset.count.toLocaleString('en-US')} months
+          {style === 'CANDLES'
+            ? `${bucket} OHLC from monthly averages (not tick OHLC) · ${bars.length} bars`
+            : `Monthly average · ${dataset.count.toLocaleString('en-US')} months`}
           {dataset.sourceMode === 'api' ? ' · DB synced' : ' · Open snapshot'}
         </span>
         <a
