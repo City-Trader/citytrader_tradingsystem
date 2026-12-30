@@ -3,8 +3,8 @@
 import type { ReactNode } from 'react';
 import { Eye, EyeOff, Info, TriangleAlert } from 'lucide-react';
 import { GoldMark } from '@/components/ui/brand-mark';
+import { TimeframePicker } from '@/components/market/timeframe-picker';
 import {
-  FRAME_LABELS,
   GOLD_FRAMES,
   GOLD_SYMBOL,
   type ConnectionState,
@@ -238,18 +238,7 @@ export function GoldDashboard(props: DashboardProps) {
             </div>
 
             <div className={css.controls} role="group" aria-label="Chart timeframe">
-              <div className={css.frames}>
-                {GOLD_FRAMES.map((tf) => (
-                  <button
-                    type="button"
-                    key={tf}
-                    aria-pressed={tf === timeframe}
-                    onClick={() => onTimeframe(tf)}
-                  >
-                    {FRAME_LABELS[tf]}
-                  </button>
-                ))}
-              </div>
+              <TimeframePicker timeframe={timeframe} onTimeframe={onTimeframe} />
               {props.chartTools}
             </div>
 
