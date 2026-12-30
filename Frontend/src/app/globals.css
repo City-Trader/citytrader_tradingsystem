@@ -342,6 +342,14 @@
   color: #191031;
 }
 
+:root[data-theme="light"] .ct-btn-accent:disabled,
+:root:not(.dark)[data-theme="light"] .ct-btn-accent:disabled {
+  opacity: 1;
+  background: #d8d2f0;
+  color: #3d335c;
+  border-color: #c2b8e4;
+}
+
 .ct-btn-plain {
   background: transparent;
   border-color: transparent;

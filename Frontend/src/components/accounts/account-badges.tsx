@@ -40,15 +40,15 @@ export function AccountConnectionBadge({ status }: { status: string }) {
 export function AccountStreamBadge({ wsState }: { wsState: AccountWsState }) {
   switch (wsState) {
     case 'CONNECTED':
-      return <Badge variant="buy">Stream live</Badge>;
+      return <Badge variant="buy">Account stream online</Badge>;
     case 'CONNECTING':
-      return <Badge variant="neutral">Connecting</Badge>;
+      return <Badge variant="neutral">Account stream connecting</Badge>;
     case 'STALE':
-      return <Badge variant="medium">Stream stale</Badge>;
+      return <Badge variant="medium">Account stream stale</Badge>;
     case 'ERROR':
-      return <Badge variant="sell">Stream error</Badge>;
+      return <Badge variant="sell">Account stream error</Badge>;
     case 'DISCONNECTED':
-      return <Badge variant="neutral">Stream offline</Badge>;
+      return <Badge variant="neutral">Account stream offline</Badge>;
     default:
       return null;
   }

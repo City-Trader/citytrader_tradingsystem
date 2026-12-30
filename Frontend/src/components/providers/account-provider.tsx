@@ -11,7 +11,8 @@ import React, {
 } from 'react';
 import type { Socket } from 'socket.io-client';
 import { useAuth } from '@/components/auth-provider';
-import { isAbortError, isApiError } from '@/lib/api';
+import { demoLinkDecision, type LinkDecision } from '@/lib/account-link';
+import { getSessionEpoch, isAbortError, isApiError } from '@/lib/api';
 import { formatAccountErrorMessage } from '@/lib/adapters/account.adapter';
 import {
   connectAccount,
@@ -20,9 +21,11 @@ import {
   fetchAccountExposure,
   fetchAccountPositions,
   fetchAccountProvidersStatus,
+  fetchApiEnvironment,
   fetchAccounts,
   syncAccount,
 } from '@/lib/endpoints/accounts';
+import { fetchAuthMe } from '@/lib/endpoints/auth';
 import { createAppSocket, disconnectSocketByNamespace } from '@/lib/ws';
 import type {
   AccountExposureDto,
@@ -71,11 +74,13 @@ interface AccountContextValue {
   selectedAccountId: string | null;
   selectedAccount: BrokerAccountDto | null;
   providersStatus: TradingSafetyStatusDto | null;
+  linkDecision: LinkDecision;
   positionsData: AccountPositionsResponseDto | null;
   exposureData: AccountExposureDto | null;
   wsState: AccountWsState;
   wsError: string | null;
   loadingList: boolean;
+  checkingPolicy: boolean;
   loadingDetails: boolean;
   syncingAccountId: string | null;
   disconnectingAccountId: string | null;
@@ -85,7 +90,7 @@ interface AccountContextValue {
   lastUpdatedAt: string | null;
   toggleHideBalances: () => void;
   selectAccount: (accountId: string | null) => void;
-  refreshAccounts: () => Promise<void>;
+  refreshAccounts: (options?: { background?: boolean }) => Promise<void>;
   refreshSelected: (options?: { silent?: boolean }) => Promise<void>;
   syncSelectedAccount: () => Promise<BrokerAccountDto | null>;
   syncAccountById: (accountId: string) => Promise<BrokerAccountDto | null>;
@@ -98,18 +103,34 @@ const AccountContext = createContext<AccountContextValue | undefined>(undefined)
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
 export function AccountProvider({ children }: { children: React.ReactNode }) {
-  const { user, status: authStatus, clearSessionLocally } = useAuth();
+  const { user, status: authStatus, clearSessionLocally, updateUserCache } = useAuth();
   const isAuthenticated = authStatus === 'authenticated' && Boolean(user?.id);
   const currentUserId = user?.id ?? null;
 
   const [accounts, setAccounts] = useState<BrokerAccountDto[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
-  const [providersStatus, setProvidersStatus] = useState<TradingSafetyStatusDto | null>(null);
+  const [snapshot, setSnapshot] = useState<{
+    owner: string;
+    status: TradingSafetyStatusDto | null;
+    environment: string | null;
+    authVerified: boolean;
+  } | null>(null);
+  const current = isAuthenticated && snapshot?.owner === currentUserId ? snapshot : null;
+  const providersStatus = current?.status ?? null;
+  const apiEnvironment = current?.environment ?? null;
+  const linkDecision = useMemo<LinkDecision>(
+    () =>
+      current && !current.authVerified
+        ? { provider: null, reason: 'Account status unavailable. Refresh to try again.' }
+        : demoLinkDecision(providersStatus, apiEnvironment, user),
+    [current, providersStatus, apiEnvironment, user],
+  );
   const [positionsData, setPositionsData] = useState<AccountPositionsResponseDto | null>(null);
   const [exposureData, setExposureData] = useState<AccountExposureDto | null>(null);
   const [wsState, setWsState] = useState<AccountWsState>('IDLE');
   const [wsError, setWsError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(false);
+  const [checkingPolicy, setCheckingPolicy] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [syncingAccountId, setSyncingAccountId] = useState<string | null>(null);
   const [disconnectingAccountId, setDisconnectingAccountId] = useState<string | null>(null);
@@ -124,6 +145,9 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const listGenRef = useRef(0);
   const selectionGenRef = useRef(0);
   const listAbortRef = useRef<AbortController | null>(null);
+  const submitAbortRef = useRef<AbortController | null>(null);
+  const connectInFlightRef = useRef(false);
+  const policyInFlightRef = useRef(false);
   const detailsAbortRef = useRef<AbortController | null>(null);
   const lastSeqByAccountRef = useRef<Map<string, number>>(new Map());
   const serverEpochRef = useRef<string>('');
@@ -290,36 +314,84 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     [unsubscribeRoom],
   );
 
-  const refreshAccounts = useCallback(async () => {
-    if (!authUserIdRef.current) return;
+  const refreshAccounts = useCallback(async (options?: { background?: boolean }) => {
+    const owner = authUserIdRef.current;
+    if (!owner) return;
+    if (options?.background && (policyInFlightRef.current || connectInFlightRef.current)) {
+      return;
+    }
+    const background = Boolean(options?.background);
+    const startEpoch = getSessionEpoch();
     listAbortRef.current?.abort();
     const controller = new AbortController();
     listAbortRef.current = controller;
     const gen = ++listGenRef.current;
+    policyInFlightRef.current = true;
 
-    setLoadingList(true);
-    setListError(null);
+    setCheckingPolicy(true);
+    if (!background) {
+      setLoadingList(true);
+      setSnapshot(null);
+      setListError(null);
+    }
 
     try {
-      const [statusRes, listRes] = await Promise.allSettled([
+      const [statusRes, environmentRes, meRes, listRes] = await Promise.allSettled([
         fetchAccountProvidersStatus(controller.signal),
+        fetchApiEnvironment(controller.signal),
+        fetchAuthMe(controller.signal, { timeoutMs: 8_000 }),
         fetchAccounts(controller.signal),
       ]);
 
-      if (gen !== listGenRef.current || !authUserIdRef.current) return;
-
-      if (statusRes.status === 'fulfilled') {
-        setProvidersStatus(statusRes.value);
+      if (
+        gen !== listGenRef.current ||
+        controller.signal.aborted ||
+        authUserIdRef.current !== owner ||
+        getSessionEpoch() !== startEpoch
+      ) {
+        return;
       }
 
-      if (listRes.status === 'rejected') {
-        if (isAbortError(listRes.reason)) return;
-        setListError(
-          formatAccountErrorMessage(listRes.reason, 'Failed to load linked accounts.'),
+      if (
+        meRes.status === 'rejected' &&
+        isApiError(meRes.reason) &&
+        (meRes.reason.status === 401 ||
+          meRes.reason.code === 'SESSION_REVOKED' ||
+          meRes.reason.code === 'ACCOUNT_DISABLED')
+      ) {
+        clearSessionLocally(
+          meRes.reason.code === 'ACCOUNT_DISABLED'
+            ? 'Your account has been suspended or disabled.'
+            : 'Your session expired or was revoked. Please sign in again.',
         );
         return;
       }
 
+      const authVerified = meRes.status === 'fulfilled' && meRes.value.id === owner;
+      if (authVerified) {
+        updateUserCache(meRes.value);
+      }
+
+      setSnapshot({
+        owner,
+        status: statusRes.status === 'fulfilled' ? statusRes.value : null,
+        environment: environmentRes.status === 'fulfilled' ? environmentRes.value : null,
+        authVerified,
+      });
+
+      if (listRes.status === 'rejected') {
+        if (isAbortError(listRes.reason)) return;
+        if (!background) {
+          setListError(
+            formatAccountErrorMessage(listRes.reason, 'Failed to load linked accounts.'),
+          );
+        }
+        return;
+      }
+
+      if (background) {
+        setListError(null);
+      }
       const nextList = listRes.value;
       setAccounts(nextList);
 
@@ -335,10 +407,14 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       }
     } finally {
       if (gen === listGenRef.current) {
-        setLoadingList(false);
+        policyInFlightRef.current = false;
+        setCheckingPolicy(false);
+        if (!background) {
+          setLoadingList(false);
+        }
       }
     }
-  }, [clearPrivateDetails, unsubscribeRoom]);
+  }, [clearPrivateDetails, clearSessionLocally, unsubscribeRoom, updateUserCache]);
 
   const selectAccount = useCallback(
     (accountId: string | null) => {
@@ -362,6 +438,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated || !currentUserId) {
       listAbortRef.current?.abort();
+      submitAbortRef.current?.abort();
+      submitAbortRef.current = null;
+      connectInFlightRef.current = false;
+      policyInFlightRef.current = false;
       detailsAbortRef.current?.abort();
       listGenRef.current += 1;
       selectionGenRef.current += 1;
@@ -376,7 +456,9 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
         setAccounts([]);
         setSelectedAccountId(null);
-        setProvidersStatus(null);
+        setSnapshot(null);
+        setLoadingList(false);
+        setCheckingPolicy(false);
         setPositionsData(null);
         setExposureData(null);
         setListError(null);
@@ -391,9 +473,30 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    void refreshAccounts();
+    const onVisibility = () => {
+      if (document.hidden) {
+        submitAbortRef.current?.abort();
+        return;
+      }
+      void refreshAccounts({ background: true });
+    };
+    const onFocus = () => {
+      if (document.hidden) return;
+      void refreshAccounts({ background: true });
+    };
+
+    let active = true;
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    void Promise.resolve().then(() => {
+      if (active) void refreshAccounts();
+    });
     return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
       listAbortRef.current?.abort();
+      submitAbortRef.current?.abort();
     };
   }, [isAuthenticated, currentUserId, refreshAccounts]);
 
@@ -627,20 +730,133 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
   const connectDemoAccount = useCallback(
     async (payload: ConnectAccountPayload): Promise<BrokerAccountDto> => {
-      const created = await connectAccount(payload);
-      if (!authUserIdRef.current) return created;
-      setAccounts((prev) => {
-        const filtered = prev.filter((a) => a.id !== created.id);
-        return [created, ...filtered];
-      });
-      clearPrivateDetails();
-      unsubscribeRoom(socketRef.current, activeAccountIdRef.current);
-      lastSeqByAccountRef.current.set(created.id, 0);
-      activeAccountIdRef.current = created.id;
-      setSelectedAccountId(created.id);
-      return created;
+      if (connectInFlightRef.current) {
+        throw new Error('Account connection is already in progress.');
+      }
+      const expectedUserId = authUserIdRef.current;
+      if (!expectedUserId || !user || user.id !== expectedUserId) {
+        throw new Error('Sign in before linking a demo account.');
+      }
+      if (document.hidden) {
+        throw new Error('Return to this tab before linking a demo account.');
+      }
+      const expectedEpoch = getSessionEpoch();
+      const expectedProvider = payload.provider;
+
+      connectInFlightRef.current = true;
+      submitAbortRef.current?.abort();
+      const controller = new AbortController();
+      submitAbortRef.current = controller;
+      setCheckingPolicy(true);
+
+      try {
+        const [statusRes, envRes, meRes] = await Promise.allSettled([
+          fetchAccountProvidersStatus(controller.signal, { retryOn401: false }),
+          fetchApiEnvironment(controller.signal),
+          fetchAuthMe(controller.signal, { retryOn401: false, timeoutMs: 8_000 }),
+        ]);
+
+        if (
+          controller.signal.aborted ||
+          document.hidden ||
+          authUserIdRef.current !== expectedUserId ||
+          getSessionEpoch() !== expectedEpoch
+        ) {
+          throw new Error(
+            document.hidden
+              ? 'Linking cancelled because the tab was hidden.'
+              : 'Session changed or request was cancelled. Please try again.',
+          );
+        }
+
+        if (
+          meRes.status === 'rejected' &&
+          isApiError(meRes.reason) &&
+          (meRes.reason.status === 401 ||
+            meRes.reason.code === 'SESSION_REVOKED' ||
+            meRes.reason.code === 'ACCOUNT_DISABLED')
+        ) {
+          clearSessionLocally(
+            meRes.reason.code === 'ACCOUNT_DISABLED'
+              ? 'Your account has been suspended or disabled.'
+              : 'Your session expired or was revoked. Please sign in again.',
+          );
+          throw new Error('Session expired or revoked. Please sign in again.');
+        }
+
+        if (
+          statusRes.status === 'rejected' ||
+          envRes.status === 'rejected' ||
+          meRes.status === 'rejected'
+        ) {
+          setSnapshot({
+            owner: expectedUserId,
+            status: statusRes.status === 'fulfilled' ? statusRes.value : null,
+            environment: envRes.status === 'fulfilled' ? envRes.value : null,
+            authVerified: meRes.status === 'fulfilled' && meRes.value.id === expectedUserId,
+          });
+          throw new Error('Unable to confirm current account eligibility. Refresh and try again.');
+        }
+
+        const freshStatus = statusRes.value;
+        const freshEnv = envRes.value;
+        const freshUser = meRes.value;
+
+        if (!freshUser || typeof freshUser.id !== 'string' || freshUser.id !== expectedUserId) {
+          setSnapshot(null);
+          throw new Error('Session identity changed. Please sign in again.');
+        }
+
+        updateUserCache(freshUser);
+        setSnapshot({
+          owner: expectedUserId,
+          status: freshStatus,
+          environment: freshEnv,
+          authVerified: true,
+        });
+
+        const freshDecision = demoLinkDecision(freshStatus, freshEnv, freshUser);
+        if (!freshDecision.provider || freshDecision.provider !== expectedProvider) {
+          throw new Error(
+            freshDecision.reason ?? 'Provider or eligibility changed. Refresh and try again.',
+          );
+        }
+
+        if (
+          controller.signal.aborted ||
+          document.hidden ||
+          authUserIdRef.current !== expectedUserId ||
+          getSessionEpoch() !== expectedEpoch
+        ) {
+          throw new Error('Linking cancelled before submission.');
+        }
+
+        const created = await connectAccount(payload, controller.signal);
+        if (
+          authUserIdRef.current !== expectedUserId ||
+          getSessionEpoch() !== expectedEpoch
+        ) {
+          throw new Error('Session changed.');
+        }
+        setAccounts((prev) => {
+          const filtered = prev.filter((a) => a.id !== created.id);
+          return [created, ...filtered];
+        });
+        clearPrivateDetails();
+        unsubscribeRoom(socketRef.current, activeAccountIdRef.current);
+        lastSeqByAccountRef.current.set(created.id, 0);
+        activeAccountIdRef.current = created.id;
+        setSelectedAccountId(created.id);
+        return created;
+      } finally {
+        if (submitAbortRef.current === controller) {
+          submitAbortRef.current = null;
+        }
+        connectInFlightRef.current = false;
+        setCheckingPolicy(false);
+      }
     },
-    [clearPrivateDetails, unsubscribeRoom],
+    [clearPrivateDetails, clearSessionLocally, unsubscribeRoom, updateUserCache, user],
   );
 
   const disconnectAccountById = useCallback(
@@ -685,12 +901,14 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       accounts: safeAccounts,
       selectedAccountId: safeSelected ? safeSelected.id : null,
       selectedAccount: safeSelected,
-      providersStatus: isAuthenticated ? providersStatus : null,
+      providersStatus,
+      linkDecision,
       positionsData: isAuthenticated && safeSelected && positionsData?.accountId === safeSelected.id ? positionsData : null,
       exposureData: isAuthenticated && safeSelected && exposureData?.accountId === safeSelected.id ? exposureData : null,
       wsState: isAuthenticated ? wsState : 'IDLE',
       wsError: isAuthenticated ? wsError : null,
       loadingList: isAuthenticated ? loadingList : false,
+      checkingPolicy: isAuthenticated ? checkingPolicy : false,
       loadingDetails: isAuthenticated ? loadingDetails : false,
       syncingAccountId: isAuthenticated ? syncingAccountId : null,
       disconnectingAccountId: isAuthenticated ? disconnectingAccountId : null,
@@ -712,11 +930,13 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     accounts,
     selectedAccountId,
     providersStatus,
+    linkDecision,
     positionsData,
     exposureData,
     wsState,
     wsError,
     loadingList,
+    checkingPolicy,
     loadingDetails,
     syncingAccountId,
     disconnectingAccountId,

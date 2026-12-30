@@ -31,6 +31,7 @@ const MASK = '•••••';
 export function AccountSummaryCard() {
   const {
     selectedAccount,
+    linkDecision,
     exposureData,
     wsState,
     loadingList,
@@ -124,11 +125,11 @@ export function AccountSummaryCard() {
         <EmptyState
           icon={<Wallet size={28} strokeWidth={1.8} />}
           title="No account selected"
-          description="Connect an authorized demo account to view account-wide balance, equity, margin, and floating P&L."
+          description="A linked demo account provides balance, equity, margin and floating P&L."
           action={
             <Link href="/accounts?connect=1" className="ct-btn ct-btn-accent">
-              <Plus size={15} />
-              <span>Connect demo account</span>
+              {linkDecision.provider && <Plus size={15} />}
+              <span>{linkDecision.provider ? 'Connect demo account' : 'Linking details'}</span>
             </Link>
           }
           className="py-9"

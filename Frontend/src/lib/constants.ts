@@ -70,10 +70,10 @@ export const FEED_STATUS_META: Record<
     description: 'No active connection to the market data feed.',
   },
   UNCONFIGURED: {
-    label: 'Not connected',
-    shortLabel: 'Not connected',
+    label: 'Market status unavailable',
+    shortLabel: 'Feed unknown',
     tone: 'neutral',
-    description: 'Live market stream is not yet connected or configured for this view.',
+    description: 'The market data service has not confirmed the current feed status.',
   },
   MARKET_CLOSED: {
     label: 'Market closed',
@@ -107,10 +107,3 @@ export const SECONDARY_ROUTE_HEADINGS: Record<string, string> = {
   '/settings': 'Profile & settings',
   '/login': 'Sign in',
 };
-
-export const TRADING_SAFETY_SUMMARY = {
-  globalTradingEnabled: false,
-  liveTradingEnabled: false,
-  tradeExecutionEntitlement: false,
-  upstreamTerminalReadOnlyStatus: 'NOT_VERIFIED',
-} as const;

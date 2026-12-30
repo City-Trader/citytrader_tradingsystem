@@ -41,6 +41,7 @@ type PanelTab = 'positions' | 'history' | 'exposure';
 export function PositionsExposurePanel() {
   const {
     selectedAccount,
+    linkDecision,
     positionsData,
     exposureData,
     loadingList,
@@ -122,11 +123,11 @@ export function PositionsExposurePanel() {
         <EmptyState
           icon={<Wallet size={28} strokeWidth={1.8} />}
           title="No account connected"
-          description="Connect an authorized demo account to view read-only XAUUSD positions and exposure. History remains withheld until server-side XAUUSD filtering is available."
+          description="A linked demo account provides read-only XAUUSD positions and exposure."
           action={
             <Link href="/accounts?connect=1" className="ct-btn ct-btn-accent">
-              <Plus size={15} />
-              <span>Connect demo account</span>
+              {linkDecision.provider && <Plus size={15} />}
+              <span>{linkDecision.provider ? 'Connect demo account' : 'Linking details'}</span>
             </Link>
           }
           className="py-10"

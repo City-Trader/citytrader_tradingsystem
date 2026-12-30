@@ -40,6 +40,7 @@ export function AccountsView() {
     accounts,
     selectedAccountId,
     providersStatus,
+    linkDecision: decision,
     wsState,
     loadingList,
     syncingAccountId,
@@ -52,6 +53,8 @@ export function AccountsView() {
     disconnectAccountById,
   } = useAccounts();
   const { showToast } = useToast();
+  const canLink = !loadingList && decision.provider !== null;
+  const accountProvider = providersStatus?.activeTradingAccountProvider;
 
   const [connectOpen, setConnectOpen] = useState(false);
   const [detailAccount, setDetailAccount] = useState<BrokerAccountDto | null>(null);
@@ -97,21 +100,15 @@ export function AccountsView() {
 
   return (
     <div className={css.stack}>
-      <HintBanner tone="amber" icon={<LockKeyhole size={17} />}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>
-            Live trading is strictly disabled (<code>GLOBAL_TRADING_ENABLED=false</code>,{' '}
-            <code>LIVE_TRADING_ENABLED=false</code>). App-level read-only policy applies; upstream
-            broker terminal read-only protection remains <strong>NOT_VERIFIED</strong>.
-          </span>
-        </div>
+      <HintBanner tone="neutral" icon={<LockKeyhole size={17} />}>
+        City Trader is read-only. The broker terminal’s read-only setting is unverified.
       </HintBanner>
 
       {/* Provider readiness overview */}
       <section className="ct-card">
         <div className={`ct-card-head ${css.providerHead}`}>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2>Provider status</h2>
+            <h2>Account provider</h2>
             <AccountStreamBadge wsState={wsState} />
           </div>
           <div className={css.providerActions}>
@@ -129,54 +126,40 @@ export function AccountsView() {
               className="ct-btn ct-btn-accent !min-h-[34px] !px-3 !text-[0.82rem]"
               onClick={() => setConnectOpen(true)}
             >
-              <Plus size={15} />
-              <span>Connect demo</span>
+              {canLink ? <Plus size={15} /> : <Info size={15} />}
+              <span>{canLink ? 'Connect demo' : 'Linking details'}</span>
             </button>
           </div>
         </div>
         <div className="ct-card-body">
-          {providersStatus ? (
-            <div className="flex flex-col gap-3">
-              <div className={css.providerGrid}>
-                {providersStatus.providers.map((p) => {
-                  const isActive =
-                    p.configured && p.provider === providersStatus.activeTradingAccountProvider;
-                  return (
-                    <div key={p.provider} className={css.providerCard}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <strong className="text-[0.88rem] font-semibold">{p.provider}</strong>
-                        {isActive ? (
-                          <Badge variant={p.isSimulated ? 'medium' : 'buy'}>
-                            {p.isSimulated ? 'Simulated · Active' : 'Active'}
-                          </Badge>
-                        ) : p.configured ? (
-                          <Badge variant="neutral">Standby · Inactive</Badge>
-                        ) : (
-                          <Badge variant="neutral">Not configured</Badge>
-                        )}
-                      </div>
-                      <span className="text-[0.78rem] leading-[1.45]" style={{ color: 'var(--muted)' }}>
-                        {p.message}
-                      </span>
-                      <span className="text-[0.73rem]" style={{ color: 'var(--hint)' }}>
-                        Live trading: {p.supportsLiveTrading ? 'Enabled' : 'Disabled'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              {providersStatus.emergencyStopActive ? (
-                <HintBanner tone="danger">
-                  Emergency stop active: {providersStatus.emergencyStopReason ?? 'Trading disabled by administrator.'}
-                </HintBanner>
-              ) : null}
-            </div>
-          ) : loadingList ? (
-            <LoadingState label="Checking provider capabilities…" className="py-8" />
+          {loadingList ? (
+            <LoadingState label="Checking account provider…" className="py-8" />
           ) : (
-            <p className="m-0 text-[0.86rem]" style={{ color: 'var(--muted)' }}>
-              Provider readiness status is unavailable right now.
-            </p>
+            <div className="flex flex-col gap-3" role="status">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong>{accountProvider || 'Provider unavailable'}</strong>
+                <Badge variant={canLink ? 'lavender' : 'neutral'}>
+                  {canLink ? (decision.provider === 'MOCK' ? 'Simulated demo' : 'Read-only demo') : 'Linking unavailable'}
+                </Badge>
+              </div>
+              <p className="m-0 text-[0.86rem]" style={{ color: 'var(--muted)' }}>
+                {decision.reason ?? (decision.provider === 'MOCK'
+                  ? 'This environment supports simulated demo accounts only.'
+                  : 'Link the demo account authorized on the server to view its balance and XAUUSD positions.')}
+              </p>
+              <span className="text-[0.8rem]" style={{ color: 'var(--muted)' }}>
+                The XAUUSD price feed uses a separate connection.
+              </span>
+              {providersStatus?.emergencyStopActive === true && (
+                <HintBanner tone="danger">
+                  Account linking is paused by the administrator.
+                  {typeof providersStatus.emergencyStopReason === 'string' &&
+                  providersStatus.emergencyStopReason.trim()
+                    ? ` Reason: ${providersStatus.emergencyStopReason.trim()}`
+                    : ''}
+                </HintBanner>
+              )}
+            </div>
           )}
         </div>
       </section>
@@ -212,8 +195,10 @@ export function AccountsView() {
             <EmptyState
               icon={<Wallet size={30} strokeWidth={1.8} />}
               title="No demo accounts connected"
-              description="Connect an authorized MOCK or read-only DEMO account to inspect account-wide balance, margin, and read-only XAUUSD positions."
-              action={
+              description={canLink
+                ? 'Link a demo to see account-wide balances and read-only XAUUSD positions.'
+                : 'The XAUUSD dashboard is available without a linked account.'}
+              action={canLink && (
                 <button
                   type="button"
                   className="ct-btn ct-btn-accent"
@@ -222,7 +207,7 @@ export function AccountsView() {
                   <Plus size={16} />
                   <span>Connect demo account</span>
                 </button>
-              }
+              )}
             />
           </section>
         ) : (

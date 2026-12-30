@@ -22,7 +22,9 @@ export function AccountSwitcher() {
     hideBalances,
     selectAccount,
     loadingList,
+    linkDecision,
   } = useAccounts();
+  const canLink = !loadingList && linkDecision.provider !== null;
   const { showToast } = useToast();
   const [open, setOpen] = useState(false);
 
@@ -132,8 +134,8 @@ export function AccountSwitcher() {
             className="ct-btn ct-btn-accent flex-1"
             onClick={() => setOpen(false)}
           >
-            <Plus size={16} />
-            <span>Connect demo</span>
+            {canLink && <Plus size={16} />}
+            <span>{canLink ? 'Connect demo' : 'Linking details'}</span>
           </Link>
           <Link
             href="/accounts"
