@@ -32,10 +32,13 @@ import { AppException } from '../common/exceptions/app.exception';
 import { AppConfigService } from '../config/app-config.service';
 import { MarketDataService } from '../market-data/market-data.service';
 import { CACHE_EVENT_BUS, CacheAndEventBus } from '../redis/event-bus.interface';
+import { EmergencyStopService } from '../trading/emergency-stop.service';
 import {
   BROKER_ACCOUNT_REPOSITORY,
   BrokerAccountRecord,
   BrokerAccountRepository,
+  BrokerServerConflictError,
+  BrokerServerEnvironment,
 } from './broker-account-repository.interface';
 import { ConnectAccountDto } from './dto/accounts.dto';
 
@@ -57,6 +60,7 @@ export class AccountsService {
     private readonly marketData: MarketDataService,
     private readonly audit: AuditService,
     @Inject(CACHE_EVENT_BUS) private readonly bus: CacheAndEventBus,
+    private readonly emergencyStop: EmergencyStopService,
     @Optional() @Inject(METARPC_CLIENT_ADAPTER) private readonly metaRpcClient?: MetaRpcReadOnlyClient,
   ) {}
 
@@ -64,24 +68,91 @@ export class AccountsService {
     return this.sequence;
   }
 
-  public getProvidersStatus(): TradingSafetyStatusDto {
+  private async readSafeEmergencyStop(): Promise<{ active: boolean; reason: string | null }> {
+    try {
+      const state = await this.emergencyStop.getAuthoritativeState();
+      if (!state || typeof state !== 'object' || typeof state.active !== 'boolean') {
+        return {
+          active: true,
+          reason: 'Emergency state verification unavailable (failing closed).',
+        };
+      }
+      if (!state.active) {
+        return { active: false, reason: null };
+      }
+      const safeReason =
+        typeof state.reason === 'string' && state.reason.trim()
+          ? state.reason.trim().slice(0, 240)
+          : 'Account linking paused by administrator.';
+      return { active: true, reason: safeReason };
+    } catch {
+      return {
+        active: true,
+        reason: 'Emergency state verification unavailable (failing closed).',
+      };
+    }
+  }
+
+  private async assertEmergencyStopInactive(
+    principal: AuthenticatedPrincipal,
+    correlationId: string,
+    stage: string,
+    requestedProvider?: MarketDataProviderType,
+  ): Promise<void> {
+    const emergency = await this.readSafeEmergencyStop();
+    if (!emergency.active) {
+      return;
+    }
+    await this.audit.log({
+      actorUserId: principal.userId,
+      actorRole: principal.roles.join(','),
+      action: 'BROKER_ACCOUNT_CONNECTED',
+      resourceType: 'BROKER_ACCOUNT',
+      outcome: AuditOutcome.DENIED,
+      correlationId,
+      metadata: {
+        provider: requestedProvider ?? null,
+        stage,
+        reason: 'EMERGENCY_STOP_ACTIVE',
+      },
+    });
+    throw new AppException(
+      ErrorCode.TRADING_DISABLED,
+      `Account linking is paused: ${emergency.reason ?? 'emergency stop is active'}.`,
+      HttpStatus.SERVICE_UNAVAILABLE,
+      { emergencyStopActive: true },
+    );
+  }
+
+  public async getProvidersStatus(): Promise<TradingSafetyStatusDto> {
+    const emergency = await this.readSafeEmergencyStop();
+    const isMockEnvAllowed =
+      !this.config.isProduction &&
+      !this.config.isDeployed &&
+      (this.config.nodeEnv === 'development' || this.config.nodeEnv === 'test');
+
     return {
       globalTradingEnabled: this.config.globalTradingEnabled,
       liveTradingEnabled: this.config.liveTradingEnabled,
       demoSimulatedTradingAllowed: this.config.demoSimulatedTradingEnabled,
-      emergencyStopActive: false,
-      emergencyStopReason: null,
+      emergencyStopActive: emergency.active,
+      emergencyStopReason: emergency.reason,
       activeTradingAccountProvider: this.provider.providerType,
       isSimulatedProvider: this.provider.isSimulated,
       providers: [
         this.provider.providerType === MarketDataProviderType.MOCK
-          ? this.provider.getHealth()
+          ? {
+              ...this.provider.getHealth(),
+              configured: isMockEnvAllowed && this.provider.getHealth().configured,
+            }
           : {
               provider: MarketDataProviderType.MOCK,
-              configured: true,
+              configured: isMockEnvAllowed,
               isSimulated: true,
               supportsLiveTrading: false,
-              message: 'Simulated MOCK demo trading provider available in non-production.',
+              message: isMockEnvAllowed
+                ? 'Simulated MOCK demo trading provider available in non-production.'
+                : 'Simulated MOCK demo trading provider is disabled in staging and production.',
             },
         new LirunexTradingAccountProvider().getHealth(),
         new MetaApiTradingAccountProvider().getHealth(),
@@ -91,7 +162,7 @@ export class AccountsService {
           : new MetaRpcTradingAccountProvider(this.config, this.metaRpcClient).getHealth(),
       ],
       disclaimer:
-        'Live real-money trading is strictly disabled in Phase 5. Only explicitly labeled SIMULATED MOCK demo accounts may run previewed/confirmed demo actions in non-production.',
+        'Live real-money trading is strictly disabled. Only explicitly authorized read-only DEMO/CENT_DEMO accounts may be linked; MOCK simulation is restricted to development and test.',
     };
   }
 
@@ -100,13 +171,56 @@ export class AccountsService {
     dto: ConnectAccountDto,
     correlationId: string,
   ): Promise<BrokerAccountDto> {
-    const requestedProvider = dto.provider ?? MarketDataProviderType.MOCK;
-    const isMetaRpcReadOnlyAllowed =
-      requestedProvider === MarketDataProviderType.METARPC &&
-      this.provider.providerType === MarketDataProviderType.METARPC &&
-      this.config.metarpcEnabled;
+    // Defense-in-depth authorization checks independent of controller guards & Frontend UI.
+    if (!principal?.userId) {
+      throw new AppException(ErrorCode.UNAUTHORIZED, 'Authentication required.', HttpStatus.UNAUTHORIZED);
+    }
+    if (!principal.emailVerified) {
+      throw new AppException(
+        ErrorCode.EMAIL_VERIFICATION_REQUIRED,
+        'Verify your email address before connecting a broker account.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (!Array.isArray(principal.permissions) || !principal.permissions.includes('accounts:manage:own')) {
+      throw new AppException(
+        ErrorCode.FORBIDDEN,
+        'You do not have permission to link broker accounts.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
 
-    if (requestedProvider !== MarketDataProviderType.MOCK && !isMetaRpcReadOnlyAllowed) {
+    const requestedProvider = dto.provider ?? MarketDataProviderType.MOCK;
+    const accountType = dto.accountType ?? AccountType.DEMO;
+    const normalizedLogin = typeof dto.accountLogin === 'string' ? dto.accountLogin.trim() : '';
+
+    // 1. Check authoritative emergency stop BEFORE any provider/server/account work.
+    await this.assertEmergencyStopInactive(principal, correlationId, 'PRE_CHECK', requestedProvider);
+
+    // 2. Reject LIVE and CENT_LIVE for ALL providers (including MOCK).
+    if (accountType === AccountType.LIVE || accountType === AccountType.CENT_LIVE) {
+      await this.audit.log({
+        actorUserId: principal.userId,
+        actorRole: principal.roles.join(','),
+        action: 'BROKER_ACCOUNT_CONNECTED',
+        resourceType: 'BROKER_ACCOUNT',
+        outcome: AuditOutcome.DENIED,
+        correlationId,
+        metadata: { provider: requestedProvider, accountType, reason: 'LIVE_ACCOUNT_BLOCKED' },
+      });
+      throw new AppException(
+        ErrorCode.LIVE_TRADING_BLOCKED,
+        'Only DEMO and CENT_DEMO accounts may be linked.',
+        HttpStatus.FORBIDDEN,
+        { provider: requestedProvider, accountType },
+      );
+    }
+
+    // 3. Validate provider strictly against the active configured read-only provider.
+    const supportedProvider =
+      requestedProvider === MarketDataProviderType.MOCK ||
+      requestedProvider === MarketDataProviderType.METARPC;
+    if (!supportedProvider || this.provider.providerType !== requestedProvider) {
       await this.audit.log({
         actorUserId: principal.userId,
         actorRole: principal.roles.join(','),
@@ -118,26 +232,163 @@ export class AccountsService {
       });
       throw new AppException(
         ErrorCode.PROVIDER_NOT_CONFIGURED,
-        `Provider '${requestedProvider}' is not configured or authorized yet. Use MOCK for simulated Phase 5 demo accounts.`,
+        `Provider '${requestedProvider}' is not active or configured on this backend.`,
         HttpStatus.SERVICE_UNAVAILABLE,
         { provider: requestedProvider },
       );
     }
 
-    if (requestedProvider === MarketDataProviderType.MOCK && this.config.isProduction) {
+    if (this.provider.supportsLiveTrading || !this.provider.getHealth().configured) {
       throw new AppException(
         ErrorCode.PROVIDER_NOT_CONFIGURED,
-        'MOCK simulated broker accounts cannot be connected in production.',
+        `Provider '${requestedProvider}' is not eligible for read-only demo account linking.`,
         HttpStatus.SERVICE_UNAVAILABLE,
+        { provider: requestedProvider },
       );
     }
 
-    const serverCode = (dto.brokerServerCode ?? this.config.marketBrokerServer).trim().toUpperCase();
-    const server = await this.repo.findOrCreateMockServer(serverCode);
+    const isMock = requestedProvider === MarketDataProviderType.MOCK;
+    const isMetaRpc = requestedProvider === MarketDataProviderType.METARPC;
+
+    if (isMock) {
+      const isMockEnvAllowed =
+        !this.config.isProduction &&
+        !this.config.isDeployed &&
+        (this.config.nodeEnv === 'development' || this.config.nodeEnv === 'test');
+      if (!isMockEnvAllowed) {
+        await this.audit.log({
+          actorUserId: principal.userId,
+          actorRole: principal.roles.join(','),
+          action: 'BROKER_ACCOUNT_CONNECTED',
+          resourceType: 'BROKER_ACCOUNT',
+          outcome: AuditOutcome.DENIED,
+          correlationId,
+          metadata: { provider: requestedProvider, reason: 'MOCK_DISABLED_IN_ENV' },
+        });
+        throw new AppException(
+          ErrorCode.PROVIDER_NOT_CONFIGURED,
+          'MOCK simulated broker accounts cannot be connected in staging or production.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+    }
+
+    let resolvedServerCode: string;
+    let targetEnvironment: BrokerServerEnvironment;
+
+    if (isMetaRpc) {
+      if (
+        !this.config.metarpcEnabled ||
+        !this.config.metarpcConfigured ||
+        !this.config.metarpcDemoOnly ||
+        !this.config.metarpcReadOnly ||
+        !this.metaRpcClient ||
+        this.metaRpcClient.adapterKind === 'UNAVAILABLE_LICENSE_GATE'
+      ) {
+        await this.audit.log({
+          actorUserId: principal.userId,
+          actorRole: principal.roles.join(','),
+          action: 'BROKER_ACCOUNT_CONNECTED',
+          resourceType: 'BROKER_ACCOUNT',
+          outcome: AuditOutcome.FAILURE,
+          correlationId,
+          metadata: { provider: requestedProvider, reason: 'METARPC_NOT_ELIGIBLE' },
+        });
+        throw new AppException(
+          ErrorCode.PROVIDER_NOT_CONFIGURED,
+          'METARPC read-only demo provider is not configured or authorized.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+          { provider: requestedProvider },
+        );
+      }
+
+      // Server-managed METARPC accounts NEVER accept client-supplied secrets or external refs.
+      if (dto.credentialSecret !== undefined || dto.externalSecretRef !== undefined) {
+        await this.audit.log({
+          actorUserId: principal.userId,
+          actorRole: principal.roles.join(','),
+          action: 'BROKER_ACCOUNT_CONNECTED',
+          resourceType: 'BROKER_ACCOUNT',
+          outcome: AuditOutcome.DENIED,
+          correlationId,
+          metadata: { provider: requestedProvider, reason: 'CLIENT_CREDENTIALS_REJECTED' },
+        });
+        throw new AppException(
+          ErrorCode.VALIDATION_ERROR,
+          'Client-supplied credentials or secret references are not allowed for server-managed METARPC accounts.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      const configuredServer = (this.config.metarpcServer ?? '').trim();
+      const configuredLogin = (this.config.metarpcLogin ?? '').trim();
+      if (!configuredServer || !configuredLogin) {
+        throw new AppException(
+          ErrorCode.PROVIDER_NOT_CONFIGURED,
+          'Authorized METARPC demo server or login is not configured.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+          { provider: requestedProvider },
+        );
+      }
+
+      const suppliedServer = typeof dto.brokerServerCode === 'string' ? dto.brokerServerCode.trim() : '';
+      if (suppliedServer && suppliedServer.toUpperCase() !== configuredServer.toUpperCase()) {
+        throw new AppException(
+          ErrorCode.FORBIDDEN,
+          'Requested broker server does not match the configured authorized MetaRPC DEMO server.',
+          HttpStatus.FORBIDDEN,
+          { provider: requestedProvider },
+        );
+      }
+
+      if (normalizedLogin !== configuredLogin) {
+        throw new AppException(
+          ErrorCode.FORBIDDEN,
+          'Requested account login does not match the configured authorized read-only MetaRPC DEMO login.',
+          HttpStatus.FORBIDDEN,
+          { provider: requestedProvider },
+        );
+      }
+
+      resolvedServerCode = configuredServer.toUpperCase();
+      targetEnvironment = 'DEMO';
+    } else {
+      const suppliedServer = typeof dto.brokerServerCode === 'string' ? dto.brokerServerCode.trim() : '';
+      const fallbackMockServer = (this.config.marketBrokerServer ?? 'MOCK-DEMO-01').trim() || 'MOCK-DEMO-01';
+      resolvedServerCode = (suppliedServer || fallbackMockServer).toUpperCase();
+      targetEnvironment = 'MOCK';
+    }
+
+    const isCent =
+      accountType === AccountType.CENT_DEMO || dto.currency === 'USC';
+    const currency = dto.currency ?? (isCent ? 'USC' : 'USD');
+
+    // 4. Recheck emergency stop BEFORE creating/resolving any broker server record.
+    await this.assertEmergencyStopInactive(principal, correlationId, 'PRE_SERVER_RESOLVE', requestedProvider);
+
+    let server;
+    try {
+      server = await this.repo.resolveBrokerServer({
+        code: resolvedServerCode,
+        provider: requestedProvider,
+        environment: targetEnvironment,
+      });
+    } catch (err) {
+      if (err instanceof BrokerServerConflictError) {
+        throw new AppException(
+          ErrorCode.CONFLICT,
+          `Broker server '${err.code}' conflicts with the requested provider or environment.`,
+          HttpStatus.CONFLICT,
+          { code: err.code },
+        );
+      }
+      throw err;
+    }
+
     const existing = await this.repo.findByUserAndLogin(
       principal.userId,
       server.id,
-      dto.accountLogin.trim(),
+      normalizedLogin,
     );
     if (existing) {
       throw new AppException(
@@ -147,60 +398,31 @@ export class AccountsService {
       );
     }
 
-    const accountType = dto.accountType ?? AccountType.DEMO;
-    const isLiveType = accountType === AccountType.LIVE || accountType === AccountType.CENT_LIVE;
-    if (isMetaRpcReadOnlyAllowed && isLiveType) {
-      throw new AppException(
-        ErrorCode.LIVE_TRADING_BLOCKED,
-        'Only DEMO/CENT_DEMO accounts may be linked with read-only METARPC in Phase 6.1.',
-        HttpStatus.FORBIDDEN,
-        { provider: requestedProvider },
-      );
-    }
-    if (
-      isMetaRpcReadOnlyAllowed &&
-      this.config.metarpcLogin.trim() &&
-      dto.accountLogin.trim() !== this.config.metarpcLogin.trim()
-    ) {
-      throw new AppException(
-        ErrorCode.FORBIDDEN,
-        'Requested account login does not match the configured authorized read-only MetaRPC DEMO login.',
-        HttpStatus.FORBIDDEN,
-        { provider: requestedProvider },
-      );
-    }
-    const isCent =
-      accountType === AccountType.CENT_DEMO ||
-      accountType === AccountType.CENT_LIVE ||
-      dto.currency === 'USC';
-    const currency = dto.currency ?? (isCent ? 'USC' : 'USD');
+    // 5. Final authoritative emergency stop recheck immediately before persisting account/credentials.
+    await this.assertEmergencyStopInactive(principal, correlationId, 'PRE_PERSIST', requestedProvider);
 
-    // Real/LIVE account types and METARPC read-only broker accounts are NEVER marked simulated.
-    const isSimulated = requestedProvider === MarketDataProviderType.MOCK && !isLiveType;
+    // METARPC accounts are NEVER marked simulated and NEVER store client credentials.
+    const isSimulated = isMock;
     const demoSimulatedTrading =
       isSimulated && this.config.demoSimulatedTradingEnabled && dto.enableDemoSimulation !== false;
 
-    const encrypted = dto.credentialSecret ? this.vault.encrypt(dto.credentialSecret) : null;
-    const credentialRef =
-      dto.externalSecretRef?.trim() ||
-      (isMetaRpcReadOnlyAllowed
-        ? `metarpc://${principal.userId}/${this.config.metarpcServer}/${dto.accountLogin.trim()}`
-        : `mock://${principal.userId}/${randomUUID()}`);
+    const encrypted =
+      isMock && dto.credentialSecret ? this.vault.encrypt(dto.credentialSecret) : null;
+    const credentialRef = isMetaRpc
+      ? `metarpc://${principal.userId}/${resolvedServerCode}/${normalizedLogin}`
+      : dto.externalSecretRef?.trim() || `mock://${principal.userId}/${randomUUID()}`;
 
     const created = await this.repo.create({
       userId: principal.userId,
       brokerServerId: server.id,
       provider: requestedProvider,
-      accountLogin: dto.accountLogin.trim(),
+      accountLogin: normalizedLogin,
       accountLabel: dto.accountLabel?.trim() || null,
       accountType,
       currency,
       isCentAccount: isCent,
       isSimulated,
-      status:
-        isSimulated || isMetaRpcReadOnlyAllowed
-          ? BrokerAccountStatus.CONNECTED
-          : BrokerAccountStatus.PENDING,
+      status: BrokerAccountStatus.CONNECTED,
       credentialRef,
       encryptedCredentials: encrypted?.ciphertext ?? null,
       encryptionKeyVersion: encrypted?.keyVersion ?? null,
@@ -218,6 +440,8 @@ export class AccountsService {
       correlationId,
       metadata: {
         provider: created.provider,
+        brokerServerCode: created.brokerServerCode,
+        environment: targetEnvironment,
         accountType: created.accountType,
         currency: created.currency,
         isSimulated: created.isSimulated,
@@ -226,19 +450,7 @@ export class AccountsService {
       },
     });
 
-    if (isSimulated || isMetaRpcReadOnlyAllowed) {
-      return this.syncAccount(principal, created.id, correlationId);
-    }
-
-    const dtoOut = this.toDto(created);
-    await this.publishEvent({
-      type: 'account:updated',
-      accountId: created.id,
-      userId: principal.userId,
-      isSimulated: created.isSimulated,
-      account: dtoOut,
-    });
-    return dtoOut;
+    return this.syncAccount(principal, created.id, correlationId);
   }
 
   public async listOwned(userId: string): Promise<BrokerAccountDto[]> {
@@ -351,6 +563,17 @@ export class AccountsService {
       throw new AppException(
         ErrorCode.FORBIDDEN,
         'Connected MetaRPC account login does not match the requested broker account login.',
+        HttpStatus.FORBIDDEN,
+        { provider: acc.provider },
+      );
+    }
+    if (
+      isMetaRpcDemo &&
+      summary.brokerServer.trim().toUpperCase() !== acc.brokerServerCode.trim().toUpperCase()
+    ) {
+      throw new AppException(
+        ErrorCode.FORBIDDEN,
+        'Connected MetaRPC broker server does not match the linked broker server.',
         HttpStatus.FORBIDDEN,
         { provider: acc.provider },
       );

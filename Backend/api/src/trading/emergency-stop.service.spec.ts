@@ -54,6 +54,25 @@ describe('EmergencyStopService (durable & fail-closed)', () => {
     expect(state.reason).toContain('failing closed');
   });
 
+  it('fails CLOSED (active: true) when PostgreSQL stores malformed emergency stop JSON', async () => {
+    const prisma = {
+      systemSetting: {
+        findUnique: jest.fn().mockResolvedValue({
+          key: EMERGENCY_STOP_SETTING_KEY,
+          valueJson: { active: 'false' },
+        }),
+      },
+    } as unknown as PrismaService;
+    const bus = { subscribe: jest.fn(), unsubscribe: jest.fn(), publish: jest.fn() } as unknown as CacheAndEventBus;
+    const audit = { log: jest.fn() } as unknown as AuditService;
+    const config = { marketStoreDriver: 'prisma' } as AppConfigService;
+
+    const svc = new EmergencyStopService(config, prisma, bus, audit);
+    const state = await svc.getAuthoritativeState();
+    expect(state.active).toBe(true);
+    expect(state.reason).toContain('failing closed');
+  });
+
   it('persists disable and clear transitions to PostgreSQL and writes audit logs even if Pub/Sub fails', async () => {
     const upsert = jest.fn().mockResolvedValue({});
     const auditLog = jest.fn().mockResolvedValue(undefined);

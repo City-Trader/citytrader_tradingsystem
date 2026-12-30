@@ -55,12 +55,7 @@ export class TradingController {
   @Get('trading/safety-status')
   @ApiOperation({ summary: 'Return global/live trading safety switches, emergency stop, and provider readiness.' })
   public async getSafetyStatus() {
-    const emergency = await this.emergencyStop.getAuthoritativeState();
-    return {
-      ...this.accounts.getProvidersStatus(),
-      emergencyStopActive: emergency.active,
-      emergencyStopReason: emergency.reason,
-    };
+    return this.accounts.getProvidersStatus();
   }
 
   @Post('admin/trading/emergency-disable')

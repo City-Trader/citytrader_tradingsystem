@@ -31,7 +31,9 @@ function makeMetaRpcConfig() {
     metarpcCallTimeoutMs: 5000,
     metarpcHistoryMaxLookbackDays: 90,
     marketBrokerServer: 'MetaQuotes-Demo',
+    nodeEnv: 'test',
     isProduction: false,
+    isDeployed: false,
     globalTradingEnabled: false,
     liveTradingEnabled: false,
     demoSimulatedTradingEnabled: false,
@@ -186,6 +188,14 @@ describe('Phase 6.1 Account Sync, Broker History Import, Analytics & Pagination 
     };
     const audit = { log: jest.fn(async () => undefined) };
     const marketData = { getLatestQuoteSync: jest.fn(() => null) };
+    const emergencyStop = {
+      getAuthoritativeState: jest.fn(async () => ({
+        active: false,
+        reason: null,
+        triggeredByUserId: null,
+        triggeredAt: null,
+      })),
+    };
 
     const accounts = new AccountsService(
       cfg as never,
@@ -195,6 +205,7 @@ describe('Phase 6.1 Account Sync, Broker History Import, Analytics & Pagination 
       marketData as never,
       audit as never,
       bus as never,
+      emergencyStop as never,
       client,
     );
     const journal = new JournalService(
@@ -222,7 +233,7 @@ describe('Phase 6.1 Account Sync, Broker History Import, Analytics & Pagination 
 
   it('syncs METARPC DEMO account with marginLevel, pendingOrderCount, source labels, ownership 404, and rejects LIVE', async () => {
     const { client, accounts } = setup();
-    const status = accounts.getProvidersStatus();
+    const status = await accounts.getProvidersStatus();
     const metarpcStatus = status.providers.find((p) => p.provider === MarketDataProviderType.METARPC);
     expect(metarpcStatus).toMatchObject({
       configured: true,
