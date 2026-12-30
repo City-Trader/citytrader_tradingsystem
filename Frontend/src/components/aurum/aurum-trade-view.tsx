@@ -12,7 +12,12 @@ import { XauusdChart } from '@/components/market/xauusd-chart';
 import { GoldMark } from '@/components/ui/brand-mark';
 import { useMarketStream } from '@/hooks/use-market-stream';
 import { buildGoldSnapshotView } from '@/lib/adapters/gold-snapshot.adapter';
-import { GOLD_SYMBOL, type GoldFrame } from '@/lib/constants';
+import { GOLD_SYMBOL } from '@/lib/constants';
+import {
+  DISPLAY_FRAME_META,
+  aggregateCandlesForTimeframe,
+  type DisplayTimeframe,
+} from '@/lib/timeframes';
 import chartCss from '@/components/market/GoldDashboard.module.css';
 
 export function AurumTradeView() {
@@ -20,7 +25,7 @@ export function AurumTradeView() {
   const rawSide = searchParams.get('side')?.toUpperCase();
   const initialSide: 'BUY' | 'SELL' = rawSide === 'SELL' ? 'SELL' : 'BUY';
 
-  const [timeframe, setTimeframe] = useState<GoldFrame>('M15');
+  const [timeframe, setTimeframe] = useState<DisplayTimeframe>('M15');
   const [levelsVisible, setLevelsVisible] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
@@ -33,7 +38,20 @@ export function AurumTradeView() {
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  const market = useMarketStream(timeframe);
+  const tfMeta = DISPLAY_FRAME_META[timeframe];
+  const market = useMarketStream(tfMeta.baseFrame);
+
+  const displayCandles = useMemo(
+    () => aggregateCandlesForTimeframe(market.candles, timeframe),
+    [market.candles, timeframe],
+  );
+
+  const displayLastUpdate = useMemo(() => {
+    if (!market.lastCandleUpdate) return null;
+    if (!tfMeta.derived) return market.lastCandleUpdate;
+    const latest = displayCandles[displayCandles.length - 1];
+    return latest ? { candle: latest, seq: market.lastCandleUpdate.seq } : null;
+  }, [market.lastCandleUpdate, tfMeta.derived, displayCandles]);
   const digits = market.quote?.digits ?? market.symbolSpec?.digits ?? 2;
 
   const snapshot = useMemo(
@@ -136,10 +154,11 @@ export function AurumTradeView() {
                   </div>
                 ) : (
                   <XauusdChart
-                    candles={market.candles}
+                    key={timeframe}
+                    candles={displayCandles}
                     snapshotVersion={market.snapshotVersion}
                     snapshotKind={market.snapshotKind}
-                    lastCandleUpdate={market.lastCandleUpdate}
+                    lastCandleUpdate={displayLastUpdate}
                     digits={digits}
                     chartMode="Candles"
                     indicators={{ ema20: true, sma30: false, volume: true }}

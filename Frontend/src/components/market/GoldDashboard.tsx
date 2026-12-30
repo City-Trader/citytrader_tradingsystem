@@ -11,6 +11,7 @@ import {
   type GoldFrame,
 } from '@/lib/constants';
 import type { GoldSnapshotView } from '@/types/domain';
+import type { DisplayTimeframe } from '@/lib/timeframes';
 import css from './GoldDashboard.module.css';
 
 export { GOLD_SYMBOL, GOLD_FRAMES };
@@ -33,8 +34,8 @@ export interface DashboardProps {
   state: 'loading' | 'ready' | 'empty' | 'error';
   errorMessage?: string | null;
   snapshot: GoldSnapshotView | null;
-  timeframe: GoldFrame;
-  onTimeframe: (frame: GoldFrame) => void;
+  timeframe: DisplayTimeframe;
+  onTimeframe: (frame: DisplayTimeframe) => void;
   historicalMode?: boolean;
   onToggleHistorical?: (next: boolean) => void;
   levelsVisible: boolean;
