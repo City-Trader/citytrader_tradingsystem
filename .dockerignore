@@ -1,0 +1,66 @@
+# Environment files & secrets (never enter Docker build context)
+.env
+.env.*
+!.env.example
+!.env.staging.example
+!.env.production.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Git & CI metadata
+.git
+.gitignore
+.gitattributes
+.github
+
+# Dependencies & build outputs (installed cleanly inside Dockerfile)
+node_modules
+**/node_modules
+dist
+**/dist
+.next
+**/.next
+.vercel
+**/.vercel
+.pnpm-store
+coverage
+**/coverage
+*.tsbuildinfo
+
+# Non-API directories (Frontend deploys on Vercel; mt5-bridge runs on Windows VPS only)
+Frontend
+Backend/docs
+Backend/mt5-bridge
+nginx
+certbot
+scripts
+
+# Local dumps, backups, logs & archives
+backups
+*.dump
+*.sql.gz
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+*.zip
+*.tar.gz
+
+# IDE, OS & local artifacts
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+__pycache__
+*.py[cod]
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Docs at root (keep package manifests, lockfile, workspace config & Prisma migrations)
+README.md
+docker-compose*.yml
