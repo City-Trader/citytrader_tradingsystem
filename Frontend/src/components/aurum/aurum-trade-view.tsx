@@ -7,11 +7,12 @@ import { AurumAccountBanner } from '@/components/aurum/aurum-account-banner';
 import { AurumOrderTicket } from '@/components/aurum/aurum-order-ticket';
 import css from '@/components/aurum/aurum.module.css';
 import { InstrumentDetailsDialog } from '@/components/market/instrument-details-dialog';
+import { TimeframePicker } from '@/components/market/timeframe-picker';
 import { XauusdChart } from '@/components/market/xauusd-chart';
 import { GoldMark } from '@/components/ui/brand-mark';
 import { useMarketStream } from '@/hooks/use-market-stream';
 import { buildGoldSnapshotView } from '@/lib/adapters/gold-snapshot.adapter';
-import { FRAME_LABELS, GOLD_FRAMES, GOLD_SYMBOL, type GoldFrame } from '@/lib/constants';
+import { GOLD_SYMBOL, type GoldFrame } from '@/lib/constants';
 import chartCss from '@/components/market/GoldDashboard.module.css';
 
 export function AurumTradeView() {
@@ -101,18 +102,7 @@ export function AurumTradeView() {
               </div>
 
               <div className={chartCss.controls} role="group" aria-label="Chart timeframe">
-                <div className={chartCss.frames}>
-                  {GOLD_FRAMES.map((tf) => (
-                    <button
-                      type="button"
-                      key={tf}
-                      aria-pressed={tf === timeframe}
-                      onClick={() => setTimeframe(tf)}
-                    >
-                      {FRAME_LABELS[tf]}
-                    </button>
-                  ))}
-                </div>
+                <TimeframePicker timeframe={timeframe} onTimeframe={setTimeframe} />
                 <span className={chartCss.toolDivider} aria-hidden="true" />
                 <button
                   type="button"
