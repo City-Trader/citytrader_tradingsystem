@@ -218,6 +218,7 @@ export const envValidationSchema = Joi.object({
   }),
   EA_REQUIRE_HMAC: Joi.boolean().valid(true).default(true),
   EA_REQUIRE_NONCE: Joi.boolean().valid(true).default(true),
+  GOLD_HISTORY_SYNC_ENABLED: Joi.boolean().default(true),
   XAUUSD_TRADING_ENABLED: Joi.boolean().default(true),
   TRADING_REQUIRE_STOP_LOSS: Joi.boolean().default(true),
   TRADING_REQUIRE_TAKE_PROFIT: Joi.boolean().default(false),

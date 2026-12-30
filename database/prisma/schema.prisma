@@ -1539,3 +1539,16 @@ model AccountSyncCursor {
   @@unique([brokerAccountId, streamName])
   @@map("account_sync_cursors")
 }
+
+/// Historical monthly Gold (XAU/USD) benchmark prices from open datasets (1833-present).
+/// Strictly separated from live broker OHLC candles and never used for trade execution.
+model GoldHistoricalPrice {
+  date           String   @id @db.VarChar(7)
+  price          Decimal  @db.Decimal(18, 4)
+  granularity    String   @default("MONTHLY") @db.VarChar(16)
+  source         String   @db.VarChar(120)
+  isAnnualRepeat Boolean  @default(false) @map("is_annual_repeat")
+  fetchedAt      DateTime @default(now()) @map("fetched_at") @db.Timestamptz(3)
+
+  @@map("gold_historical_prices")
+}

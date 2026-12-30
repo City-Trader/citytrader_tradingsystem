@@ -74,9 +74,10 @@ function saveFavorites(next: GoldFrame[]) {
 export interface TimeframePickerProps {
   timeframe: GoldFrame;
   onTimeframe: (frame: GoldFrame) => void;
+  inactive?: boolean;
 }
 
-export function TimeframePicker({ timeframe, onTimeframe }: TimeframePickerProps) {
+export function TimeframePicker({ timeframe, onTimeframe, inactive = false }: TimeframePickerProps) {
   const [open, setOpen] = useState(false);
   const rawFavs = useSyncExternalStore(subscribe, getSnapshotRaw, getServerSnapshotRaw);
   const favorites = useMemo(() => parseFavorites(rawFavs), [rawFavs]);
@@ -106,7 +107,7 @@ export function TimeframePicker({ timeframe, onTimeframe }: TimeframePickerProps
           <button
             type="button"
             key={tf}
-            aria-pressed={tf === timeframe}
+            aria-pressed={!inactive && tf === timeframe}
             onClick={() => onTimeframe(tf)}
           >
             {FRAME_LABELS[tf]}

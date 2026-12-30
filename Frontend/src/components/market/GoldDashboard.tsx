@@ -35,6 +35,8 @@ export interface DashboardProps {
   snapshot: GoldSnapshotView | null;
   timeframe: GoldFrame;
   onTimeframe: (frame: GoldFrame) => void;
+  historicalMode?: boolean;
+  onToggleHistorical?: (next: boolean) => void;
   levelsVisible: boolean;
   onToggleLevels: () => void;
   incompleteBarDetected?: boolean;
@@ -238,12 +240,31 @@ export function GoldDashboard(props: DashboardProps) {
             </div>
 
             <div className={css.controls} role="group" aria-label="Chart timeframe">
-              <TimeframePicker timeframe={timeframe} onTimeframe={onTimeframe} />
+              <TimeframePicker
+                timeframe={timeframe}
+                inactive={Boolean(props.historicalMode)}
+                onTimeframe={(tf) => {
+                  props.onToggleHistorical?.(false);
+                  onTimeframe(tf);
+                }}
+              />
+              {props.onToggleHistorical ? (
+                <button
+                  type="button"
+                  aria-pressed={Boolean(props.historicalMode)}
+                  onClick={() => props.onToggleHistorical?.(!props.historicalMode)}
+                  title="Historical monthly gold prices from 1833 (World Bank CC BY 4.0)"
+                >
+                  All-time (1833)
+                </button>
+              ) : null}
               {props.chartTools}
             </div>
 
-            <div className={css.plot} aria-busy={state === 'loading'}>
-              {notice ? (
+            <div className={css.plot} aria-busy={!props.historicalMode && state === 'loading'}>
+              {props.historicalMode ? (
+                props.chart
+              ) : notice ? (
                 <div className={css.notice} role={state === 'error' ? 'alert' : 'status'}>
                   <p className="m-0 text-[0.92rem]">{notice}</p>
                   {state === 'error' && props.onRetry ? (
