@@ -255,7 +255,7 @@ export class PrismaIbVerificationRepository implements IbVerificationRepository 
           update: {},
           create: {
             name: RoleName.IB_VERIFIED_MEMBER,
-            description: 'Verified Bui & Help IB member (does NOT grant trading permission).',
+            description: 'Verified City Trader Community IB member (does NOT grant trading permission).',
           },
         });
 
