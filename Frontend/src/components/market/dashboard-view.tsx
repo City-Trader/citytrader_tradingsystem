@@ -22,7 +22,6 @@ import { AurumOrderTicket } from '@/components/aurum/aurum-order-ticket';
 import aurumCss from '@/components/aurum/aurum.module.css';
 import {
   GoldDashboard,
-  type GoldFrame,
 } from '@/components/market/GoldDashboard';
 import { GoldHistoricalChart } from '@/components/market/gold-historical-chart';
 import { IndicatorsDialog } from '@/components/market/indicators-dialog';
@@ -38,6 +37,11 @@ import { useMarketStream } from '@/hooks/use-market-stream';
 import { computeAccountFloatingPnl } from '@/lib/adapters/account.adapter';
 import { buildGoldSnapshotView } from '@/lib/adapters/gold-snapshot.adapter';
 import { formatCurrency, formatUtcDateTime, getDecimalSign } from '@/lib/format';
+import {
+  DISPLAY_FRAME_META,
+  aggregateCandlesForTimeframe,
+  type DisplayTimeframe,
+} from '@/lib/timeframes';
 import { cn } from '@/lib/utils';
 import css from './GoldDashboard.module.css';
 
@@ -53,7 +57,7 @@ const CHART_MODES: Array<{
 
 export function DashboardView() {
   const { selectedAccount, exposureData, hideBalances } = useAccounts();
-  const [timeframe, setTimeframe] = useState<GoldFrame>('M15');
+  const [timeframe, setTimeframe] = useState<DisplayTimeframe>('M15');
   const [historicalMode, setHistoricalMode] = useState(false);
   const [chartMode, setChartMode] = useState<ChartMode>('Candles');
   const [levelsVisible, setLevelsVisible] = useState(false);
@@ -68,7 +72,20 @@ export function DashboardView() {
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const market = useMarketStream(timeframe);
+  const tfMeta = DISPLAY_FRAME_META[timeframe];
+  const market = useMarketStream(tfMeta.baseFrame);
+
+  const displayCandles = useMemo(
+    () => aggregateCandlesForTimeframe(market.candles, timeframe),
+    [market.candles, timeframe],
+  );
+
+  const displayLastUpdate = useMemo(() => {
+    if (!market.lastCandleUpdate) return null;
+    if (!tfMeta.derived) return market.lastCandleUpdate;
+    const latest = displayCandles[displayCandles.length - 1];
+    return latest ? { candle: latest, seq: market.lastCandleUpdate.seq } : null;
+  }, [market.lastCandleUpdate, tfMeta.derived, displayCandles]);
 
   const digits = market.quote?.digits ?? market.symbolSpec?.digits ?? 2;
 
@@ -236,10 +253,11 @@ export function DashboardView() {
             <GoldHistoricalChart />
           ) : (
             <XauusdChart
-              candles={market.candles}
+              key={timeframe}
+              candles={displayCandles}
               snapshotVersion={market.snapshotVersion}
               snapshotKind={market.snapshotKind}
-              lastCandleUpdate={market.lastCandleUpdate}
+              lastCandleUpdate={displayLastUpdate}
               digits={digits}
               chartMode={chartMode}
               indicators={indicatorToggles}
