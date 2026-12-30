@@ -34,7 +34,7 @@ export class ApproveIbVerificationDto {
   @MaxLength(255)
   public evidenceReference!: string;
 
-  @ApiPropertyOptional({ example: 'Verified under Bui & Help IB group report.' })
+  @ApiPropertyOptional({ example: 'Verified under City Trader Community IB group report.' })
   @IsOptional()
   @IsString()
   @MaxLength(1000)

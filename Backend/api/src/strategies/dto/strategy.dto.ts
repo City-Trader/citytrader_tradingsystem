@@ -29,7 +29,7 @@ export class CreateStrategyDto {
   @Matches(/^\d+\.\d+\.\d+$/)
   version!: string;
 
-  @ApiProperty({ example: 'Bui & Help Custom Strategy (Draft)' })
+  @ApiProperty({ example: 'City Trader Community Custom Strategy (Draft)' })
   @IsString()
   @MinLength(3)
   @MaxLength(120)
