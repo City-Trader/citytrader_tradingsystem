@@ -51,33 +51,33 @@ interface XauusdChartProps {
 function getThemePalette(theme: 'dark' | 'light') {
   if (theme === 'light') {
     return {
-      text: '#616a7e',
-      grid: '#edf0f6',
-      border: '#e1e4ee',
-      crosshair: '#8791a9',
-      up: '#18b892',
-      down: '#ed516b',
-      lav: '#7251d0',
-      lavFillTop: 'rgba(114, 81, 208, 0.24)',
-      lavFillBottom: 'rgba(114, 81, 208, 0.01)',
-      gold: '#9e6609',
-      volUp: 'rgba(24, 184, 146, 0.30)',
-      volDown: 'rgba(237, 81, 107, 0.30)',
+      text: '#616d81',
+      grid: '#e9ebf0',
+      border: '#dee2eb',
+      crosshair: '#616d81',
+      up: '#008365',
+      down: '#d03650',
+      lav: '#7858c7',
+      lavFillTop: 'rgba(0, 131, 101, 0.20)',
+      lavFillBottom: 'rgba(0, 131, 101, 0.01)',
+      gold: '#995f03',
+      volUp: 'rgba(0, 131, 101, 0.34)',
+      volDown: 'rgba(208, 54, 80, 0.34)',
     };
   }
   return {
-    text: '#979fb2',
-    grid: '#242833',
-    border: '#292d39',
-    crosshair: '#778196',
-    up: '#28cca4',
-    down: '#f86378',
-    lav: '#ac98ff',
-    lavFillTop: 'rgba(172, 152, 255, 0.26)',
-    lavFillBottom: 'rgba(172, 152, 255, 0.01)',
-    gold: '#f5bd63',
-    volUp: 'rgba(40, 204, 164, 0.28)',
-    volDown: 'rgba(248, 99, 120, 0.28)',
+    text: '#969faf',
+    grid: '#222833',
+    border: '#282e39',
+    crosshair: '#969faf',
+    up: '#32d2a1',
+    down: '#ff707e',
+    lav: '#ad95fa',
+    lavFillTop: 'rgba(50, 210, 161, 0.22)',
+    lavFillBottom: 'rgba(50, 210, 161, 0.01)',
+    gold: '#f1c272',
+    volUp: 'rgba(50, 210, 161, 0.36)',
+    volDown: 'rgba(255, 112, 126, 0.36)',
   };
 }
 
@@ -139,7 +139,7 @@ export function XauusdChart({
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: palette.text,
-        fontFamily: 'var(--font-inter), Inter, system-ui, sans-serif',
+        fontFamily: 'var(--font-geist), Geist, system-ui, sans-serif',
         fontSize: 12,
       },
       grid: {

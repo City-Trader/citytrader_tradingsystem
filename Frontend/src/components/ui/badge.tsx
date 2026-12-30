@@ -5,8 +5,12 @@ import { cn } from '@/lib/utils';
 export type BadgeVariant = 'lavender' | 'buy' | 'sell' | 'medium' | 'neutral' | 'demo';
 
 const BADGE_STYLES: Record<BadgeVariant, React.CSSProperties> = {
-  lavender: { background: 'var(--lavfill)', color: 'var(--lav)' },
-  demo: { background: 'var(--lavfill)', color: 'var(--lav)' },
+  lavender: { background: 'var(--gold-bg)', color: 'var(--gold)' },
+  demo: {
+    background: 'var(--gold-bg)',
+    color: 'var(--gold)',
+    border: '1px solid var(--gold-border)',
+  },
   buy: { background: 'var(--green-bg)', color: 'var(--green)' },
   sell: { background: 'var(--red-bg)', color: 'var(--red)' },
   medium: { background: 'var(--gold-bg)', color: 'var(--gold)' },

@@ -44,7 +44,8 @@ export interface DashboardProps {
   chart: ReactNode;
   chartTools?: ReactNode;
   positions?: ReactNode;
-  accountSummary?: ReactNode;
+  railActions?: ReactNode;
+  mobileFooter?: ReactNode;
 }
 
 export function GoldSnapshot({
@@ -191,96 +192,105 @@ export function GoldDashboard(props: DashboardProps) {
         </div>
       ) : null}
 
-      <div className={css.grid}>
-        <section
-          className={`${css.panel} ${css.chartPanel} ${fullscreen ? css.fullscreen : ''}`}
-          aria-label="Gold chart"
-        >
-          <div className={css.marketHead}>
-            <div className={css.instrument}>
-              <GoldMark size={43} />
-              <div>
-                <b>{GOLD_SYMBOL}</b>
-                <small>Gold / US Dollar</small>
+      <div className={css.layout}>
+        <div className={css.leftCol}>
+          <section
+            className={`${css.panel} ${css.chartPanel} ${fullscreen ? css.fullscreen : ''}`}
+            aria-label="Gold chart"
+          >
+            <div className={css.marketHead}>
+              <div className={css.instrument}>
+                <GoldMark size={40} />
+                <div>
+                  <b>{GOLD_SYMBOL}</b>
+                  <small>Gold / US Dollar</small>
+                </div>
               </div>
+
+              <div className={css.headDivider} aria-hidden="true" />
+
+              <div className={css.last}>
+                <strong>{show(q?.last)}</strong>
+                <small data-direction={q?.direction ?? 'flat'}>
+                  {q?.change ? q.change : '24h change N/A'}
+                </small>
+              </div>
+
+              <button
+                type="button"
+                className={css.statsBtn}
+                onClick={props.onDetails}
+                title="View quote, spread, and instrument specification"
+              >
+                <div>
+                  24h high
+                  <b>{show(q?.high24)}</b>
+                </div>
+                <div>
+                  24h low
+                  <b>{show(q?.low24)}</b>
+                </div>
+                <div>
+                  Spread
+                  <b>{show(q?.spread)}</b>
+                </div>
+              </button>
             </div>
 
-            <div className={css.headDivider} aria-hidden="true" />
-
-            <div className={css.last}>
-              <strong>{show(q?.last)}</strong>
-              <small data-direction={q?.direction ?? 'flat'}>
-                {q?.change ? q.change : '24h change N/A'}
-              </small>
-            </div>
-
-            <button
-              type="button"
-              className={css.statsBtn}
-              onClick={props.onDetails}
-              title="View quote, spread, and instrument specification"
-            >
-              <div>
-                24h high
-                <b>{show(q?.high24)}</b>
-              </div>
-              <div>
-                24h low
-                <b>{show(q?.low24)}</b>
-              </div>
-              <div>
-                Spread
-                <b>{show(q?.spread)}</b>
-              </div>
-            </button>
-          </div>
-
-          <div className={css.controls} role="group" aria-label="Chart timeframe">
-            <div className={css.frames}>
-              {GOLD_FRAMES.map((tf) => (
-                <button
-                  type="button"
-                  key={tf}
-                  aria-pressed={tf === timeframe}
-                  onClick={() => onTimeframe(tf)}
-                >
-                  {FRAME_LABELS[tf]}
-                </button>
-              ))}
-            </div>
-            {props.chartTools}
-          </div>
-
-          <div className={css.plot} aria-busy={state === 'loading'}>
-            {notice ? (
-              <div className={css.notice} role={state === 'error' ? 'alert' : 'status'}>
-                <p className="m-0 text-[0.92rem]">{notice}</p>
-                {state === 'error' && props.onRetry ? (
-                  <button className="ct-btn" type="button" onClick={props.onRetry}>
-                    Try again
+            <div className={css.controls} role="group" aria-label="Chart timeframe">
+              <div className={css.frames}>
+                {GOLD_FRAMES.map((tf) => (
+                  <button
+                    type="button"
+                    key={tf}
+                    aria-pressed={tf === timeframe}
+                    onClick={() => onTimeframe(tf)}
+                  >
+                    {FRAME_LABELS[tf]}
                   </button>
-                ) : null}
+                ))}
               </div>
-            ) : (
-              props.chart
-            )}
-          </div>
-        </section>
+              {props.chartTools}
+            </div>
 
-        <GoldSnapshot
-          snapshot={q}
-          levelsVisible={props.levelsVisible}
-          onToggleLevels={props.onToggleLevels}
-          onDetails={props.onDetails}
-        />
-      </div>
+            <div className={css.plot} aria-busy={state === 'loading'}>
+              {notice ? (
+                <div className={css.notice} role={state === 'error' ? 'alert' : 'status'}>
+                  <p className="m-0 text-[0.92rem]">{notice}</p>
+                  {state === 'error' && props.onRetry ? (
+                    <button className="ct-btn" type="button" onClick={props.onRetry}>
+                      Try again
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                props.chart
+              )}
+            </div>
+          </section>
 
-      {(props.positions != null || props.accountSummary != null) && (
-        <div className={css.grid}>
-          <div className={css.slot}>{props.positions}</div>
-          <div className={css.slot}>{props.accountSummary}</div>
+          {props.mobileFooter ? (
+            <div className={css.mobileFootWrap}>{props.mobileFooter}</div>
+          ) : null}
+
+          {props.positions != null ? (
+            <div className={css.slot}>{props.positions}</div>
+          ) : null}
         </div>
-      )}
+
+        <div className={css.rightCol}>
+          {props.railActions ? (
+            <div className={css.railTicketWrap}>{props.railActions}</div>
+          ) : null}
+
+          <GoldSnapshot
+            snapshot={q}
+            levelsVisible={props.levelsVisible}
+            onToggleLevels={props.onToggleLevels}
+            onDetails={props.onDetails}
+          />
+        </div>
+      </div>
     </section>
   );
 }

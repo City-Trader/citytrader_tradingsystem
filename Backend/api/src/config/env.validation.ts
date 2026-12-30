@@ -200,6 +200,34 @@ export const envValidationSchema = Joi.object({
   LIVE_TRADING_ENABLED: Joi.boolean().default(false),
   LIVE_TRADING_ACK: Joi.string().allow('').default(''),
   METRICS_TOKEN: Joi.string().allow('').default(''),
+
+  // Phase 1: XAUUSD DEMO-only MT5 EA Bridge (independent of live trading; live always blocked)
+  EA_CONNECTOR_ENABLED: Joi.boolean().default(false),
+  EA_DEMO_ONLY: Joi.boolean().valid(true).default(true),
+  EA_DEMO_TRADING_ENABLED: Joi.boolean().default(false),
+  EA_TOKEN_TTL_DAYS: Joi.number().integer().min(1).max(365).default(90),
+  EA_ENROLLMENT_TTL_MIN: Joi.number().integer().min(5).max(60).default(15),
+  EA_COMMAND_POLL_INTERVAL_MS: Joi.number().integer().min(500).max(30000).default(2000),
+  EA_HEARTBEAT_INTERVAL_MS: Joi.number().integer().min(2000).max(120000).default(10000),
+  EA_HEARTBEAT_STALE_MS: Joi.number().integer().min(5000).max(300000).default(45000),
+  EA_TIMESTAMP_SKEW_SEC: Joi.number().integer().min(15).max(300).default(60),
+  EA_REQUIRE_HTTPS: Joi.boolean().when('NODE_ENV', {
+    is: Joi.valid('staging', 'production'),
+    then: Joi.valid(true).default(true),
+    otherwise: Joi.boolean().default(false),
+  }),
+  EA_REQUIRE_HMAC: Joi.boolean().valid(true).default(true),
+  EA_REQUIRE_NONCE: Joi.boolean().valid(true).default(true),
+  XAUUSD_TRADING_ENABLED: Joi.boolean().default(true),
+  TRADING_REQUIRE_STOP_LOSS: Joi.boolean().default(true),
+  TRADING_REQUIRE_TAKE_PROFIT: Joi.boolean().default(false),
+  TRADING_DEFAULT_LOT: Joi.number().positive().max(1).default(0.01),
+  TRADING_MAX_LOT_DEFAULT: Joi.number().positive().max(10).default(0.1),
+  TRADING_MAX_POSITIONS_DEFAULT: Joi.number().integer().min(1).max(20).default(3),
+  TRADING_MAX_PENDING_ORDERS_DEFAULT: Joi.number().integer().min(1).max(20).default(3),
+  TRADING_EXECUTION_LOCK_TTL_SEC: Joi.number().integer().min(10).max(180).default(45),
+  TRADING_EXECUTION_LOCK_ENABLED: Joi.boolean().valid(true).default(true),
+  TRADING_IDEMPOTENCY_ENABLED: Joi.boolean().valid(true).default(true),
 })
   .custom((env: Record<string, unknown>, helpers) => {
     const isProd = env.NODE_ENV === 'production';

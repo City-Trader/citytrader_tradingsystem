@@ -35,6 +35,7 @@ import {
   MetaApiTradingAccountProvider,
 } from './providers/unconfigured-trading-account.providers';
 import { CredentialVaultService } from './services/credential-vault.service';
+import { TradingConnectorRegistry } from './trading-connector.registry';
 
 @Global()
 @Module({
@@ -102,6 +103,7 @@ import { CredentialVaultService } from './services/credential-vault.service';
       },
     },
     CredentialVaultService,
+    TradingConnectorRegistry,
     MockTradingAccountProvider,
     {
       provide: TRADING_ACCOUNT_PROVIDER,
@@ -135,6 +137,7 @@ import { CredentialVaultService } from './services/credential-vault.service';
     MetaRpcTerminalLockService,
     MetaRpcRateLimiterService,
     CredentialVaultService,
+    TradingConnectorRegistry,
     MockTradingAccountProvider,
   ],
 })

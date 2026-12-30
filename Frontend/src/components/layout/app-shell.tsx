@@ -5,50 +5,58 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
+  ArrowLeftRight,
   Bell,
   BookOpen,
   CalendarDays,
+  ChartCandlestick,
   ChartNoAxesCombined,
   ChevronDown,
   ChevronRight,
   Clock3,
-  Crown,
-  LayoutDashboard,
+  Landmark,
   LockKeyhole,
   LogIn,
   LogOut,
-  Menu,
   Moon,
   Radio,
   Settings2,
   ShieldCheck,
   Sun,
-  Wallet,
+  UserRound,
+  WalletMinimal,
 } from 'lucide-react';
 import { AccountSwitcher } from '@/components/accounts/account-switcher';
 import { useAuth } from '@/components/auth-provider';
 import { useAccounts } from '@/components/providers/account-provider';
-import { usePageMarketStatus } from '@/hooks/use-page-market-status';
-import { executionPolicyLabel, flagLabel } from '@/lib/account-link';
 import { useTheme } from '@/components/providers/theme-provider';
 import { FeedBadge } from '@/components/ui/badge';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { Dialog } from '@/components/ui/dialog';
 import { HintBanner } from '@/components/ui/state-views';
 import { useToast } from '@/components/ui/toast';
+import { usePageMarketStatus } from '@/hooks/use-page-market-status';
+import { executionPolicyLabel, flagLabel } from '@/lib/account-link';
 import {
   FEED_STATUS_META,
   GOLD_SYMBOL,
+  MOBILE_NAV_ITEMS,
+  MORE_NAV_ITEMS,
   PRIMARY_NAV_ITEMS,
   SECONDARY_ROUTE_HEADINGS,
   type NavItem,
 } from '@/lib/constants';
 import { formatAgeMs, formatUtcDateTime, getUserInitials } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import css from './app-shell.module.css';
 
 const NAV_ICONS: Record<NavItem['id'], React.ComponentType<{ size?: number; className?: string }>> = {
-  dashboard: LayoutDashboard,
-  accounts: Wallet,
+  chart: ChartCandlestick,
+  trade: ArrowLeftRight,
+  positions: WalletMinimal,
+  pnl: CalendarDays,
+  profile: UserRound,
+  accounts: Landmark,
   calendar: CalendarDays,
   journal: BookOpen,
   analytics: ChartNoAxesCombined,
@@ -89,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { providersStatus, loadingList, checkingPolicy, refreshAccounts } = useAccounts();
+  const { selectedAccount, providersStatus, loadingList, checkingPolicy, refreshAccounts } = useAccounts();
   const { user, loading, logout, isVip } = useAuth();
   const liveMarketStatus = usePageMarketStatus(pathname === '/', user?.id);
   const policyBadgeText = executionPolicyLabel({
@@ -100,7 +108,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
   const utcClock = useUtcClock();
 
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [feedDialogOpen, setFeedDialogOpen] = useState(false);
   const [policyOpen, setPolicyOpen] = useState(false);
@@ -108,9 +115,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const feedState = liveMarketStatus.connectionState;
   const heading = getPageHeading(pathname);
   const initials = getUserInitials(user?.fullName, user?.email);
+  const isHome = pathname === '/';
+
+  const pillLabel = selectedAccount
+    ? selectedAccount.isSimulated
+      ? 'Mock'
+      : selectedAccount.accountType === 'CENT_DEMO'
+        ? 'Cent Demo'
+        : 'Demo'
+    : feedState === 'LIVE'
+      ? 'Live feed'
+      : feedState === 'MOCK'
+        ? 'Mock'
+        : 'Demo';
 
   const closeAllDialogs = () => {
-    setMobileMenuOpen(false);
     setProfileOpen(false);
     setFeedDialogOpen(false);
     setPolicyOpen(false);
@@ -134,18 +153,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <header className={css.header}>
         <div className={`${css.shell} ${css.bar}`}>
-          <button
-            type="button"
-            className={css.hamb}
-            aria-label="Open navigation"
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen(true)}
-          >
-            <Menu size={23} strokeWidth={1.85} />
-          </button>
-
           <Link href="/" className={css.brand} aria-label="City Trader Dashboard">
-            <BrandMark size={34} />
+            <BrandMark size={30} />
             <span>City Trader</span>
           </Link>
 
@@ -170,12 +179,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={css.utilities}>
             <button
               type="button"
+              className={cn(
+                css.demoPill,
+                feedState === 'LIVE' && !selectedAccount?.isSimulated && css.demoLive,
+                feedState === 'DISCONNECTED' && css.demoDanger,
+              )}
+              onClick={() => setFeedDialogOpen(true)}
+              aria-label="Account and feed status"
+              title="Account and feed status"
+            >
+              <span className={css.demoDot} aria-hidden="true" />
+              <span>{pillLabel}</span>
+            </button>
+
+            <button
+              type="button"
               className={css.utilBtn}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               onClick={toggleTheme}
             >
-              {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+              {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
             </button>
 
             <div className={css.bellWrap}>
@@ -185,7 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 aria-label="Notifications"
                 title="Notifications"
               >
-                <Bell size={20} />
+                <Bell size={19} />
               </Link>
             </div>
 
@@ -194,7 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               className={css.userBtn}
-              aria-label="Profile and settings"
+              aria-label="Profile and workspace menu"
               aria-expanded={profileOpen}
               onClick={() => setProfileOpen(true)}
             >
@@ -205,15 +229,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main id="main" tabIndex={-1} className={`${css.shell} ${css.main} flex-1`}>
-        <div className={css.toolbar}>
+      <main
+        id="main"
+        tabIndex={-1}
+        className={cn(css.shell, css.main, isHome && css.mainHome, 'flex-1')}
+      >
+        <div className={cn(css.toolbar, isHome && css.toolbarHome)}>
           <div className={css.titleGroup}>
             <h1 className={css.pageTitle}>{heading}</h1>
             <FeedBadge
               state={feedState}
               compact
               onClick={() => setFeedDialogOpen(true)}
-              title={pathname === '/' ? 'Market data stream' : 'Market data snapshot'}
+              title={isHome ? 'Market data stream' : 'Market data snapshot'}
             />
           </div>
 
@@ -254,55 +282,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </footer>
       </main>
 
-      {/* Mobile Navigation Drawer */}
-      <Dialog
-        open={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-        title="Navigation"
-      >
-        <nav aria-label="Mobile navigation" className={css.mobileNav}>
-          {PRIMARY_NAV_ITEMS.map((item) => {
-            const Icon = NAV_ICONS[item.id];
-            const active = isNavActive(item);
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className={css.mobileNavLink}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <Icon size={19} />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-          <Link
-            href="/notifications"
-            className={css.mobileNavLink}
-            aria-current={pathname.startsWith('/notifications') ? 'page' : undefined}
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <Bell size={19} />
-            <span>Notifications</span>
-          </Link>
-          <Link
-            href="/settings"
-            className={css.mobileNavLink}
-            aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <Settings2 size={19} />
-            <span>Profile &amp; settings</span>
-          </Link>
-        </nav>
-      </Dialog>
+      {/* Fixed 5-tab mobile bottom bar (<960px) */}
+      <nav aria-label="Mobile" className={css.bottomBar}>
+        {MOBILE_NAV_ITEMS.map((item) => {
+          const Icon = NAV_ICONS[item.id];
+          const active = isNavActive(item);
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              className={css.bottomLink}
+              aria-current={active ? 'page' : undefined}
+            >
+              <Icon size={21} />
+              <span>{item.mobileLabel ?? item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
 
-      {/* Profile & Preferences Menu */}
+      {/* Desktop Profile & Workspace Menu */}
       <Dialog
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
-        title="Profile"
+        title="Profile & workspace"
       >
         <div className={css.profileHead}>
           <span className={css.avatar}>{user ? initials : 'CT'}</span>
@@ -321,37 +324,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <Link
-          href="/signals"
+          href="/profile"
           className={css.menuRow}
           onClick={() => setProfileOpen(false)}
         >
-          <Crown size={18} className={css.menuRowIcon} />
-          <span>
-            Membership &amp; VIP Signals
-            <span className={css.menuRowSub}>
-              {user ? (isVip ? 'Active VIP entitlement' : 'Standard access') : 'Sign in required'}
-            </span>
-          </span>
+          <UserRound size={18} className={css.menuRowIcon} />
+          <span>Profile overview</span>
           <ChevronRight size={17} className={css.menuRowChevron} />
         </Link>
 
+        <div className={css.menuSectionTitle}>Workspace</div>
+        {MORE_NAV_ITEMS.map((item) => {
+          const Icon = NAV_ICONS[item.id];
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              className={css.menuRow}
+              onClick={() => setProfileOpen(false)}
+            >
+              <Icon size={18} className={css.menuRowIcon} />
+              <span>
+                {item.label}
+                {item.id === 'signals' ? (
+                  <span className={css.menuRowSub}>
+                    {user ? (isVip ? 'Active VIP entitlement' : 'Standard access') : 'Sign in required'}
+                  </span>
+                ) : null}
+              </span>
+              <ChevronRight size={17} className={css.menuRowChevron} />
+            </Link>
+          );
+        })}
+
+        <div className={css.menuSectionTitle}>Preferences</div>
         <Link
           href="/settings"
           className={css.menuRow}
           onClick={() => setProfileOpen(false)}
         >
           <Settings2 size={18} className={css.menuRowIcon} />
-          <span>Profile &amp; settings</span>
-          <ChevronRight size={17} className={css.menuRowChevron} />
-        </Link>
-
-        <Link
-          href="/notifications"
-          className={css.menuRow}
-          onClick={() => setProfileOpen(false)}
-        >
-          <Bell size={18} className={css.menuRowIcon} />
-          <span>Notifications &amp; alert rules</span>
+          <span>Settings &amp; security</span>
           <ChevronRight size={17} className={css.menuRowChevron} />
         </Link>
 
@@ -411,7 +424,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div>
             <dt>Source</dt>
-            <dd>{pathname === '/' ? 'Dashboard stream' : 'API snapshot · 30s'}</dd>
+            <dd>{isHome ? 'Dashboard stream' : 'API snapshot · 30s'}</dd>
           </div>
           <div>
             <dt>Status</dt>
@@ -436,7 +449,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </dd>
           </div>
           <div>
-            <dt>{pathname === '/' ? 'Quote age' : 'Quote age at check'}</dt>
+            <dt>{isHome ? 'Quote age' : 'Quote age at check'}</dt>
             <dd>{formatAgeMs(liveMarketStatus.quoteAgeMs)}</dd>
           </div>
           <div>
@@ -478,11 +491,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ? ` Reason: ${providersStatus.emergencyStopReason.trim()}`
                   : ''
               }`
-            : 'This interface is read-only. You cannot place, modify or close orders.'}
+            : 'LIVE trading is strictly disabled. Only verified MT5 DEMO accounts connected via CityTraderConnector EA Bridge with explicit demo authorization can queue XAUUSD Demo orders.'}
         </HintBanner>
         <dl className="ct-details">
           <div>
-            <dt>Global trading</dt>
+            <dt>Global trading (live/legacy)</dt>
             <dd>{flagLabel(providersStatus?.globalTradingEnabled)}</dd>
           </div>
           <div>
@@ -490,7 +503,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <dd>{flagLabel(providersStatus?.liveTradingEnabled)}</dd>
           </div>
           <div>
-            <dt>Order permission</dt>
+            <dt>Legacy order permission</dt>
             <dd>{flagLabel(user?.entitlements?.tradeExecution)}</dd>
           </div>
           <div>
@@ -498,19 +511,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <dd>{flagLabel(providersStatus?.emergencyStopActive)}</dd>
           </div>
           <div>
+            <dt>EA Demo role permission</dt>
+            <dd>{user?.permissions?.includes('trading:execute:ea-demo') ? 'Granted' : 'Restricted'}</dd>
+          </div>
+          <div>
             <dt>Upstream terminal read-only</dt>
             <dd>NOT_VERIFIED</dd>
           </div>
         </dl>
-        <p
-          className="m-0 border-t pt-3 text-[0.86rem] leading-[1.55]"
-          style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+        <button
+          type="button"
+          className="ct-btn w-full"
+          disabled={loadingList || checkingPolicy}
+          onClick={() => void refreshAccounts()}
         >
-          The broker has not confirmed read-only access on the terminal. The server flags
-          above describe City Trader only.
-        </p>
-        <button type="button" className="ct-btn w-full" disabled={loadingList || checkingPolicy}
-          onClick={() => void refreshAccounts()}>
           {loadingList || checkingPolicy ? 'Checking…' : 'Refresh server flags'}
         </button>
         <button

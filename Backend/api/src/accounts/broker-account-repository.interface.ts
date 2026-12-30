@@ -1,4 +1,5 @@
 import {
+  AccountConnectionMethod,
   AccountHistoryItemDto,
   AccountType,
   BrokerAccountStatus,
@@ -64,6 +65,9 @@ export interface BrokerAccountRecord {
   lastEquity: string | null;
   lastMargin: string | null;
   lastFreeMargin: string | null;
+  lastMarginLevel?: string | null;
+  lastPendingOrderCount?: number | null;
+  connectionMethod?: AccountConnectionMethod;
   lastSyncedAt: Date | null;
   lastErrorCode: string | null;
   deletedAt: Date | null;
@@ -132,6 +136,7 @@ export interface CreateBrokerAccountInput {
   encryptedCredentials: string | null;
   encryptionKeyVersion: number | null;
   demoSimulatedTrading: boolean;
+  connectionMethod?: AccountConnectionMethod;
 }
 
 export interface UpdateBrokerAccountSyncInput {
@@ -141,6 +146,8 @@ export interface UpdateBrokerAccountSyncInput {
   lastEquity: string | null;
   lastMargin: string | null;
   lastFreeMargin: string | null;
+  lastMarginLevel?: string | null;
+  lastPendingOrderCount?: number | null;
   lastSyncedAt: Date;
   lastErrorCode: string | null;
 }

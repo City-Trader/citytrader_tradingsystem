@@ -65,7 +65,13 @@ export interface BrokerPositionDto {
 export interface PendingOrderDto {
   orderTicket: string;
   symbol: string;
-  orderType: 'BUY_LIMIT' | 'SELL_LIMIT' | 'BUY_STOP' | 'SELL_STOP';
+  orderType:
+    | 'BUY_LIMIT'
+    | 'SELL_LIMIT'
+    | 'BUY_STOP'
+    | 'SELL_STOP'
+    | 'BUY_STOP_LIMIT'
+    | 'SELL_STOP_LIMIT';
   volume: string;
   price: string;
   stopLoss: string | null;

@@ -1,4 +1,5 @@
 import {
+  AccountConnectionMethod,
   AccountHistoryItemDto,
   BrokerAccountStatus,
   MarketDataProviderType,
@@ -125,6 +126,9 @@ export class MemoryBrokerAccountRepository implements BrokerAccountRepository {
       lastEquity: null,
       lastMargin: null,
       lastFreeMargin: null,
+      lastMarginLevel: null,
+      lastPendingOrderCount: 0,
+      connectionMethod: input.connectionMethod ?? AccountConnectionMethod.SINGLETON_PROVIDER,
       lastSyncedAt: null,
       lastErrorCode: null,
       deletedAt: null,

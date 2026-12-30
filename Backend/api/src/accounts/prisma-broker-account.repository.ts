@@ -1,4 +1,5 @@
 import {
+  AccountConnectionMethod,
   AccountHistoryItemDto,
   AccountType,
   BrokerAccountStatus,
@@ -184,6 +185,7 @@ export class PrismaBrokerAccountRepository implements BrokerAccountRepository {
           encryptionKeyVersion: input.encryptionKeyVersion,
           tradingEnabled: false,
           demoSimulatedTrading: input.demoSimulatedTrading,
+          connectionMethod: input.connectionMethod ?? AccountConnectionMethod.SINGLETON_PROVIDER,
           deletedAt: null,
           lastErrorCode: null,
         },
@@ -209,6 +211,7 @@ export class PrismaBrokerAccountRepository implements BrokerAccountRepository {
         encryptionKeyVersion: input.encryptionKeyVersion,
         tradingEnabled: false,
         demoSimulatedTrading: input.demoSimulatedTrading,
+        connectionMethod: input.connectionMethod ?? AccountConnectionMethod.SINGLETON_PROVIDER,
       },
       include: { brokerServer: true },
     });
@@ -229,6 +232,16 @@ export class PrismaBrokerAccountRepository implements BrokerAccountRepository {
         lastEquity: input.lastEquity ? new Prisma.Decimal(input.lastEquity) : null,
         lastMargin: input.lastMargin ? new Prisma.Decimal(input.lastMargin) : null,
         lastFreeMargin: input.lastFreeMargin ? new Prisma.Decimal(input.lastFreeMargin) : null,
+        ...(input.lastMarginLevel !== undefined
+          ? {
+              lastMarginLevel: input.lastMarginLevel
+                ? new Prisma.Decimal(input.lastMarginLevel)
+                : null,
+            }
+          : {}),
+        ...(input.lastPendingOrderCount !== undefined
+          ? { lastPendingOrderCount: input.lastPendingOrderCount }
+          : {}),
         lastSyncedAt: input.lastSyncedAt,
         lastErrorCode: input.lastErrorCode,
         syncVersion: { increment: 1 },
@@ -384,6 +397,9 @@ export class PrismaBrokerAccountRepository implements BrokerAccountRepository {
       lastEquity: row.lastEquity?.toFixed(2) ?? null,
       lastMargin: row.lastMargin?.toFixed(2) ?? null,
       lastFreeMargin: row.lastFreeMargin?.toFixed(2) ?? null,
+      lastMarginLevel: row.lastMarginLevel?.toFixed(2) ?? null,
+      lastPendingOrderCount: row.lastPendingOrderCount ?? 0,
+      connectionMethod: row.connectionMethod as AccountConnectionMethod,
       lastSyncedAt: row.lastSyncedAt,
       lastErrorCode: row.lastErrorCode,
       deletedAt: row.deletedAt,

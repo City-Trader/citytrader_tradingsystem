@@ -44,6 +44,7 @@ export function PositionsExposurePanel() {
     linkDecision,
     positionsData,
     exposureData,
+    authorizedBrokerSymbol,
     loadingList,
     loadingDetails,
     detailsError,
@@ -56,20 +57,20 @@ export function PositionsExposurePanel() {
   const [selectedPosition, setSelectedPosition] = useState<BrokerPositionDto | null>(null);
 
   const goldPositions = useMemo(
-    () => filterGoldPositions(positionsData?.positions),
-    [positionsData],
+    () => filterGoldPositions(positionsData?.positions, authorizedBrokerSymbol),
+    [positionsData, authorizedBrokerSymbol],
   );
   const goldPendingOrders = useMemo(
-    () => filterGoldPendingOrders(positionsData?.pendingOrders),
-    [positionsData],
+    () => filterGoldPendingOrders(positionsData?.pendingOrders, authorizedBrokerSymbol),
+    [positionsData, authorizedBrokerSymbol],
   );
   const goldExposure = useMemo(
-    () => extractGoldExposure(exposureData),
-    [exposureData],
+    () => extractGoldExposure(exposureData, authorizedBrokerSymbol),
+    [exposureData, authorizedBrokerSymbol],
   );
   const filteredOthers = useMemo(
-    () => hasFilteredOutSymbols(positionsData),
-    [positionsData],
+    () => hasFilteredOutSymbols(positionsData, authorizedBrokerSymbol),
+    [positionsData, authorizedBrokerSymbol],
   );
 
   const tabItems = useMemo<TabOption<PanelTab>[]>(
@@ -337,7 +338,12 @@ export function PositionsExposurePanel() {
             className="mt-auto"
             left={
               <span>
-                {GOLD_SYMBOL} only · {goldPositions.length} open
+                {GOLD_SYMBOL} only
+                {authorizedBrokerSymbol && authorizedBrokerSymbol.toUpperCase() !== GOLD_SYMBOL
+                  ? ` (${authorizedBrokerSymbol})`
+                  : ''}
+                {' · '}
+                {goldPositions.length} open
                 {positionsData?.isSimulated ? ' · SIMULATED' : ''}
               </span>
             }

@@ -1,33 +1,34 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Geist } from 'next/font/google';
 import { AppProviders } from '@/components/providers/app-providers';
 import { THEME_STORAGE_KEY } from '@/lib/constants';
 import './globals.css';
 
-const inter = Inter({
-  variable: '--font-inter',
+const geist = Geist({
+  variable: '--font-geist',
   subsets: ['latin'],
   display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'City Trader',
-  description: 'XAUUSD (Gold vs US Dollar) read-only market overview, journal, analytics, and calendar workspace.',
+  title: 'City Trader · XAUUSD',
+  description: 'XAUUSD (Gold vs US Dollar) market chart, DEMO-only EA trading workspace, positions, P&L calendar, and analytics.',
 };
 
-// Synchronizes html.dark, data-theme, and color-scheme before first paint (no flash).
+// Synchronizes html.dark, data-theme, color-scheme, and theme-color before first paint (no flash).
 // Reads only the UI theme key — never touches auth tokens or secrets.
-const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var t=localStorage.getItem(k)==='light'?'light':'dark';var r=document.documentElement;r.classList.toggle('dark',t==='dark');r.dataset.theme=t;r.style.colorScheme=t;}catch(e){var r=document.documentElement;r.classList.add('dark');r.dataset.theme='dark';r.style.colorScheme='dark';}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var t=localStorage.getItem(k)==='light'?'light':'dark';var r=document.documentElement;r.classList.toggle('dark',t==='dark');r.dataset.theme=t;r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='dark'?'#0b0d11':'#f3f5f8';}catch(e){var r=document.documentElement;r.classList.add('dark');r.dataset.theme='dark';r.style.colorScheme='dark';}})();`;
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} dark`}
+      className={`${geist.variable} dark`}
       data-theme="dark"
       suppressHydrationWarning
     >
       <head>
+        <meta name="theme-color" content="#0b0d11" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>

@@ -5,7 +5,21 @@ node_modules/
 # Build outputs
 dist/
 build/
+.next/
+.vercel/
 *.tsbuildinfo
+
+# MT5 compiled binaries & logs (keep .mq5/.mqh source files)
+*.ex5
+*.ex4
+compile.log
+
+# Local screenshots & temporary QA reports
+*.png
+*.jpg
+*.jpeg
+*.webp
+!Frontend/public/**
 
 # Environment & secrets
 .env

@@ -1,8 +1,7 @@
-/* Adapted from CityTrader-XAUUSD/next/GoldDashboard.module.css and
-   CityTrader-Preview.html, unified with global Dark/Light design tokens. */
+/* City Trader · Aurum dashboard layout unified with global Dark/Light tokens. */
 
 .root {
-  --chart-height: clamp(492px, 61vh, 660px);
+  --chart-height: clamp(490px, 60vh, 660px);
   display: flex;
   flex-direction: column;
   gap: var(--space);
@@ -31,11 +30,30 @@
   border-color: var(--red-border);
 }
 
-.grid {
+.layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--rail);
   gap: var(--space);
-  align-items: stretch;
+  align-items: start;
+}
+
+.leftCol,
+.rightCol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  min-width: 0;
+}
+
+.mobileFootWrap {
+  display: none;
+}
+
+.railTicketWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  min-width: 0;
 }
 
 .slot {
@@ -62,45 +80,46 @@
   z-index: 60;
   height: 100dvh !important;
   border-radius: 0 !important;
+  border: 0 !important;
 }
 
 .snapshotPanel {
-  height: var(--chart-height);
+  height: auto;
 }
 
 .marketHead {
   display: flex;
   align-items: center;
   padding: 0 calc(var(--inset) + 2px);
-  gap: clamp(17px, 1.7vw, 35px);
-  min-height: 91px;
+  gap: clamp(14px, 1.6vw, 32px);
+  min-height: 84px;
 }
 
 .instrument {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 12px;
   min-width: 0;
 }
 
 .instrument b {
   display: block;
-  font-size: 1.18rem;
-  font-weight: 650;
+  font-size: 1.16rem;
+  font-weight: 660;
   letter-spacing: -0.025em;
   color: var(--text);
 }
 
 .instrument small {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
 .headDivider {
-  height: 39px;
+  height: 36px;
   width: 1px;
   background: var(--border);
   flex: none;
@@ -110,13 +129,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 2px;
 }
 
 .last strong {
-  line-height: 1.1;
-  font-size: 1.69rem;
-  font-weight: 660;
+  line-height: 1.12;
+  font-size: 1.66rem;
+  font-weight: 670;
   letter-spacing: -0.04em;
   color: var(--text);
 }
@@ -124,7 +143,7 @@
 .last small {
   display: block;
   font-size: 0.8rem;
-  font-weight: 530;
+  font-weight: 540;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -142,9 +161,9 @@
   display: flex;
   align-items: center;
   text-align: left;
-  gap: clamp(20px, 2.15vw, 42px);
+  gap: clamp(18px, 2vw, 38px);
   font-weight: 450;
-  font-size: 0.79rem;
+  font-size: 0.78rem;
   color: var(--muted);
   background: transparent;
   border: 0;
@@ -154,14 +173,14 @@
 }
 
 .statsBtn:hover {
-  background: var(--hover);
+  background: var(--raised);
 }
 
 .statsBtn b {
   display: block;
-  margin-top: 6px;
-  font-size: 0.88rem;
-  font-weight: 550;
+  margin-top: 5px;
+  font-size: 0.87rem;
+  font-weight: 560;
   color: var(--text);
 }
 
@@ -169,9 +188,9 @@
   display: flex;
   align-items: center;
   border-block: 1px solid var(--border);
-  min-height: 52px;
-  padding: 0 14px;
-  gap: 6px;
+  min-height: 50px;
+  padding: 0 12px;
+  gap: 5px;
   overflow-x: auto;
 }
 
@@ -192,10 +211,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   height: 30px;
   min-width: 30px;
-  padding: 0 10px;
+  padding: 0 9px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -209,13 +228,13 @@
 }
 
 .controls button:hover {
-  background: var(--hover);
-  color: var(--lav);
+  background: var(--raised);
+  color: var(--gold);
 }
 
 .controls button[aria-pressed="true"] {
-  background: var(--lavfill);
-  color: var(--lav);
+  background: var(--gold-bg);
+  color: var(--gold);
   font-weight: 620;
 }
 
@@ -223,7 +242,7 @@
   height: 18px;
   width: 1px;
   background: var(--border);
-  margin: 0 5px;
+  margin: 0 4px;
   flex: none;
 }
 
@@ -249,12 +268,13 @@
   color: var(--muted);
 }
 
+/* Gold Snapshot Card */
 .sectionHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 62px;
+  min-height: 54px;
   padding: 0 var(--inset);
   padding-right: calc(var(--inset) - 7px);
   border-bottom: 1px solid var(--border);
@@ -262,7 +282,7 @@
 
 .sectionHead h2 {
   margin: 0;
-  font-size: 1.06rem;
+  font-size: 1rem;
   font-weight: 620;
   letter-spacing: -0.025em;
 }
@@ -281,34 +301,28 @@
 }
 
 .infoBtn:hover {
-  background: var(--hover);
-  color: var(--lav);
+  background: var(--raised);
+  color: var(--gold);
 }
 
 .goldBody {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 0 var(--inset) 12px;
-}
-
-.quotes,
-.dailyRange {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  gap: 14px;
+  padding: 14px var(--inset) 16px;
 }
 
 .quotes {
-  gap: 12px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
 }
 
 .quotes > div {
   flex: 1;
   min-width: 0;
   border-radius: 10px;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border: 1px solid;
 }
 
@@ -324,9 +338,9 @@
 
 .quotes span {
   display: block;
-  font-size: 0.83rem;
-  margin-bottom: 4px;
-  font-weight: 520;
+  font-size: 0.79rem;
+  margin-bottom: 3px;
+  font-weight: 540;
 }
 
 .quotes > div:first-child span {
@@ -340,19 +354,20 @@
 .quotes strong {
   display: block;
   color: var(--text);
-  font-size: clamp(1.15rem, 1.48vw, 1.42rem);
-  letter-spacing: -0.035em;
+  font-size: clamp(1.06rem, 1.3vw, 1.26rem);
+  letter-spacing: -0.03em;
   line-height: 1.2;
-  font-weight: 630;
+  font-weight: 640;
   overflow-wrap: anywhere;
 }
 
 .dailyRange {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   border-bottom: 1px solid var(--border);
-  padding-bottom: 14px;
-  font-size: 0.855rem;
+  padding-bottom: 12px;
+  font-size: 0.84rem;
 }
 
 .rangeHead,
@@ -371,7 +386,7 @@
 }
 
 .rangeHead span {
-  font-size: 0.775rem;
+  font-size: 0.76rem;
   font-weight: 440;
   color: var(--muted);
 }
@@ -379,7 +394,7 @@
 .rangeEnds {
   font-weight: 525;
   color: var(--label);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
 .track {
@@ -387,7 +402,7 @@
   border-radius: 4px;
   height: 5px;
   background: var(--border);
-  margin: 16px 0 12px;
+  margin: 12px 0 10px;
 }
 
 .fill {
@@ -412,28 +427,27 @@
 }
 
 .levelHeader {
-  flex: 0.56;
-  padding-top: 6px;
+  padding-top: 2px;
 }
 
 .levelHeader h3 {
   margin: 0;
-  font-size: 0.97rem;
+  font-size: 0.92rem;
   font-weight: 610;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.02em;
 }
 
 .action {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
+  gap: 5px;
+  min-height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--lav);
+  color: var(--gold);
   font: inherit;
-  font-size: 0.79rem;
+  font-size: 0.78rem;
   font-weight: 540;
   cursor: pointer;
   white-space: nowrap;
@@ -447,27 +461,26 @@
 .levelList {
   margin: 0;
   display: grid;
-  grid-template-rows: repeat(4, 1fr);
-  flex: 1.58;
+  gap: 9px;
 }
 
 .levelRow {
-  font-size: 0.87rem;
+  font-size: 0.85rem;
 }
 
 .levelRow dt {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   color: var(--muted);
 }
 
 .levelRow dt::before {
   content: "";
   height: 3px;
-  width: 12px;
+  width: 11px;
   border-radius: 2px;
-  background: var(--lav);
+  background: var(--violet);
 }
 
 .levelRow dt[data-level="pdh"]::before {
@@ -488,251 +501,132 @@
   color: var(--text);
 }
 
-/* Breakpoints aligned with CityTrader-Preview.html */
-@media (min-width: 1600px) {
-  .marketHead {
-    min-height: 96px;
-  }
-  .controls {
-    min-height: 56px;
-  }
-}
-
-@media (max-height: 795px) and (min-width: 981px) {
-  .root {
-    --chart-height: clamp(458px, 62vh, 492px);
-  }
-  .marketHead {
-    min-height: 80px;
-  }
-  .controls {
-    min-height: 46px;
-  }
-  .sectionHead {
-    min-height: 54px;
-  }
-  .quotes > div {
-    padding: 9px 12px;
-  }
-  .track {
-    margin: 13px 0 9px;
-  }
-  .dailyRange {
-    padding-bottom: 9px;
-  }
-}
-
 @media (max-width: 1280px) {
   .controls button {
-    padding: 0 8px;
+    padding: 0 7px;
   }
   .controls {
-    padding: 0 10px;
-    gap: 4px;
+    padding: 0 9px;
+    gap: 3px;
   }
   .marketHead {
-    gap: 18px;
+    gap: 16px;
   }
   .statsBtn {
-    gap: 20px;
+    gap: 16px;
   }
 }
 
 @media (max-width: 1150px) {
   .marketHead {
-    gap: 14px;
-    padding-inline: 17px;
-  }
-  .instrument {
-    gap: 10px;
+    gap: 12px;
+    padding-inline: 16px;
   }
   .last strong {
-    font-size: 1.47rem;
-  }
-  .statsBtn {
-    gap: 15px;
+    font-size: 1.44rem;
   }
   .statsBtn > div:last-child {
     display: none;
   }
-  .statsBtn b {
-    font-size: 0.83rem;
-  }
-  .instrument small {
-    font-size: 0.75rem;
-  }
-}
-
-@media (max-width: 1040px) {
   .toolLabel {
     display: none;
   }
-  .controls button {
-    padding-inline: 6px;
-  }
-  .toolDivider {
-    margin-inline: 3px;
-  }
 }
 
-@media (max-width: 960px) {
+/* Mobile Aurum edge-to-edge Chart + Equity/Quote strip (<960px) */
+@media (max-width: 959px) {
   .root {
-    --chart-height: 486px;
-  }
-  .statsBtn > div {
-    display: none;
-  }
-  .statsBtn > div:last-child {
-    display: block;
-  }
-  .marketHead {
-    min-height: 79px;
-  }
-  .controls {
-    gap: 1px;
-    min-height: 46px;
-    padding-inline: 8px;
-  }
-  .controls button {
-    padding: 0 5px;
-    font-size: 0.78rem;
-  }
-  .frames {
+    --chart-height: clamp(395px, 56dvh, 520px);
     gap: 0;
   }
-  .toolDivider {
-    margin: 0 2px;
-  }
-}
 
-@media (max-width: 850px) {
-  .grid {
+  .warning {
+    margin: 10px 14px 0;
+  }
+
+  .layout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
-  .snapshotPanel {
-    height: auto;
+
+  .leftCol,
+  .rightCol {
+    display: contents;
   }
-  .goldBody {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto 1fr;
-    gap: 10px 30px;
-    padding-block: 16px;
-  }
-  .quotes {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .dailyRange {
-    grid-column: 1;
-    grid-row: 2;
+
+  .chartPanel {
+    order: 1;
+    border-radius: 0;
+    border-inline: 0;
+    border-top: 0;
     border-bottom: 0;
-    padding-bottom: 0;
   }
-  .levelHeader {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: start;
-    padding: 0;
-  }
-  .levelList {
-    grid-column: 2;
-    grid-row: 2;
-    gap: 12px;
-  }
-  .toolLabel {
-    display: inline;
-  }
-  .statsBtn > div,
-  .statsBtn > div:last-child {
+
+  .mobileFootWrap {
     display: block;
+    order: 2;
   }
-  .statsBtn {
-    gap: 21px;
-  }
-  .last strong {
-    font-size: 1.6rem;
-  }
-  .marketHead {
-    gap: 20px;
-  }
-}
 
-@media (max-width: 710px) {
-  .root {
-    --chart-height: 447px;
-  }
-  .statsBtn > div:last-child {
+  .railTicketWrap {
     display: none;
   }
-  .toolLabel {
-    display: none;
-  }
-  .sectionHead {
-    min-height: 53px;
-  }
-}
 
-@media (max-width: 660px) {
-  .goldBody {
-    display: flex;
-    gap: 18px;
-    padding: 16px var(--inset) 19px;
+  .snapshotPanel {
+    order: 3;
+    margin: 14px 14px 0;
   }
-  .levelList {
-    gap: 16px;
-  }
-  .levelHeader {
-    width: 100%;
-    margin-bottom: -6px;
-  }
-  .dailyRange {
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 16px;
-  }
-}
 
-@media (max-width: 570px) {
-  .root {
-    --chart-height: 421px;
+  .slot {
+    order: 4;
+    margin: 14px 14px 0;
   }
+
   .marketHead {
-    min-height: 76px;
+    min-height: 74px;
     padding: 0 14px;
     justify-content: space-between;
     gap: 10px;
   }
+
   .headDivider,
   .statsBtn {
     display: none;
   }
+
   .instrument {
     gap: 9px;
   }
+
   .instrument b {
-    font-size: 1.01rem;
+    font-size: 1.03rem;
   }
+
   .instrument small {
-    font-size: 0.73rem;
+    font-size: 0.74rem;
   }
+
   .last {
     align-items: flex-end;
   }
+
   .last strong {
-    font-size: 1.3rem;
+    font-size: 1.38rem;
   }
+
   .controls {
     min-height: 44px;
     gap: 2px;
     padding: 0 6px;
   }
+
   .controls button {
-    font-size: 0.75rem;
-    min-width: 27px;
-    padding: 0 5px;
+    font-size: 0.76rem;
+    min-width: 28px;
+    padding: 0 6px;
     height: 29px;
-    gap: 2px;
+    gap: 3px;
   }
+
   .toolDivider {
     margin: 0 2px;
   }

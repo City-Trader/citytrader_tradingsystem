@@ -628,4 +628,77 @@ export class AppConfigService {
   get analyticsCacheTtlSec(): number {
     return this.config.get<number>('ANALYTICS_CACHE_TTL_SEC', 60);
   }
+
+  // Phase 1: XAUUSD DEMO-only MT5 EA Bridge getters
+  get eaConnectorEnabled(): boolean {
+    return this.config.get<boolean>('EA_CONNECTOR_ENABLED', false);
+  }
+
+  get eaDemoOnly(): boolean {
+    return this.config.get<boolean>('EA_DEMO_ONLY', true);
+  }
+
+  get eaDemoTradingEnabled(): boolean {
+    return this.config.get<boolean>('EA_DEMO_TRADING_ENABLED', false);
+  }
+
+  get eaTokenTtlDays(): number {
+    return this.config.get<number>('EA_TOKEN_TTL_DAYS', 90);
+  }
+
+  get eaEnrollmentTtlMin(): number {
+    return this.config.get<number>('EA_ENROLLMENT_TTL_MIN', 15);
+  }
+
+  get eaCommandPollIntervalMs(): number {
+    return this.config.get<number>('EA_COMMAND_POLL_INTERVAL_MS', 2000);
+  }
+
+  get eaHeartbeatIntervalMs(): number {
+    return this.config.get<number>('EA_HEARTBEAT_INTERVAL_MS', 10000);
+  }
+
+  get eaHeartbeatStaleMs(): number {
+    return this.config.get<number>('EA_HEARTBEAT_STALE_MS', 45000);
+  }
+
+  get eaTimestampSkewSec(): number {
+    return this.config.get<number>('EA_TIMESTAMP_SKEW_SEC', 60);
+  }
+
+  get eaRequireHttps(): boolean {
+    return this.config.get<boolean>('EA_REQUIRE_HTTPS', this.isDeployed);
+  }
+
+  get xauusdTradingEnabled(): boolean {
+    return this.config.get<boolean>('XAUUSD_TRADING_ENABLED', true);
+  }
+
+  get tradingRequireStopLoss(): boolean {
+    return this.config.get<boolean>('TRADING_REQUIRE_STOP_LOSS', true);
+  }
+
+  get tradingRequireTakeProfit(): boolean {
+    return this.config.get<boolean>('TRADING_REQUIRE_TAKE_PROFIT', false);
+  }
+
+  get tradingDefaultLot(): number {
+    return this.config.get<number>('TRADING_DEFAULT_LOT', 0.01);
+  }
+
+  get tradingMaxLotDefault(): number {
+    return this.config.get<number>('TRADING_MAX_LOT_DEFAULT', 0.1);
+  }
+
+  get tradingMaxPositionsDefault(): number {
+    return this.config.get<number>('TRADING_MAX_POSITIONS_DEFAULT', 3);
+  }
+
+  get tradingMaxPendingOrdersDefault(): number {
+    return this.config.get<number>('TRADING_MAX_PENDING_ORDERS_DEFAULT', 3);
+  }
+
+  get tradingExecutionLockTtlSec(): number {
+    return this.config.get<number>('TRADING_EXECUTION_LOCK_TTL_SEC', 45);
+  }
 }

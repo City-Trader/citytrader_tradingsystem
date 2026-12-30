@@ -12,7 +12,7 @@ import { MetricsService } from '../common/metrics/metrics.service';
 import { AppConfigService } from '../config/app-config.service';
 import { MemoryBusService } from '../redis/memory-bus.service';
 import { SymbolsService } from '../symbols/symbols.service';
-import { MarketDataService } from './market-data.service';
+import { MarketDataService, computeStartupRetryDelayMs } from './market-data.service';
 
 describe('MarketDataService', () => {
   function createHarness() {
@@ -78,6 +78,36 @@ describe('MarketDataService', () => {
       // Reconnect increments counter and restores MOCK state
       provider.simulateReconnect();
       expect(market.getStatus().reconnectCount).toBe(1);
+    } finally {
+      await market.onModuleDestroy();
+    }
+  });
+
+  it('computes bounded exponential startup retry backoff with jitter and recovers after transient failure', async () => {
+    expect(computeStartupRetryDelayMs(1, () => 0.5)).toBe(2000);
+    expect(computeStartupRetryDelayMs(2, () => 0.5)).toBe(4000);
+    expect(computeStartupRetryDelayMs(10, () => 1)).toBe(30000);
+
+    const { provider, market } = createHarness();
+    const originalConnect = provider.connect.bind(provider);
+    let calls = 0;
+    jest.spyOn(provider, 'connect').mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) {
+        throw new Error('transient network failure');
+      }
+      return originalConnect();
+    });
+
+    await market.onModuleInit();
+    expect(calls).toBe(1);
+    expect(market.getStatus().connectionState).toBe(ConnectionState.DISCONNECTED);
+
+    // Wait briefly for the first backoff retry (1600ms-2400ms) to succeed automatically
+    await new Promise((r) => setTimeout(r, 2700));
+    try {
+      expect(calls).toBe(2);
+      expect(market.getStatus().connectionState).toBe(ConnectionState.MOCK);
     } finally {
       await market.onModuleDestroy();
     }

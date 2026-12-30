@@ -28,7 +28,12 @@ async function bootstrap(): Promise<void> {
     app.set('trust proxy', trustProxy);
   }
 
-  app.useBodyParser('json', { limit: config.httpJsonLimit });
+  app.useBodyParser('json', {
+    limit: config.httpJsonLimit,
+    verify: (req: { rawBody?: string }, _res: unknown, buf: Buffer) => {
+      req.rawBody = buf.toString('utf8');
+    },
+  });
   app.useBodyParser('urlencoded', { extended: true, limit: config.httpJsonLimit });
 
   // Security headers (allow Swagger assets cleanly only when Swagger is enabled)
