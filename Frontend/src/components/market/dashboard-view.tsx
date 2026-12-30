@@ -24,6 +24,7 @@ import {
   GoldDashboard,
   type GoldFrame,
 } from '@/components/market/GoldDashboard';
+import { GoldHistoricalChart } from '@/components/market/gold-historical-chart';
 import { IndicatorsDialog } from '@/components/market/indicators-dialog';
 import { InstrumentDetailsDialog } from '@/components/market/instrument-details-dialog';
 import {
@@ -53,6 +54,7 @@ const CHART_MODES: Array<{
 export function DashboardView() {
   const { selectedAccount, exposureData, hideBalances } = useAccounts();
   const [timeframe, setTimeframe] = useState<GoldFrame>('M15');
+  const [historicalMode, setHistoricalMode] = useState(false);
   const [chartMode, setChartMode] = useState<ChartMode>('Candles');
   const [levelsVisible, setLevelsVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -220,28 +222,34 @@ export function DashboardView() {
         snapshot={snapshot}
         timeframe={timeframe}
         onTimeframe={setTimeframe}
+        historicalMode={historicalMode}
+        onToggleHistorical={setHistoricalMode}
         levelsVisible={levelsVisible}
         onToggleLevels={() => setLevelsVisible((prev) => !prev)}
         incompleteBarDetected={market.incompleteBarDetected}
         fullscreen={fullscreen}
         onRetry={market.retry}
         onDetails={() => setDetailsOpen(true)}
-        chartTools={chartTools}
+        chartTools={historicalMode ? undefined : chartTools}
         chart={
-          <XauusdChart
-            candles={market.candles}
-            snapshotVersion={market.snapshotVersion}
-            snapshotKind={market.snapshotKind}
-            lastCandleUpdate={market.lastCandleUpdate}
-            digits={digits}
-            chartMode={chartMode}
-            indicators={indicatorToggles}
-            keyLevels={market.keyLevels}
-            levelsVisible={levelsVisible}
-            loadingOlderHistory={market.loadingOlderHistory}
-            hasMoreHistory={market.hasMoreHistory}
-            onLoadMoreHistory={market.loadOlderHistory}
-          />
+          historicalMode ? (
+            <GoldHistoricalChart />
+          ) : (
+            <XauusdChart
+              candles={market.candles}
+              snapshotVersion={market.snapshotVersion}
+              snapshotKind={market.snapshotKind}
+              lastCandleUpdate={market.lastCandleUpdate}
+              digits={digits}
+              chartMode={chartMode}
+              indicators={indicatorToggles}
+              keyLevels={market.keyLevels}
+              levelsVisible={levelsVisible}
+              loadingOlderHistory={market.loadingOlderHistory}
+              hasMoreHistory={market.hasMoreHistory}
+              onLoadMoreHistory={market.loadOlderHistory}
+            />
+          )
         }
         mobileFooter={mobileFooter}
         railActions={

@@ -54,6 +54,10 @@ export class AppConfigService {
     return this.config.get<boolean>('SEED_DEV_ACCOUNTS', false);
   }
 
+  get goldHistorySyncEnabled(): boolean {
+    return this.config.get<boolean>('GOLD_HISTORY_SYNC_ENABLED', true);
+  }
+
   get metricsToken(): string {
     return this.config.get<string>('METRICS_TOKEN', '').trim();
   }

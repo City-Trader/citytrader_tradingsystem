@@ -6,13 +6,17 @@ import { GetCandlesQueryDto } from '../candles/dto/get-candles-query.dto';
 import { AppException } from '../common/exceptions/app.exception';
 import { withMeta } from '../common/interceptors/response-envelope.interceptor';
 import { GetQuotesQueryDto } from './dto/get-quotes-query.dto';
+import { GoldHistoricalService } from './gold-historical.service';
 import { MarketDataService } from './market-data.service';
 
 @ApiTags('Market Data')
 @UseGuards(MarketAccessGuard)
 @Controller()
 export class MarketDataController {
-  constructor(private readonly marketDataService: MarketDataService) {}
+  constructor(
+    private readonly marketDataService: MarketDataService,
+    private readonly goldHistoricalService: GoldHistoricalService,
+  ) {}
 
   @Get('candles')
   @ApiOperation({
@@ -65,5 +69,14 @@ export class MarketDataController {
   })
   public getMarketStatus() {
     return this.marketDataService.getStatus();
+  }
+
+  @Get('market/gold/historical')
+  @ApiOperation({
+    summary: 'Get historical monthly XAUUSD benchmark prices (1833-present, open dataset)',
+  })
+  @ApiResponse({ status: 200, description: 'Monthly average gold prices with CC BY 4.0 attribution.' })
+  public getGoldHistorical(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.goldHistoricalService.getHistorical({ from, to });
   }
 }
