@@ -8,11 +8,35 @@ import {
 
 export const BROKER_ACCOUNT_REPOSITORY = Symbol('BROKER_ACCOUNT_REPOSITORY');
 
+export type BrokerServerEnvironment = 'MOCK' | 'DEMO' | 'LIVE';
+
+export class BrokerServerConflictError extends Error {
+  constructor(
+    public readonly code: string,
+    public readonly existingProvider: MarketDataProviderType,
+    public readonly existingEnvironment: BrokerServerEnvironment,
+    public readonly requestedProvider: MarketDataProviderType,
+    public readonly requestedEnvironment: BrokerServerEnvironment,
+  ) {
+    super(
+      `Broker server '${code}' already exists with provider='${existingProvider}' environment='${existingEnvironment}', conflicting with requested provider='${requestedProvider}' environment='${requestedEnvironment}'.`,
+    );
+    this.name = 'BrokerServerConflictError';
+  }
+}
+
+export interface ResolveBrokerServerInput {
+  code: string;
+  provider: MarketDataProviderType;
+  environment: BrokerServerEnvironment;
+}
+
 export interface BrokerServerRecord {
   id: string;
   code: string;
   name: string;
   provider: MarketDataProviderType;
+  environment: BrokerServerEnvironment;
 }
 
 export interface BrokerAccountRecord {
@@ -122,6 +146,8 @@ export interface UpdateBrokerAccountSyncInput {
 }
 
 export interface BrokerAccountRepository {
+  resolveBrokerServer(input: ResolveBrokerServerInput): Promise<BrokerServerRecord>;
+  /** @deprecated Use resolveBrokerServer() for explicit provider & environment matching. */
   findOrCreateMockServer(code: string): Promise<BrokerServerRecord>;
   findByIdForUser(accountId: string, userId: string): Promise<BrokerAccountRecord | null>;
   findByUserAndLogin(

@@ -260,8 +260,9 @@ describe('Phase 5: MT5 Accounts, Positions, Bulk TP/SL, Reconciliation & /accoun
       .set('Authorization', `Bearer ${tokenB}`)
       .expect(404);
 
-    // 7. LIVE account strictly blocked from preview/execute
-    const liveRes = await request(baseUrl)
+    // 7. LIVE and CENT_LIVE account linking is now rejected (403 LIVE_TRADING_BLOCKED);
+    //    pre-existing LIVE records remain strictly blocked from preview/execute.
+    const liveConnectBlocked = await request(baseUrl)
       .post('/api/v1/accounts/connect')
       .set('Authorization', `Bearer ${tokenA}`)
       .send({
@@ -269,11 +270,43 @@ describe('Phase 5: MT5 Accounts, Positions, Bulk TP/SL, Reconciliation & /accoun
         accountType: AccountType.LIVE,
         currency: 'USD',
       })
-      .expect(201);
-    expect(liveRes.body.data.isSimulated).toBe(false);
-    expect(liveRes.body.data.tradingEnabled).toBe(false);
+      .expect(403);
+    expect(liveConnectBlocked.body.error.code).toBe(ErrorCode.LIVE_TRADING_BLOCKED);
+
+    const centLiveConnectBlocked = await request(baseUrl)
+      .post('/api/v1/accounts/connect')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        accountLogin: `CENTLIVE-${runId}`,
+        accountType: AccountType.CENT_LIVE,
+        currency: 'USC',
+      })
+      .expect(403);
+    expect(centLiveConnectBlocked.body.error.code).toBe(ErrorCode.LIVE_TRADING_BLOCKED);
+
+    const existingMockServer = await accountRepo.resolveBrokerServer({
+      code: 'MOCK-DEMO-01',
+      provider: MarketDataProviderType.MOCK,
+      environment: 'MOCK',
+    });
+    const preExistingLive = await accountRepo.create({
+      userId: userA.id,
+      brokerServerId: existingMockServer.id,
+      provider: MarketDataProviderType.MOCK,
+      accountLogin: `LEGACY-LIVE-${runId}`,
+      accountLabel: 'Pre-existing LIVE fixture',
+      accountType: AccountType.LIVE,
+      currency: 'USD',
+      isCentAccount: false,
+      isSimulated: false,
+      status: 'CONNECTED' as never,
+      credentialRef: null,
+      encryptedCredentials: null,
+      encryptionKeyVersion: null,
+      demoSimulatedTrading: false,
+    });
     const liveBlocked = await request(baseUrl)
-      .post(`/api/v1/accounts/${liveRes.body.data.id}/bulk-actions/preview`)
+      .post(`/api/v1/accounts/${preExistingLive.id}/bulk-actions/preview`)
       .set('Authorization', `Bearer ${tokenA}`)
       .send({
         actionType: TradeActionType.CLOSE_ALL,
@@ -583,6 +616,27 @@ describe('Phase 5: MT5 Accounts, Positions, Bulk TP/SL, Reconciliation & /accoun
       .set('Authorization', `Bearer ${tokenA}`)
       .expect(200);
     expect(haltedStatus.body.data.emergencyStopActive).toBe(true);
+
+    const haltedProvidersStatus = await request(baseUrl)
+      .get('/api/v1/accounts/providers/status')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+    expect(haltedProvidersStatus.body.data.emergencyStopActive).toBe(true);
+    expect(haltedProvidersStatus.body.data.emergencyStopReason).toBe('E2E emergency halt drill');
+
+    // Account linking must also be blocked while emergency stop is active (no orphan records).
+    const beforeHaltedConnect = await accountRepo.listByUser(userA.id);
+    const haltedConnect = await request(baseUrl)
+      .post('/api/v1/accounts/connect')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        accountLogin: `HALTED-${runId}`,
+        accountType: AccountType.DEMO,
+        currency: 'USD',
+      })
+      .expect(503);
+    expect(haltedConnect.body.error.code).toBe(ErrorCode.TRADING_DISABLED);
+    expect((await accountRepo.listByUser(userA.id)).length).toBe(beforeHaltedConnect.length);
 
     // Preview on cent demo account must fail immediately while emergency stop is active
     const centId = centRes.body.data.id as string;

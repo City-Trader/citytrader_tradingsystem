@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppConfigService } from '../config/app-config.service';
 import { MarketDataModule } from '../market-data/market-data.module';
+import { EmergencyStopModule } from '../trading/emergency-stop.module';
 import { AccountsController } from './accounts.controller';
 import { AccountsService } from './accounts.service';
 import { BROKER_ACCOUNT_REPOSITORY } from './broker-account-repository.interface';
@@ -8,7 +9,7 @@ import { MemoryBrokerAccountRepository } from './memory-broker-account.repositor
 import { PrismaBrokerAccountRepository } from './prisma-broker-account.repository';
 
 @Module({
-  imports: [MarketDataModule],
+  imports: [MarketDataModule, EmergencyStopModule],
   controllers: [AccountsController],
   providers: [
     MemoryBrokerAccountRepository,

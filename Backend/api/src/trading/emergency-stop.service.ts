@@ -32,9 +32,9 @@ export class EmergencyStopService implements OnModuleInit, OnModuleDestroy {
   };
   private readonly handler: EventHandler = (_channel, raw) => {
     try {
-      const parsed = JSON.parse(raw) as EmergencyStopStateDto;
-      if (typeof parsed.active === 'boolean') {
-        this.state = parsed;
+      const parsed = JSON.parse(raw) as unknown;
+      if (isValidEmergencyStopPayload(parsed)) {
+        this.state = normalizeEmergencyStopPayload(parsed);
       }
     } catch {
       // Ignore malformed bus event
@@ -81,14 +81,13 @@ export class EmergencyStopService implements OnModuleInit, OnModuleDestroy {
         };
         return { ...this.state };
       }
-      const val = (row.valueJson ?? {}) as Partial<EmergencyStopStateDto>;
-      this.state = {
-        active: Boolean(val.active),
-        reason: typeof val.reason === 'string' ? val.reason : null,
-        triggeredByUserId:
-          typeof val.triggeredByUserId === 'string' ? val.triggeredByUserId : null,
-        triggeredAt: typeof val.triggeredAt === 'string' ? val.triggeredAt : null,
-      };
+      if (!isValidEmergencyStopPayload(row.valueJson)) {
+        this.logger.error(
+          'Malformed durable emergency stop payload in PostgreSQL — failing CLOSED.',
+        );
+        return failClosedEmergencyState();
+      }
+      this.state = normalizeEmergencyStopPayload(row.valueJson);
       return { ...this.state };
     } catch (err) {
       // Fail CLOSED when durable emergency state cannot be verified!
@@ -96,12 +95,7 @@ export class EmergencyStopService implements OnModuleInit, OnModuleDestroy {
         { err: err instanceof Error ? err.message : err },
         'Failed reading durable emergency stop state from PostgreSQL — failing CLOSED.',
       );
-      return {
-        active: true,
-        reason: 'Emergency state verification unavailable (failing closed).',
-        triggeredByUserId: null,
-        triggeredAt: new Date().toISOString(),
-      };
+      return failClosedEmergencyState();
     }
   }
 
@@ -210,4 +204,40 @@ export class EmergencyStopService implements OnModuleInit, OnModuleDestroy {
     );
     return this.getState();
   }
+}
+
+const FAIL_CLOSED_REASON = 'Emergency state verification unavailable (failing closed).';
+
+function isValidEmergencyStopPayload(value: unknown): value is Partial<EmergencyStopStateDto> & { active: boolean } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as { active?: unknown }).active === 'boolean'
+  );
+}
+
+function normalizeEmergencyStopPayload(
+  value: Partial<EmergencyStopStateDto> & { active: boolean },
+): EmergencyStopStateDto {
+  const safeReason =
+    typeof value.reason === 'string' && value.reason.trim()
+      ? value.reason.trim().slice(0, 240)
+      : null;
+  return {
+    active: value.active,
+    reason: value.active ? safeReason : null,
+    triggeredByUserId:
+      typeof value.triggeredByUserId === 'string' ? value.triggeredByUserId : null,
+    triggeredAt: typeof value.triggeredAt === 'string' ? value.triggeredAt : null,
+  };
+}
+
+function failClosedEmergencyState(): EmergencyStopStateDto {
+  return {
+    active: true,
+    reason: FAIL_CLOSED_REASON,
+    triggeredByUserId: null,
+    triggeredAt: new Date().toISOString(),
+  };
 }

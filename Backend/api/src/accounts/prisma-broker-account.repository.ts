@@ -17,10 +17,13 @@ import { PrismaService } from '../database/prisma.service';
 import {
   BrokerAccountRecord,
   BrokerAccountRepository,
+  BrokerServerConflictError,
+  BrokerServerEnvironment,
   BrokerServerRecord,
   CreateBrokerAccountInput,
   PositionSnapshotRecord,
   PositionSnapshotWriteInput,
+  ResolveBrokerServerInput,
   UpdateBrokerAccountSyncInput,
 } from './broker-account-repository.interface';
 
@@ -30,44 +33,93 @@ type AccountWithServer = PrismaBrokerAccount & { brokerServer: PrismaBrokerServe
 export class PrismaBrokerAccountRepository implements BrokerAccountRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  public async findOrCreateMockServer(code: string): Promise<BrokerServerRecord> {
-    const server = await this.prisma.brokerServer.upsert({
-      where: { code },
-      update: {},
-      create: {
-        code,
-        name:
-          code === 'MOCK-DEMO-01'
-            ? 'Mock Development Feed Server (SIMULATED)'
-            : `${code} (Boundary)`,
-        brokerName: 'MOCK',
-        environment: BrokerEnvironment.MOCK,
-        provider: MarketDataProviderType.MOCK,
-        timezone: 'Etc/GMT-2',
-        sessionConfigJson: {
+  public async resolveBrokerServer(input: ResolveBrokerServerInput): Promise<BrokerServerRecord> {
+    const code = input.code.trim().toUpperCase();
+    const existing = await this.prisma.brokerServer.findUnique({ where: { code } });
+    if (existing) {
+      return this.assertMatchingServer(existing, code, input);
+    }
+
+    const isMock = input.provider === MarketDataProviderType.MOCK;
+    try {
+      const server = await this.prisma.brokerServer.create({
+        data: {
+          code,
+          name: isMock
+            ? code === 'MOCK-DEMO-01'
+              ? 'Mock Development Feed Server (SIMULATED)'
+              : `${code} (Boundary)`
+            : `${code} (${input.provider} ${input.environment})`,
+          brokerName: isMock ? 'MOCK' : input.provider,
+          environment: input.environment as BrokerEnvironment,
+          provider: input.provider,
           timezone: 'Etc/GMT-2',
-          dailyRolloverHour: 0,
-          weeklyCloseDayUtc: 5,
-          weeklyCloseHourUtc: 22,
-          weeklyOpenDayUtc: 0,
-          weeklyOpenHourUtc: 22,
+          sessionConfigJson: {
+            timezone: 'Etc/GMT-2',
+            dailyRolloverHour: 0,
+            weeklyCloseDayUtc: 5,
+            weeklyCloseHourUtc: 22,
+            weeklyOpenDayUtc: 0,
+            weeklyOpenHourUtc: 22,
+          },
+          capabilitiesJson: {
+            realtimeTicks: true,
+            historicalCandles: true,
+            symbolSpecs: true,
+            tradingSessions: true,
+            ibApiVerification: false,
+            liveTrading: false,
+          },
+          isActive: true,
         },
-        capabilitiesJson: {
-          realtimeTicks: true,
-          historicalCandles: true,
-          symbolSpecs: true,
-          tradingSessions: true,
-          ibApiVerification: false,
-          liveTrading: false,
-        },
-        isActive: true,
-      },
+      });
+      return this.mapServer(server);
+    } catch (err) {
+      // Handle concurrent server creation race without overwriting existing rows.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const raced = await this.prisma.brokerServer.findUnique({ where: { code } });
+        if (raced) {
+          return this.assertMatchingServer(raced, code, input);
+        }
+      }
+      throw err;
+    }
+  }
+
+  public async findOrCreateMockServer(code: string): Promise<BrokerServerRecord> {
+    return this.resolveBrokerServer({
+      code,
+      provider: MarketDataProviderType.MOCK,
+      environment: 'MOCK',
     });
+  }
+
+  private assertMatchingServer(
+    server: PrismaBrokerServer,
+    code: string,
+    input: ResolveBrokerServerInput,
+  ): BrokerServerRecord {
+    const existingProvider = server.provider as MarketDataProviderType;
+    const existingEnvironment = server.environment as BrokerServerEnvironment;
+    if (existingProvider !== input.provider || existingEnvironment !== input.environment) {
+      throw new BrokerServerConflictError(
+        code,
+        existingProvider,
+        existingEnvironment,
+        input.provider,
+        input.environment,
+      );
+    }
+    return this.mapServer(server);
+  }
+
+  private mapServer(server: PrismaBrokerServer): BrokerServerRecord {
     return {
       id: server.id,
       code: server.code,
       name: server.name,
       provider: server.provider as MarketDataProviderType,
+      environment: server.environment as BrokerServerEnvironment,
     };
   }
 

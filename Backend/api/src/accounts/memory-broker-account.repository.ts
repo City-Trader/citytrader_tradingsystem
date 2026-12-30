@@ -8,10 +8,12 @@ import { randomUUID } from 'crypto';
 import {
   BrokerAccountRecord,
   BrokerAccountRepository,
+  BrokerServerConflictError,
   BrokerServerRecord,
   CreateBrokerAccountInput,
   PositionSnapshotRecord,
   PositionSnapshotWriteInput,
+  ResolveBrokerServerInput,
   UpdateBrokerAccountSyncInput,
 } from './broker-account-repository.interface';
 
@@ -22,17 +24,43 @@ export class MemoryBrokerAccountRepository implements BrokerAccountRepository {
   private readonly openPositions = new Map<string, PositionSnapshotRecord[]>();
   private readonly history = new Map<string, PositionSnapshotRecord[]>();
 
-  public async findOrCreateMockServer(code: string): Promise<BrokerServerRecord> {
+  public async resolveBrokerServer(input: ResolveBrokerServerInput): Promise<BrokerServerRecord> {
+    const code = input.code.trim().toUpperCase();
     const existing = this.servers.get(code);
-    if (existing) return existing;
+    if (existing) {
+      if (existing.provider !== input.provider || existing.environment !== input.environment) {
+        throw new BrokerServerConflictError(
+          code,
+          existing.provider,
+          existing.environment,
+          input.provider,
+          input.environment,
+        );
+      }
+      return { ...existing };
+    }
+    const isMock = input.provider === MarketDataProviderType.MOCK;
     const record: BrokerServerRecord = {
       id: randomUUID(),
       code,
-      name: code === 'MOCK-DEMO-01' ? 'Mock Development Feed Server (SIMULATED)' : `${code} (Boundary)`,
-      provider: MarketDataProviderType.MOCK,
+      name: isMock
+        ? code === 'MOCK-DEMO-01'
+          ? 'Mock Development Feed Server (SIMULATED)'
+          : `${code} (Boundary)`
+        : `${code} (${input.provider} ${input.environment})`,
+      provider: input.provider,
+      environment: input.environment,
     };
     this.servers.set(code, record);
-    return record;
+    return { ...record };
+  }
+
+  public async findOrCreateMockServer(code: string): Promise<BrokerServerRecord> {
+    return this.resolveBrokerServer({
+      code,
+      provider: MarketDataProviderType.MOCK,
+      environment: 'MOCK',
+    });
   }
 
   public async findByIdForUser(accountId: string, userId: string): Promise<BrokerAccountRecord | null> {
@@ -67,12 +95,10 @@ export class MemoryBrokerAccountRepository implements BrokerAccountRepository {
   }
 
   public async create(input: CreateBrokerAccountInput): Promise<BrokerAccountRecord> {
-    const server = Array.from(this.servers.values()).find((s) => s.id === input.brokerServerId) ?? {
-      id: input.brokerServerId,
-      code: 'MOCK-DEMO-01',
-      name: 'Mock Development Feed Server (SIMULATED)',
-      provider: input.provider,
-    };
+    const server = Array.from(this.servers.values()).find((s) => s.id === input.brokerServerId);
+    if (!server) {
+      throw new Error(`Broker server '${input.brokerServerId}' not found.`);
+    }
     const now = new Date();
     const record: BrokerAccountRecord = {
       id: randomUUID(),

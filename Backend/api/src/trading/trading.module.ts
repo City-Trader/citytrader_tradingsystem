@@ -3,7 +3,7 @@ import { AccountsModule } from '../accounts/accounts.module';
 import { AppConfigService } from '../config/app-config.service';
 import { SymbolsModule } from '../symbols/symbols.module';
 import { BreakevenPolicyService } from './breakeven-policy.service';
-import { EmergencyStopService } from './emergency-stop.service';
+import { EmergencyStopModule } from './emergency-stop.module';
 import { MemoryTradeActionRepository } from './memory-trade-action.repository';
 import { PrismaTradeActionRepository } from './prisma-trade-action.repository';
 import { TRADE_ACTION_REPOSITORY } from './trade-action-repository.interface';
@@ -13,7 +13,7 @@ import { TradingController } from './trading.controller';
 import { TradingService } from './trading.service';
 
 @Module({
-  imports: [AccountsModule, SymbolsModule],
+  imports: [AccountsModule, SymbolsModule, EmergencyStopModule],
   controllers: [TradingController],
   providers: [
     MemoryTradeActionRepository,
@@ -27,7 +27,6 @@ import { TradingService } from './trading.service';
         prisma: PrismaTradeActionRepository,
       ) => (config.marketStoreDriver === 'memory' ? mem : prisma),
     },
-    EmergencyStopService,
     BreakevenPolicyService,
     TradeSafetyService,
     TradeValidationService,
@@ -35,7 +34,7 @@ import { TradingService } from './trading.service';
   ],
   exports: [
     TRADE_ACTION_REPOSITORY,
-    EmergencyStopService,
+    EmergencyStopModule,
     BreakevenPolicyService,
     TradeSafetyService,
     TradeValidationService,
