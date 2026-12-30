@@ -1,31 +1,37 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { AuthProvider } from "@/components/auth-provider";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { Inter } from 'next/font/google';
+import { AppProviders } from '@/components/providers/app-providers';
+import { THEME_STORAGE_KEY } from '@/lib/constants';
+import './globals.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const inter = Inter({
+  variable: '--font-inter',
+  subsets: ['latin'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: "City Trader — Bui & Help Trading WebApp",
-  description: "Mobile-First PWA for Scalpers with Real-Time Chart, Risk Calculator, and Alerts",
+  title: 'City Trader',
+  description: 'XAUUSD (Gold vs US Dollar) read-only market overview, journal, analytics, and calendar workspace.',
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+// Synchronizes html.dark, data-theme, and color-scheme before first paint (no flash).
+// Reads only the UI theme key — never touches auth tokens or secrets.
+const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var t=localStorage.getItem(k)==='light'?'light':'dark';var r=document.documentElement;r.classList.toggle('dark',t==='dark');r.dataset.theme=t;r.style.colorScheme=t;}catch(e){var r=document.documentElement;r.classList.add('dark');r.dataset.theme='dark';r.style.colorScheme='dark';}})();`;
+
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${inter.variable} dark`}
+      data-theme="dark"
+      suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col bg-[#0B0E14] text-slate-100">
-        <AuthProvider>{children}</AuthProvider>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

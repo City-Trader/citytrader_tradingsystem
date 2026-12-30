@@ -14,7 +14,7 @@ export class EmailService {
     await this.provider.send({
       to,
       category: 'EMAIL_VERIFICATION',
-      subject: 'Verify your email — Bui & Help Trading',
+      subject: 'Verify your email — City Trader Community',
       text: `Please verify your email address within ${this.config.emailTokenTtlMin} minutes:\n${link}`,
       testToken: this.provider.providerName === 'TEST' ? rawToken : undefined,
     });
@@ -25,7 +25,7 @@ export class EmailService {
     await this.provider.send({
       to,
       category: 'PASSWORD_RESET',
-      subject: 'Password reset request — Bui & Help Trading',
+      subject: 'Password reset request — City Trader Community',
       text: `Reset your password within ${this.config.passwordResetTtlMin} minutes:\n${link}\nIf you did not request this, ignore this email.`,
       testToken: this.provider.providerName === 'TEST' ? rawToken : undefined,
     });
@@ -35,7 +35,7 @@ export class EmailService {
     await this.provider.send({
       to,
       category: 'PASSWORD_CHANGED',
-      subject: 'Your password was changed — Bui & Help Trading',
+      subject: 'Your password was changed — City Trader Community',
       text: 'Your password has been changed and all existing sessions were revoked. Contact support immediately if this was not you.',
     });
   }
@@ -46,9 +46,9 @@ export class EmailService {
     reason?: string,
   ): Promise<void> {
     const subjectMap = {
-      APPROVED: 'IB verification approved — Bui & Help Trading',
-      REJECTED: 'IB verification update — Bui & Help Trading',
-      REVOKED: 'IB membership revoked — Bui & Help Trading',
+      APPROVED: 'IB verification approved — City Trader Community',
+      REJECTED: 'IB verification update — City Trader Community',
+      REVOKED: 'IB membership revoked — City Trader Community',
     };
     const bodyMap = {
       APPROVED:

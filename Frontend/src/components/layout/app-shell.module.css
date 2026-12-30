@@ -1,0 +1,569 @@
+/* Scoped shell styles matching CityTrader-Preview.html metrics and breakpoints */
+
+.shell {
+  width: 100%;
+  max-width: 1800px;
+  padding-inline: clamp(22px, 2.45vw, 48px);
+  margin-inline: auto;
+}
+
+.header {
+  background: var(--header);
+  border-bottom: 1px solid var(--border);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  height: 70px;
+  gap: clamp(32px, 5vw, 108px);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.32rem;
+  font-weight: 710;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+  color: var(--text);
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.brand:hover {
+  color: var(--text);
+}
+
+.nav {
+  display: flex;
+  height: 100%;
+  gap: clamp(18px, 2vw, 42px);
+  min-width: 0;
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 510;
+  color: var(--muted);
+  position: relative;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.navLink:hover {
+  color: var(--lav);
+}
+
+.navLink[aria-current="page"] {
+  color: var(--lav);
+  font-weight: 620;
+}
+
+.navLink[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--lav);
+}
+
+.navIcon {
+  flex: none;
+}
+
+.utilities {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.divider {
+  height: 26px;
+  width: 1px;
+  background: var(--border);
+  flex: none;
+  margin-inline: 6px 10px;
+}
+
+.utilBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 34px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  flex: none;
+}
+
+.utilBtn:hover {
+  background: var(--hover);
+  color: var(--lav);
+}
+
+.bellWrap {
+  position: relative;
+  display: flex;
+}
+
+.unreadDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--lav);
+  box-shadow: 0 0 0 2px var(--header);
+  pointer-events: none;
+}
+
+.userBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.userBtn:hover {
+  color: var(--lav);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 35px;
+  height: 35px;
+  background: var(--avatar-bg);
+  color: var(--avatar-text);
+  font-weight: 680;
+  border-radius: 50%;
+  font-size: 0.875rem;
+}
+
+.hamb {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  flex: none;
+}
+
+.hamb:hover {
+  background: var(--hover);
+  color: var(--lav);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 84px;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 1.56rem;
+  font-weight: 650;
+  letter-spacing: -0.042em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-shrink: 0;
+}
+
+.sourceTime {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.825rem;
+  letter-spacing: 0.005em;
+  color: var(--muted);
+  font-weight: 460;
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.sourceTime:hover {
+  background: var(--hover);
+  color: var(--lav);
+}
+
+.accountPick {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 13px;
+  height: 40px;
+  font-size: 0.875rem;
+  font-weight: 550;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.accountPick:hover {
+  border-color: var(--lavline);
+  color: var(--lav);
+}
+
+.accountIcon {
+  color: var(--label);
+  flex: none;
+}
+
+.main {
+  min-width: 0;
+  padding-bottom: 12px;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 21px 0 27px;
+}
+
+.footerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-weight: 430;
+  font-size: 0.78rem;
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+}
+
+.footerBtn:hover {
+  color: var(--lav);
+}
+
+/* Mobile navigation drawer list */
+.mobileNav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobileNavLink {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 1rem;
+  font-weight: 520;
+  padding: 14px 10px;
+  border-radius: 10px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.mobileNavLink:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mobileNavLink[aria-current="page"] {
+  background: var(--lavfill);
+  color: var(--lav);
+  font-weight: 610;
+}
+
+/* Dialog menu rows */
+.menuRow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 10px;
+  gap: 12px;
+  min-height: 45px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.925rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.menuRow:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.menuRowIcon {
+  color: var(--muted);
+  flex: none;
+}
+
+.menuRowChevron {
+  color: var(--lav);
+  margin-left: auto;
+  flex: none;
+}
+
+.menuRowSub {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.79rem;
+  font-weight: 430;
+  color: var(--muted);
+}
+
+.profileHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 2px 10px 17px;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (min-width: 1600px) {
+  .bar {
+    height: 76px;
+  }
+  .toolbar {
+    min-height: 92px;
+  }
+}
+
+@media (max-height: 795px) and (min-width: 981px) {
+  .bar {
+    height: 62px;
+  }
+  .toolbar {
+    min-height: 73px;
+  }
+}
+
+@media (max-width: 1280px) {
+  .bar {
+    gap: 3.6vw;
+  }
+  .shell {
+    padding-inline: 2vw;
+  }
+  .nav {
+    gap: 1.8vw;
+  }
+  .navLink {
+    gap: 7px;
+    font-size: 0.87rem;
+  }
+}
+
+@media (max-width: 1150px) {
+  .shell {
+    padding-inline: 18px;
+  }
+  .bar {
+    gap: 3.1vw;
+  }
+  .utilities {
+    gap: 6px;
+  }
+  .brand {
+    font-size: 1.2rem;
+    gap: 7px;
+  }
+  .userChevron {
+    display: none;
+  }
+  .nav {
+    gap: 1.45vw;
+  }
+  .navLink {
+    font-size: 0.84rem;
+  }
+}
+
+@media (max-width: 1040px) {
+  .navIcon {
+    display: none;
+  }
+  .nav {
+    gap: 2.2vw;
+  }
+  .bar {
+    gap: 5vw;
+  }
+}
+
+@media (max-width: 960px) {
+  .bar {
+    gap: 30px;
+  }
+  .nav {
+    gap: 17px;
+  }
+}
+
+@media (max-width: 850px) {
+  .nav,
+  .divider {
+    display: none;
+  }
+  .bar {
+    height: 62px;
+    gap: 14px;
+  }
+  .hamb {
+    display: inline-flex;
+    margin-left: -7px;
+  }
+  .toolbar {
+    min-height: 72px;
+  }
+  .titleGroup {
+    gap: 11px;
+  }
+  .sourceTime {
+    display: none;
+  }
+  .userBtn {
+    margin-left: 8px;
+  }
+}
+
+@media (max-width: 710px) {
+  .shell {
+    padding-inline: 13px;
+  }
+  .pageTitle {
+    font-size: 1.25rem;
+  }
+  .toolbar {
+    gap: 10px;
+  }
+  .pairPrefix {
+    display: none;
+  }
+}
+
+@media (max-width: 570px) {
+  .shell {
+    padding-inline: 12px;
+  }
+  .bar {
+    height: 57px;
+    gap: 10px;
+  }
+  .brand {
+    font-size: 1.12rem;
+    gap: 6px;
+  }
+  .utilities {
+    gap: 3px;
+  }
+  .userBtn {
+    margin-left: 4px;
+  }
+  .avatar {
+    height: 31px;
+    width: 31px;
+    font-size: 0.77rem;
+  }
+  .toolbar {
+    min-height: 64px;
+    gap: 6px;
+  }
+  .titleGroup {
+    gap: 8px;
+  }
+  .pageTitle {
+    font-size: 1.125rem;
+  }
+  .accountPick {
+    gap: 6px;
+    padding: 0 9px;
+    height: 34px;
+    font-size: 0.77rem;
+  }
+  .footer {
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 460px) {
+  .toolbar {
+    flex-wrap: wrap;
+    padding: 12px 0;
+    row-gap: 8px;
+  }
+  .titleGroup {
+    flex-wrap: wrap;
+  }
+  .accountPick {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 410px) {
+  .pageTitle {
+    font-size: 1.02rem;
+  }
+  .titleGroup {
+    gap: 6px;
+  }
+  .accountPick {
+    font-size: 0.72rem;
+    padding: 0 7px;
+  }
+  .accountIcon {
+    display: none;
+  }
+}
+
+@media (max-width: 365px) {
+  .titleGroup {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
