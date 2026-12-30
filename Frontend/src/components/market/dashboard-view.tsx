@@ -1,19 +1,25 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   ChartArea,
   ChartCandlestick,
   ChartLine,
   ChartSpline,
   Check,
   ChevronDown,
+  ChevronRight,
   Layers,
   Maximize,
   Minimize,
 } from 'lucide-react';
-import { AccountSummaryCard } from '@/components/accounts/account-summary-card';
 import { PositionsExposurePanel } from '@/components/accounts/positions-exposure-panel';
+import { AurumAccountBanner } from '@/components/aurum/aurum-account-banner';
+import { AurumOrderTicket } from '@/components/aurum/aurum-order-ticket';
+import aurumCss from '@/components/aurum/aurum.module.css';
 import {
   GoldDashboard,
   type GoldFrame,
@@ -25,10 +31,13 @@ import {
   type ChartIndicatorToggles,
   type ChartMode,
 } from '@/components/market/xauusd-chart';
+import { useAccounts } from '@/components/providers/account-provider';
 import { Dialog } from '@/components/ui/dialog';
 import { useMarketStream } from '@/hooks/use-market-stream';
+import { computeAccountFloatingPnl } from '@/lib/adapters/account.adapter';
 import { buildGoldSnapshotView } from '@/lib/adapters/gold-snapshot.adapter';
-import { formatUtcDateTime } from '@/lib/format';
+import { formatCurrency, formatUtcDateTime, getDecimalSign } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import css from './GoldDashboard.module.css';
 
 const CHART_MODES: Array<{
@@ -42,6 +51,7 @@ const CHART_MODES: Array<{
 ];
 
 export function DashboardView() {
+  const { selectedAccount, exposureData, hideBalances } = useAccounts();
   const [timeframe, setTimeframe] = useState<GoldFrame>('M15');
   const [chartMode, setChartMode] = useState<ChartMode>('Candles');
   const [levelsVisible, setLevelsVisible] = useState(false);
@@ -90,6 +100,21 @@ export function DashboardView() {
 
   const ActiveModeIcon =
     CHART_MODES.find((item) => item.mode === chartMode)?.Icon ?? ChartCandlestick;
+
+  const currency = selectedAccount?.currency ?? 'USD';
+  const equityVal = selectedAccount?.lastEquity ?? exposureData?.equity ?? null;
+  const floatingPnl = computeAccountFloatingPnl(selectedAccount, exposureData);
+  const pnlSign = getDecimalSign(floatingPnl);
+  const pnlColor = hideBalances
+    ? 'var(--text)'
+    : pnlSign === 'up'
+      ? 'var(--green)'
+      : pnlSign === 'down'
+        ? 'var(--red)'
+        : 'var(--text)';
+
+  const maskMoney = (v: string | null | undefined, signed = false) =>
+    hideBalances ? '••••••' : formatCurrency(v, currency, { signed });
 
   const chartTools = (
     <>
@@ -140,6 +165,51 @@ export function DashboardView() {
     </>
   );
 
+  const mobileFooter = (
+    <div className={aurumCss.mobileQuoteFoot} aria-label="Account and quick order quotes">
+      <Link href="/positions" className={aurumCss.mobileAccountStrip}>
+        <span>
+          <small>Equity</small>
+          <b>{selectedAccount ? maskMoney(equityVal) : 'N/A'}</b>
+        </span>
+        <span>
+          <small>Open P&amp;L</small>
+          <b style={{ color: selectedAccount ? pnlColor : 'var(--text)' }}>
+            {selectedAccount ? maskMoney(floatingPnl, true) : 'N/A'}
+          </b>
+        </span>
+        <ChevronRight size={18} className="ml-auto shrink-0" style={{ color: 'var(--muted)' }} />
+      </Link>
+
+      <div className={aurumCss.mobileQuotes}>
+        <Link
+          href="/trade?side=SELL"
+          className={cn(aurumCss.quoteBtn, aurumCss.quoteSell, 'no-underline')}
+        >
+          <span>
+            <ArrowDownLeft size={16} />
+            Sell
+          </span>
+          <b>{snapshot?.bid ?? 'N/A'}</b>
+        </Link>
+        <div className={aurumCss.spreadBox}>
+          <small>Spread</small>
+          <b>{snapshot?.spread ?? 'N/A'}</b>
+        </div>
+        <Link
+          href="/trade?side=BUY"
+          className={cn(aurumCss.quoteBtn, aurumCss.quoteBuy, 'no-underline')}
+        >
+          <span>
+            <ArrowUpRight size={16} />
+            Buy
+          </span>
+          <b>{snapshot?.ask ?? 'N/A'}</b>
+        </Link>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <GoldDashboard
@@ -173,8 +243,17 @@ export function DashboardView() {
             onLoadMoreHistory={market.loadOlderHistory}
           />
         }
+        mobileFooter={mobileFooter}
+        railActions={
+          <>
+            <AurumAccountBanner />
+            <AurumOrderTicket
+              fallbackBid={snapshot?.bid ?? null}
+              fallbackAsk={snapshot?.ask ?? null}
+            />
+          </>
+        }
         positions={<PositionsExposurePanel />}
-        accountSummary={<AccountSummaryCard />}
       />
 
       {/* Chart Type Dialog */}
@@ -194,8 +273,8 @@ export function DashboardView() {
                   setChartMode(mode);
                   setChartTypeOpen(false);
                 }}
-                className="flex min-h-[45px] w-full items-center gap-3 rounded-[10px] border-0 bg-transparent px-3 py-2.5 text-left text-[0.92rem] font-medium hover:bg-[var(--hover)]"
-                style={{ color: selected ? 'var(--lav)' : 'var(--text)' }}
+                className="flex min-h-[45px] w-full items-center gap-3 rounded-[10px] border-0 bg-transparent px-3 py-2.5 text-left text-[0.92rem] font-medium hover:bg-[var(--raised)]"
+                style={{ color: selected ? 'var(--gold)' : 'var(--text)' }}
               >
                 <Icon size={18} />
                 <span>{label}</span>

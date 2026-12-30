@@ -77,6 +77,8 @@ interface AccountContextValue {
   linkDecision: LinkDecision;
   positionsData: AccountPositionsResponseDto | null;
   exposureData: AccountExposureDto | null;
+  authorizedBrokerSymbol: string | null;
+  setAuthorizedBrokerSymbol: (accountId: string, brokerSymbol: string | null) => void;
   wsState: AccountWsState;
   wsError: string | null;
   loadingList: boolean;
@@ -127,6 +129,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   );
   const [positionsData, setPositionsData] = useState<AccountPositionsResponseDto | null>(null);
   const [exposureData, setExposureData] = useState<AccountExposureDto | null>(null);
+  const [brokerSymMap, setBrokerSymMap] = useState<{ accountId: string; symbol: string | null } | null>(null);
   const [wsState, setWsState] = useState<AccountWsState>('IDLE');
   const [wsError, setWsError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(false);
@@ -161,12 +164,19 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     activeAccountIdRef.current = selectedAccountId;
   }, [selectedAccountId]);
 
+  const setAuthorizedBrokerSymbol = useCallback((accountId: string, symbol: string | null) => {
+    setBrokerSymMap((prev) =>
+      prev?.accountId === accountId && prev.symbol === symbol ? prev : { accountId, symbol },
+    );
+  }, []);
+
   const clearPrivateDetails = useCallback(() => {
     detailsAbortRef.current?.abort();
     detailsAbortRef.current = null;
     selectionGenRef.current += 1;
     setPositionsData(null);
     setExposureData(null);
+    setBrokerSymMap(null);
     setDetailsError(null);
     setLoadingDetails(false);
     setLastUpdatedAt(null);
@@ -905,6 +915,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       linkDecision,
       positionsData: isAuthenticated && safeSelected && positionsData?.accountId === safeSelected.id ? positionsData : null,
       exposureData: isAuthenticated && safeSelected && exposureData?.accountId === safeSelected.id ? exposureData : null,
+      authorizedBrokerSymbol:
+        isAuthenticated && safeSelected && brokerSymMap?.accountId === safeSelected.id
+          ? brokerSymMap.symbol
+          : null,
+      setAuthorizedBrokerSymbol,
       wsState: isAuthenticated ? wsState : 'IDLE',
       wsError: isAuthenticated ? wsError : null,
       loadingList: isAuthenticated ? loadingList : false,
@@ -933,6 +948,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     linkDecision,
     positionsData,
     exposureData,
+    brokerSymMap,
+    setAuthorizedBrokerSymbol,
     wsState,
     wsError,
     loadingList,

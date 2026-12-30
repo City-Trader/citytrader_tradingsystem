@@ -37,6 +37,8 @@ function applyThemeToDocument(mode: ThemeMode): void {
   root.classList.toggle('dark', mode === 'dark');
   root.dataset.theme = mode;
   root.style.colorScheme = mode;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', mode === 'dark' ? '#0b0d11' : '#f3f5f8');
 }
 
 function subscribe(listener: () => void): () => void {

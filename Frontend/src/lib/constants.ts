@@ -87,22 +87,50 @@ export const ALLOWED_ALERT_OFFSETS_MINUTES = [0, 5, 15, 30, 60, 120, 1440] as co
 export type AlertOffsetMinutes = (typeof ALLOWED_ALERT_OFFSETS_MINUTES)[number];
 
 export interface NavItem {
-  id: 'dashboard' | 'accounts' | 'calendar' | 'journal' | 'analytics' | 'signals';
+  id:
+    | 'chart'
+    | 'trade'
+    | 'positions'
+    | 'pnl'
+    | 'profile'
+    | 'accounts'
+    | 'calendar'
+    | 'journal'
+    | 'analytics'
+    | 'signals';
   href: string;
   label: string;
+  mobileLabel?: string;
   heading: string;
 }
 
 export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
-  { id: 'dashboard', href: '/', label: 'Dashboard', heading: 'Market overview' },
+  { id: 'chart', href: '/', label: 'Chart', mobileLabel: 'Chart', heading: 'Market overview' },
+  { id: 'trade', href: '/trade', label: 'Trade', mobileLabel: 'Trade', heading: 'Trade' },
+  { id: 'positions', href: '/positions', label: 'Positions', mobileLabel: 'Positions', heading: 'Positions' },
+  { id: 'pnl', href: '/pnl', label: 'P&L calendar', mobileLabel: 'P&L', heading: 'P&L calendar' },
+] as const;
+
+export const MOBILE_NAV_ITEMS: readonly NavItem[] = [
+  ...PRIMARY_NAV_ITEMS,
+  { id: 'profile', href: '/profile', label: 'Profile', mobileLabel: 'Profile', heading: 'Profile' },
+] as const;
+
+export const MORE_NAV_ITEMS: readonly NavItem[] = [
   { id: 'accounts', href: '/accounts', label: 'Accounts', heading: 'Accounts' },
-  { id: 'calendar', href: '/calendar', label: 'Calendar', heading: 'Economic calendar' },
-  { id: 'journal', href: '/journal', label: 'Journal', heading: 'Trading journal' },
+  { id: 'calendar', href: '/calendar', label: 'Economic calendar', heading: 'Economic calendar' },
+  { id: 'journal', href: '/journal', label: 'Trading journal', heading: 'Trading journal' },
   { id: 'analytics', href: '/analytics', label: 'Analytics', heading: 'Analytics' },
-  { id: 'signals', href: '/signals', label: 'Signals', heading: 'VIP signals' },
+  { id: 'signals', href: '/signals', label: 'VIP signals', heading: 'VIP signals' },
 ] as const;
 
 export const SECONDARY_ROUTE_HEADINGS: Record<string, string> = {
+  '/profile': 'Profile',
+  '/accounts': 'Accounts',
+  '/calendar': 'Economic calendar',
+  '/journal': 'Trading journal',
+  '/analytics': 'Analytics',
+  '/signals': 'VIP signals',
   '/notifications': 'Notifications',
   '/settings': 'Profile & settings',
   '/login': 'Sign in',

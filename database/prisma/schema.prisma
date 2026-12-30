@@ -58,6 +58,47 @@ enum MarketDataProviderType {
   METAAPI
   MT5_BRIDGE
   METARPC
+  EA_BRIDGE
+}
+
+enum AccountConnectionMethod {
+  SINGLETON_PROVIDER
+  EA_BRIDGE
+  CLOUD_DEFERRED
+}
+
+enum Mt5AccountMode {
+  UNKNOWN
+  DEMO
+  CONTEST
+  REAL
+}
+
+enum EaCommandType {
+  OPEN_MARKET
+  PLACE_PENDING
+  CANCEL_PENDING
+  MODIFY_PENDING
+  MODIFY_POSITION
+  CLOSE_POSITION
+  PARTIAL_CLOSE_POSITION
+  SYNC_ACCOUNT
+  RECONCILE_REQUEST
+}
+
+enum EaExecutionStatus {
+  PENDING
+  VALIDATING
+  QUEUED
+  SENT
+  ACKNOWLEDGED
+  ACCEPTED
+  PARTIALLY_FILLED
+  FILLED
+  REJECTED
+  CANCELLED
+  UNKNOWN
+  FAILED
 }
 
 enum AccountType {
@@ -527,22 +568,32 @@ model BrokerAccount {
   // Explicit opt-in for SIMULATED MOCK demo accounts only — never enables real broker trading.
   demoSimulatedTrading Boolean                @default(false) @map("demo_simulated_trading")
   syncVersion          Int                    @default(1) @map("sync_version")
-  lastBalance          Decimal?               @map("last_balance") @db.Decimal(18, 4)
-  lastEquity           Decimal?               @map("last_equity") @db.Decimal(18, 4)
-  lastMargin           Decimal?               @map("last_margin") @db.Decimal(18, 4)
-  lastFreeMargin       Decimal?               @map("last_free_margin") @db.Decimal(18, 4)
-  lastSyncedAt         DateTime?              @map("last_synced_at") @db.Timestamptz(3)
-  lastErrorCode        String?                @map("last_error_code") @db.VarChar(64)
-  deletedAt            DateTime?              @map("deleted_at") @db.Timestamptz(3)
-  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastBalance           Decimal?                @map("last_balance") @db.Decimal(18, 4)
+  lastEquity            Decimal?                @map("last_equity") @db.Decimal(18, 4)
+  lastMargin            Decimal?                @map("last_margin") @db.Decimal(18, 4)
+  lastFreeMargin        Decimal?                @map("last_free_margin") @db.Decimal(18, 4)
+  lastMarginLevel       Decimal?                @map("last_margin_level") @db.Decimal(18, 4)
+  lastPendingOrderCount Int?                    @map("last_pending_order_count")
+  connectionMethod      AccountConnectionMethod @default(SINGLETON_PROVIDER) @map("connection_method")
+  lastSyncedAt          DateTime?               @map("last_synced_at") @db.Timestamptz(3)
+  lastErrorCode         String?                 @map("last_error_code") @db.VarChar(64)
+  deletedAt             DateTime?               @map("deleted_at") @db.Timestamptz(3)
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  brokerServer      BrokerServer       @relation(fields: [brokerServerId], references: [id], onDelete: Restrict)
+  user              User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brokerServer      BrokerServer                 @relation(fields: [brokerServerId], references: [id], onDelete: Restrict)
   positionSnapshots PositionSnapshot[]
   tradeActions      TradeAction[]
   tradeActionItems  TradeActionItem[]
   journalEntries    JournalEntry[]
+  connection        AccountConnection?
+  eaTokens          EaConnectorToken[]
+  executionLock     AccountExecutionLock?
+  riskLimit         TradingRiskLimit?
+  eaRequests        EaExecutionRequest[]
+  pendingOrders     AccountPendingOrderSnapshot[]
+  syncCursors       AccountSyncCursor[]
 
   @@unique([userId, brokerServerId, accountLogin])
   @@index([userId, status])
@@ -1266,4 +1317,225 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("system_settings")
+}
+
+// ============================================================================
+// 9. Phase 1: XAUUSD DEMO-Only MT5 EA Bridge (Additive)
+// ============================================================================
+
+model AccountConnection {
+  id                      String                  @id @default(uuid()) @db.Uuid
+  brokerAccountId         String                  @unique @map("broker_account_id") @db.Uuid
+  connectionMethod        AccountConnectionMethod @default(EA_BRIDGE) @map("connection_method")
+  canonicalSymbol         String                  @default("XAUUSD") @map("canonical_symbol") @db.VarChar(32)
+  brokerSymbol            String?                 @map("broker_symbol") @db.VarChar(64)
+  mt5TradeMode            Mt5AccountMode          @default(UNKNOWN) @map("mt5_trade_mode")
+  demoVerifiedAt          DateTime?               @map("demo_verified_at") @db.Timestamptz(3)
+  connected               Boolean                 @default(false)
+  lastHeartbeatAt         DateTime?               @map("last_heartbeat_at") @db.Timestamptz(3)
+  lastSyncAt              DateTime?               @map("last_sync_at") @db.Timestamptz(3)
+  terminalCompany         String?                 @map("terminal_company") @db.VarChar(120)
+  terminalBuild           String?                 @map("terminal_build") @db.VarChar(64)
+  lastBid                 Decimal?                @map("last_bid") @db.Decimal(18, 8)
+  lastAsk                 Decimal?                @map("last_ask") @db.Decimal(18, 8)
+  lastSpreadPoints        Decimal?                @map("last_spread_points") @db.Decimal(12, 4)
+  marketOpen              Boolean?                @map("market_open")
+  symbolSpecJson          Json?                   @map("symbol_spec_json")
+  demoExecutionAuthorized Boolean                 @default(false) @map("demo_execution_authorized")
+  lastError               String?                 @map("last_error") @db.Text
+  createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  brokerAccount BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([connectionMethod, connected])
+  @@index([mt5TradeMode])
+  @@map("account_connections")
+}
+
+model EaEnrollmentToken {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  brokerAccountId      String?   @map("broker_account_id") @db.Uuid
+  tokenHash            String    @unique @map("token_hash") @db.VarChar(128)
+  tokenPrefix          String    @map("token_prefix") @db.VarChar(16)
+  label                String?   @db.VarChar(120)
+  expectedLogin        String?   @map("expected_login") @db.VarChar(64)
+  expectedServer       String?   @map("expected_server") @db.VarChar(120)
+  expectedBrokerSymbol String    @default("XAUUSD") @map("expected_broker_symbol") @db.VarChar(64)
+  expiresAt            DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt           DateTime? @map("consumed_at") @db.Timestamptz(3)
+  revokedAt            DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, expiresAt])
+  @@map("ea_enrollment_tokens")
+}
+
+model EaConnectorToken {
+  id                     String             @id @default(uuid()) @db.Uuid
+  brokerAccountId        String             @map("broker_account_id") @db.Uuid
+  userId                 String             @map("user_id") @db.Uuid
+  tokenHash              String             @unique @map("token_hash") @db.VarChar(128)
+  tokenPrefix            String             @map("token_prefix") @db.VarChar(16)
+  signingSecretEncrypted String             @map("signing_secret_encrypted") @db.Text
+  encryptionKeyVersion   Int                @default(1) @map("encryption_key_version")
+  scopes                 String[]           @default(["ea:heartbeat", "ea:sync", "ea:commands"])
+  expiresAt              DateTime           @map("expires_at") @db.Timestamptz(3)
+  revokedAt              DateTime?          @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt             DateTime?          @map("last_used_at") @db.Timestamptz(3)
+  lastIp                 String?            @map("last_ip") @db.VarChar(64)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  brokerAccount BrokerAccount    @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  nonces        EaNonceReceipt[]
+
+  @@index([brokerAccountId, revokedAt])
+  @@index([expiresAt])
+  @@map("ea_connector_tokens")
+}
+
+model EaNonceReceipt {
+  tokenId   String   @map("token_id") @db.Uuid
+  nonce     String   @db.VarChar(128)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  token EaConnectorToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+
+  @@id([tokenId, nonce])
+  @@index([expiresAt])
+  @@map("ea_nonce_receipts")
+}
+
+model AccountExecutionLock {
+  id              String   @id @default(uuid()) @db.Uuid
+  brokerAccountId String   @unique @map("broker_account_id") @db.Uuid
+  ownerToken      String   @map("owner_token") @db.VarChar(128)
+  commandId       String?  @map("command_id") @db.VarChar(128)
+  acquiredAt      DateTime @default(now()) @map("acquired_at") @db.Timestamptz(3)
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(3)
+
+  brokerAccount BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("account_execution_locks")
+}
+
+model TradingRiskLimit {
+  id                      String   @id @default(uuid()) @db.Uuid
+  brokerAccountId         String   @unique @map("broker_account_id") @db.Uuid
+  defaultVolume           Decimal  @default(0.01) @map("default_volume") @db.Decimal(12, 4)
+  maxVolume               Decimal  @default(0.10) @map("max_volume") @db.Decimal(12, 4)
+  maxOpenPositions        Int      @default(3) @map("max_open_positions")
+  maxPendingOrders        Int      @default(3) @map("max_pending_orders")
+  requireStopLoss         Boolean  @default(true) @map("require_stop_loss")
+  requireTakeProfit       Boolean  @default(false) @map("require_take_profit")
+  maxDeviationPoints      Int      @default(30) @map("max_deviation_points")
+  perAccountEmergencyStop Boolean  @default(false) @map("per_account_emergency_stop")
+  perAccountStopReason    String?  @map("per_account_stop_reason") @db.VarChar(255)
+  updatedById             String?  @map("updated_by_id") @db.Uuid
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  brokerAccount BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@map("trading_risk_limits")
+}
+
+model EaExecutionRequest {
+  id              String            @id @default(uuid()) @db.Uuid
+  eaCommandId     String            @unique @map("ea_command_id") @db.Uuid
+  userId          String            @map("user_id") @db.Uuid
+  brokerAccountId String            @map("broker_account_id") @db.Uuid
+  idempotencyKey  String            @map("idempotency_key") @db.VarChar(128)
+  commandType     EaCommandType     @map("command_type")
+  canonicalSymbol String            @default("XAUUSD") @map("canonical_symbol") @db.VarChar(32)
+  brokerSymbol    String            @map("broker_symbol") @db.VarChar(64)
+  side            PositionSide?
+  orderType       String?           @map("order_type") @db.VarChar(32)
+  volume          Decimal?          @db.Decimal(12, 4)
+  remainingVolume Decimal?          @map("remaining_volume") @db.Decimal(12, 4)
+  requestedPrice  Decimal?          @map("requested_price") @db.Decimal(18, 8)
+  stopLoss        Decimal?          @map("stop_loss") @db.Decimal(18, 8)
+  takeProfit      Decimal?          @map("take_profit") @db.Decimal(18, 8)
+  deviationPoints Int               @default(30) @map("deviation_points")
+  positionTicket  BigInt?           @map("position_ticket")
+  orderTicket     BigInt?           @map("order_ticket")
+  dealTicket      BigInt?           @map("deal_ticket")
+  executionPrice  Decimal?          @map("execution_price") @db.Decimal(18, 8)
+  brokerRetcode   Int?              @map("broker_retcode")
+  brokerMessage   String?           @map("broker_message") @db.Text
+  status          EaExecutionStatus @default(PENDING)
+  isDemo          Boolean           @default(true) @map("is_demo")
+  verifiedDemoAt  DateTime?         @map("verified_demo_at") @db.Timestamptz(3)
+  sentAt          DateTime?         @map("sent_at") @db.Timestamptz(3)
+  acknowledgedAt  DateTime?         @map("acknowledged_at") @db.Timestamptz(3)
+  executedAt      DateTime?         @map("executed_at") @db.Timestamptz(3)
+  reconciledAt    DateTime?         @map("reconciled_at") @db.Timestamptz(3)
+  expiresAt       DateTime          @map("expires_at") @db.Timestamptz(3)
+  correlationId   String            @map("correlation_id") @db.VarChar(128)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  brokerAccount BrokerAccount      @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  events        EaExecutionEvent[]
+
+  @@unique([userId, brokerAccountId, idempotencyKey])
+  @@index([brokerAccountId, status, createdAt])
+  @@index([userId, brokerAccountId, createdAt(sort: Desc)])
+  @@map("ea_execution_requests")
+}
+
+model EaExecutionEvent {
+  id                 String             @id @default(uuid()) @db.Uuid
+  executionRequestId String             @map("execution_request_id") @db.Uuid
+  fromStatus         EaExecutionStatus? @map("from_status")
+  toStatus           EaExecutionStatus  @map("to_status")
+  source             String             @db.VarChar(48)
+  message            String?            @db.Text
+  payloadJson        Json?              @map("payload_json")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  executionRequest EaExecutionRequest @relation(fields: [executionRequestId], references: [id], onDelete: Cascade)
+
+  @@index([executionRequestId, createdAt])
+  @@map("ea_execution_events")
+}
+
+model AccountPendingOrderSnapshot {
+  id              BigInt    @id @default(autoincrement())
+  userId          String    @map("user_id") @db.Uuid
+  brokerAccountId String    @map("broker_account_id") @db.Uuid
+  orderTicket     BigInt    @map("order_ticket")
+  symbol          String    @db.VarChar(64)
+  orderType       String    @map("order_type") @db.VarChar(32)
+  volume          Decimal   @db.Decimal(12, 4)
+  price           Decimal   @db.Decimal(18, 8)
+  stopLoss        Decimal?  @map("stop_loss") @db.Decimal(18, 8)
+  takeProfit      Decimal?  @map("take_profit") @db.Decimal(18, 8)
+  comment         String?   @db.VarChar(128)
+  placedAt        DateTime  @map("placed_at") @db.Timestamptz(3)
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(3)
+  capturedAt      DateTime  @default(now()) @map("captured_at") @db.Timestamptz(3)
+
+  brokerAccount BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([brokerAccountId, orderTicket])
+  @@index([userId, brokerAccountId])
+  @@map("account_pending_orders")
+}
+
+model AccountSyncCursor {
+  id              String   @id @default(uuid()) @db.Uuid
+  brokerAccountId String   @map("broker_account_id") @db.Uuid
+  streamName      String   @map("stream_name") @db.VarChar(64)
+  cursorValue     String   @map("cursor_value") @db.VarChar(255)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  brokerAccount BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([brokerAccountId, streamName])
+  @@map("account_sync_cursors")
 }

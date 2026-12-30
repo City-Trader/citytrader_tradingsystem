@@ -101,6 +101,7 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
   private state: ConnectionState;
   private connected = false;
   private hasConnectedOnce = false;
+  private ownsTerminal = false;
   private resolvedBrokerServer: string;
   private activeTerminalId: string | null = null;
   private cachedScopeServer: string | null = null;
@@ -167,6 +168,7 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
     }
 
     this.lockHandle = lock;
+    this.ownsTerminal = !gate.reusingConfiguredTerminal;
     this.state = ConnectionState.CONNECTING;
     this.lastMessage = `Connecting READ-ONLY to MetaRPC DEMO terminal (${this.config.metarpcServer})...`;
 
@@ -268,7 +270,13 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
         this.openTickStream();
       }
     } catch (err) {
-      await this.safeTeardownClient(false);
+      // Never send GET /Disconnect to a preconfigured shared terminal on failed attach/check.
+      if (this.ownsTerminal) {
+        await this.safeTeardownClient(false);
+      } else {
+        this.client.closeChannelOnly();
+      }
+      this.ownsTerminal = false;
       await this.releaseLock();
       this.connected = false;
       this.state = ConnectionState.DISCONNECTED;
@@ -285,6 +293,16 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
   }
 
   public async disconnect(): Promise<void> {
+    if (
+      this.stopping &&
+      !this.connected &&
+      !this.lockHandle &&
+      !this.activeSubscription &&
+      !this.reconnectTimer
+    ) {
+      return;
+    }
+
     this.stopping = true;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -293,9 +311,18 @@ export class MetaRpcMarketDataProvider implements MarketDataProvider {
     this.stopLockRenewal();
     this.cancelStream();
 
+    // Only terminate cloud terminals explicitly created/owned by this process.
+    // Preconfigured shared METARPC_TERMINAL_ID pods stay alive across restarts/redeploys.
     const shouldDelete =
-      this.config.metarpcDeleteOnDisconnect && !this.config.metarpcTerminalId.trim();
-    await this.safeTeardownClient(shouldDelete);
+      this.ownsTerminal &&
+      this.config.metarpcDeleteOnDisconnect &&
+      !this.config.metarpcTerminalId.trim();
+    if (this.ownsTerminal) {
+      await this.safeTeardownClient(shouldDelete);
+    } else {
+      this.client.closeChannelOnly();
+    }
+    this.ownsTerminal = false;
     await this.releaseLock();
 
     const wasConnected = this.connected;

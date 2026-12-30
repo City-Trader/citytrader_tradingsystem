@@ -50,6 +50,19 @@ interface PendingReconciliationTask {
 }
 
 const RECONCILE_RETRY_DELAYS_MS = [5_000, 15_000, 45_000] as const;
+const MAX_STARTUP_RETRY_ATTEMPTS = 8;
+const STARTUP_RETRY_BASE_MS = 2_000;
+const STARTUP_RETRY_MAX_MS = 30_000;
+
+export function computeStartupRetryDelayMs(
+  attempt: number,
+  randomFn: () => number = Math.random,
+): number {
+  const safeAttempt = Math.max(1, Math.trunc(attempt));
+  const base = Math.min(STARTUP_RETRY_MAX_MS, STARTUP_RETRY_BASE_MS * Math.pow(2, safeAttempt - 1));
+  const jitter = 0.8 + randomFn() * 0.4;
+  return Math.max(500, Math.min(STARTUP_RETRY_MAX_MS, Math.round(base * jitter)));
+}
 
 interface CachedQuoteEntry {
   quote: QuoteSnapshotDto;
@@ -77,6 +90,10 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
   private unsubscribeTick?: () => void;
   private unsubscribeConn?: () => void;
   private monitorTimer: NodeJS.Timeout | null = null;
+  private startupRetryTimer: NodeJS.Timeout | null = null;
+  private startupRetryAttempt = 0;
+  private startupInFlight = false;
+  private isDestroyed = false;
   private isInitializing = false;
   private readonly initTickBuffer: RawTickInput[] = [];
   private readonly pendingReconciliations = new Map<string, PendingReconciliationTask>();
@@ -99,6 +116,8 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
   }
 
   public async onModuleInit(): Promise<void> {
+    this.isDestroyed = false;
+    this.startupRetryAttempt = 0;
     this.unsubscribeConn = this.provider.onConnectionChange((evt) => {
       void this.handleConnectionChange(evt);
     });
@@ -106,6 +125,15 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
       void this.handleIncomingTick(raw);
     });
 
+    await this.attemptProviderBootstrap();
+  }
+
+  private async attemptProviderBootstrap(): Promise<void> {
+    if (this.isDestroyed || this.startupInFlight || this.providerConnected) {
+      return;
+    }
+
+    this.startupInFlight = true;
     this.isInitializing = true;
     try {
       await this.provider.connect();
@@ -138,6 +166,8 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
 
       await this.provider.subscribeTicks(specs.map((s) => s.canonicalSymbol));
       this.isInitializing = false;
+      this.startupRetryAttempt = 0;
+      this.clearStartupRetryTimer();
 
       // Drain any ticks received during history backfill in source-event order.
       const buffered = this.initTickBuffer
@@ -147,7 +177,7 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
         await this.handleIncomingTick(raw);
       }
 
-      this.refreshConnectionState();
+      this.refreshConnectionState(true);
       this.startMonitorLoop();
     } catch (error) {
       this.isInitializing = false;
@@ -159,14 +189,62 @@ export class MarketDataService implements OnModuleInit, OnModuleDestroy {
           ? pState
           : ConnectionState.DISCONNECTED;
       this.logger.warn(
-        { provider: this.provider.providerType, err: error instanceof Error ? error.message : error },
+        {
+          provider: this.provider.providerType,
+          attempt: this.startupRetryAttempt,
+          err: error instanceof Error ? error.message : error,
+        },
         `Market data provider did not connect; feed truthfully reported as ${this.currentConnectionState}.`,
       );
       this.syncMetrics();
+
+      if (pState !== ConnectionState.UNCONFIGURED) {
+        this.scheduleStartupRetry();
+      }
+    } finally {
+      this.startupInFlight = false;
+    }
+  }
+
+  private scheduleStartupRetry(): void {
+    if (this.isDestroyed || this.startupRetryTimer || this.providerConnected) {
+      return;
+    }
+    if (this.startupRetryAttempt >= MAX_STARTUP_RETRY_ATTEMPTS) {
+      this.logger.warn(
+        { provider: this.provider.providerType, attempts: this.startupRetryAttempt },
+        'Market data startup retry limit reached; waiting for manual recovery or restart.',
+      );
+      return;
+    }
+    this.startupRetryAttempt += 1;
+    const delayMs = computeStartupRetryDelayMs(this.startupRetryAttempt);
+    this.logger.log(
+      {
+        provider: this.provider.providerType,
+        attempt: this.startupRetryAttempt,
+        maxAttempts: MAX_STARTUP_RETRY_ATTEMPTS,
+        delayMs,
+      },
+      'Scheduling market data provider startup retry.',
+    );
+    this.startupRetryTimer = setTimeout(() => {
+      this.startupRetryTimer = null;
+      void this.attemptProviderBootstrap();
+    }, delayMs);
+    this.startupRetryTimer.unref?.();
+  }
+
+  private clearStartupRetryTimer(): void {
+    if (this.startupRetryTimer) {
+      clearTimeout(this.startupRetryTimer);
+      this.startupRetryTimer = null;
     }
   }
 
   public async onModuleDestroy(): Promise<void> {
+    this.isDestroyed = true;
+    this.clearStartupRetryTimer();
     if (this.monitorTimer) {
       clearInterval(this.monitorTimer);
       this.monitorTimer = null;

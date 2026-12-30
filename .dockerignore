@@ -34,9 +34,13 @@ coverage
 Frontend
 Backend/docs
 Backend/mt5-bridge
+MT5
+docs
 nginx
 certbot
 scripts
+*.ex5
+*.ex4
 
 # Local dumps, backups, logs & archives
 backups

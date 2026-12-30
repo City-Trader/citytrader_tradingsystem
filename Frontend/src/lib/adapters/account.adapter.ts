@@ -16,29 +16,56 @@ export function isLiveAccountType(accountType: string | undefined | null): boole
 
 export function isAccountReadOnlyLabel(account: BrokerAccountDto): string {
   if (account.isSimulated) return 'Simulated · Read-only';
+  if (account.provider === 'EA_BRIDGE') return 'Demo · EA Bridge';
   if (account.provider === 'METARPC') return 'Demo · Read-only';
   return 'Read-only';
 }
 
 /**
- * Filters positions strictly to canonical XAUUSD.
- * Never exposes unrelated instruments in City Trader.
+ * Strict exact-match XAUUSD symbol compatibility helper.
+ * Accepts canonical XAUUSD, or an exact match to the account's explicitly
+ * configured and verified broker symbol mapping (e.g. XAUUSDm, or GOLD ONLY
+ * when explicitly configured on that account). Never uses substring matching.
  */
-export function filterGoldPositions(
-  positions: readonly BrokerPositionDto[] | undefined | null,
-): BrokerPositionDto[] {
-  if (!positions || positions.length === 0) return [];
-  return positions.filter((p) => p.symbol.trim().toUpperCase() === GOLD_SYMBOL);
+export function isAuthorizedGoldSymbol(
+  rawSymbol: string | null | undefined,
+  authorizedBrokerSymbol?: string | null,
+): boolean {
+  if (typeof rawSymbol !== 'string') return false;
+  const candidate = rawSymbol.trim().toUpperCase();
+  if (!candidate) return false;
+  if (candidate === GOLD_SYMBOL) return true;
+  if (typeof authorizedBrokerSymbol === 'string') {
+    const mapped = authorizedBrokerSymbol.trim().toUpperCase();
+    if (mapped && /^[A-Z0-9._-]{3,32}$/.test(mapped) && candidate === mapped) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
- * Filters pending orders strictly to canonical XAUUSD.
+ * Filters positions strictly to canonical XAUUSD (or the account's verified
+ * broker symbol mapping). Preserves original broker symbol on each item.
+ */
+export function filterGoldPositions(
+  positions: readonly BrokerPositionDto[] | undefined | null,
+  authorizedBrokerSymbol?: string | null,
+): BrokerPositionDto[] {
+  if (!positions || positions.length === 0) return [];
+  return positions.filter((p) => isAuthorizedGoldSymbol(p.symbol, authorizedBrokerSymbol));
+}
+
+/**
+ * Filters pending orders strictly to canonical XAUUSD (or the account's verified
+ * broker symbol mapping). Preserves original broker symbol on each item.
  */
 export function filterGoldPendingOrders(
   orders: readonly PendingOrderDto[] | undefined | null,
+  authorizedBrokerSymbol?: string | null,
 ): PendingOrderDto[] {
   if (!orders || orders.length === 0) return [];
-  return orders.filter((o) => o.symbol.trim().toUpperCase() === GOLD_SYMBOL);
+  return orders.filter((o) => isAuthorizedGoldSymbol(o.symbol, authorizedBrokerSymbol));
 }
 
 /**
@@ -47,24 +74,34 @@ export function filterGoldPendingOrders(
  */
 export function hasFilteredOutSymbols(
   positionsData: AccountPositionsResponseDto | null,
+  authorizedBrokerSymbol?: string | null,
 ): boolean {
   if (!positionsData) return false;
   return (
-    positionsData.positions.some((p) => p.symbol.trim().toUpperCase() !== GOLD_SYMBOL) ||
-    positionsData.pendingOrders.some((o) => o.symbol.trim().toUpperCase() !== GOLD_SYMBOL)
+    positionsData.positions.some(
+      (p) => !isAuthorizedGoldSymbol(p.symbol, authorizedBrokerSymbol),
+    ) ||
+    positionsData.pendingOrders.some(
+      (o) => !isAuthorizedGoldSymbol(o.symbol, authorizedBrokerSymbol),
+    )
   );
 }
 
 /**
- * Extracts strictly the XAUUSD entry from exposure.bySymbol[].
- * Never substitutes account-wide totals for XAUUSD exposure.
+ * Extracts strictly the canonical XAUUSD (or verified mapped broker symbol)
+ * entry from exposure.bySymbol[]. Never substitutes account-wide totals.
  */
 export function extractGoldExposure(
   exposure: AccountExposureDto | null,
+  authorizedBrokerSymbol?: string | null,
 ): AccountExposureSymbolDto | null {
   if (!exposure?.bySymbol?.length) return null;
   return (
-    exposure.bySymbol.find((entry) => entry.symbol.trim().toUpperCase() === GOLD_SYMBOL) ?? null
+    exposure.bySymbol.find((entry) => entry.symbol.trim().toUpperCase() === GOLD_SYMBOL) ??
+    exposure.bySymbol.find((entry) =>
+      isAuthorizedGoldSymbol(entry.symbol, authorizedBrokerSymbol),
+    ) ??
+    null
   );
 }
 
@@ -101,6 +138,9 @@ export function resolveUpstreamWarning(account: BrokerAccountDto | null): string
   if (!account) return null;
   if (account.isSimulated) {
     return 'Simulated MOCK demo account — values are synthetic development data, not live broker funds.';
+  }
+  if (account.provider === 'EA_BRIDGE') {
+    return 'User-owned MT5 DEMO account connected via CityTraderConnector EA Bridge. Live real-money trading remains strictly disabled.';
   }
   if (account.provider === 'METARPC') {
     return 'Read-only DEMO data from MetaRPC. Trading is disabled in City Trader; upstream terminal-level read-only protection remains NOT_VERIFIED.';

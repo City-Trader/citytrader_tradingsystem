@@ -10,11 +10,13 @@ import { AuthModule } from './auth/auth.module';
 import { BrokerModule } from './broker/broker.module';
 import { CandlesModule } from './candles/candles.module';
 import { CommonModule } from './common/common.module';
+import { PINO_REDACT_PATHS } from './common/logging/log-redaction';
 import { RequestIdMiddleware, RequestWithId } from './common/middleware/request-id.middleware';
 import { SharedThrottlerStorage } from './common/throttler/redis-throttler.storage';
 import { AppConfigModule } from './config/app-config.module';
 import { AppConfigService } from './config/app-config.service';
 import { DatabaseModule } from './database/database.module';
+import { EaBridgeModule } from './ea-bridge/ea-bridge.module';
 import { EconomicCalendarModule } from './economic-calendar/economic-calendar.module';
 import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
@@ -50,31 +52,7 @@ import { WebsocketModule } from './websocket/websocket.module';
           level: config.logLevel,
           genReqId: (req) => (req as RequestWithId).requestId ?? 'unknown',
           redact: {
-            paths: [
-              'req.headers.authorization',
-              'req.headers.cookie',
-              'res.headers["set-cookie"]',
-              '*.password',
-              '*.passwordHash',
-              '*.currentPassword',
-              '*.newPassword',
-              '*.token',
-              '*.refreshToken',
-              '*.accessToken',
-              '*.secret',
-              '*.apiKey',
-              '*.brokerPassword',
-              '*.credentialSecret',
-              '*.encryptedCredentials',
-              '*.externalSecretRef',
-              '*.smtpPassword',
-              '*.telegramBotToken',
-              '*.telegramWebhookSecret',
-              '*.tradingEconomicsApiKey',
-              '*.verificationCode',
-              '*.secretHash',
-              'req.headers["x-telegram-bot-api-secret-token"]',
-            ],
+            paths: PINO_REDACT_PATHS,
             censor: '[REDACTED]',
           },
           transport: config.logPretty
@@ -117,6 +95,7 @@ import { WebsocketModule } from './websocket/websocket.module';
     AccountsModule,
     PositionsModule,
     TradingModule,
+    EaBridgeModule,
     JobsModule,
     EconomicCalendarModule,
     NotificationsModule,

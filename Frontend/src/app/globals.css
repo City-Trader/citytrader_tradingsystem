@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--bg);
   --color-foreground: var(--text);
-  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-geist), "Geist", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-heading: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-geist), "Geist", system-ui, -apple-system, sans-serif;
   --color-surface: var(--surface);
   --color-raised: var(--raised);
   --color-hover: var(--hover);
@@ -36,62 +36,72 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--border);
-  --color-ring: var(--lav);
+  --color-ring: var(--gold);
   --radius-sm: 8px;
   --radius-md: 10px;
-  --radius-lg: 13px;
+  --radius-lg: 14px;
   --radius-xl: var(--radius);
 }
 
-/* City Trader approved visual tokens — Dark mode default */
+/* City Trader · Aurum design tokens — Obsidian & Gold Dark mode default */
 :root,
 :root.dark,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d0f15;
-  --header: #11131b;
-  --surface: #151821;
-  --raised: #1c202b;
-  --hover: #202430;
-  --subtle: #181b25;
-  --border: #292d39;
-  --grid: #242833;
-  --text: #f2f3f8;
-  --muted: #979fb2;
-  --hint: #778196;
-  --label: #c4c9d6;
-  --lav: #ac98ff;
-  --lavfill: #a28aff20;
-  --lavline: #a992ff47;
-  --green: #37d6aa;
-  --red: #ff7184;
-  --up: #28cca4;
-  --down: #f86378;
-  --gold: #f5bd63;
-  --gold-bg: #edb65810;
-  --gold-border: #e7b3513d;
-  --green-bg: #21ca9918;
-  --green-border: #25cd9830;
-  --red-bg: #f661791a;
-  --red-border: #ff718432;
-  --avatar-bg: #c3b5ff;
-  --avatar-text: #302353;
-  --accent-btn-bg: #b4a2ff;
-  --accent-btn-hover: #c4b6ff;
-  --accent-btn-text: #21193b;
-  --backdrop: #060814a3;
+  --bg: #0b0e13;
+  --header: #101319;
+  --surface: #13171f;
+  --raised: #1c212b;
+  --hover: #1c212b;
+  --subtle: #0f131a;
+  --field: #0f131a;
+  --border: #282e39;
+  --grid: #222833;
+  --text: #f2f4f8;
+  --muted: #969faf;
+  --hint: #7c8598;
+  --label: #c1c7d2;
+  --gold: #f1c272;
+  --gold-bg: #f1c27218;
+  --gold-border: #f1c27236;
+  --green: #32d2a1;
+  --red: #ff707e;
+  --up: #32d2a1;
+  --down: #ff707e;
+  --violet: #ad95fa;
+  --on-green: #03291e;
+  --green-bg: #32d2a11a;
+  --green-border: #32d2a13b;
+  --red-bg: #ff707e1a;
+  --red-border: #ff707e3b;
+  --shadow: rgba(0, 0, 0, 0.42);
+  --backdrop: #020408a6;
 
-  /* Layout metrics matching CityTrader-Preview.html */
-  --space: 18px;
+  /* Map legacy --lav* tokens to Aurum gold so every secondary screen inherits cohesively */
+  --lav: var(--gold);
+  --lavfill: var(--gold-bg);
+  --lavline: var(--gold-border);
+
+  --avatar-bg: linear-gradient(135deg, #ffe4b8, #dfad62);
+  --avatar-text: #3c2a0f;
+  --accent-btn-bg: linear-gradient(105deg, #ffda93, #f6c978 65%, #eebb68);
+  --accent-btn-solid: #f6c978;
+  --accent-btn-hover: #ffda93;
+  --accent-btn-text: #281e0c;
+
+  /* Aurum layout metrics */
+  --space: 20px;
   --inset: 22px;
-  --radius: 15px;
-  --rail: clamp(343px, 27.25%, 435px);
+  --radius: 16px;
+  --hdr: 72px;
+  --bar: 70px;
+  --rail: clamp(336px, 26vw, 410px);
   --ct-canvas: var(--bg);
   --ct-surface: var(--surface);
   --ct-text: var(--text);
   --ct-muted: var(--muted);
   --ct-border: var(--border);
-  --ct-accent: var(--lav);
+  --ct-accent: var(--gold);
   --ct-green: var(--green);
   --ct-red: var(--red);
   --ct-gold: var(--gold);
@@ -103,95 +113,89 @@
   --card-foreground: var(--text);
   --popover: var(--surface);
   --popover-foreground: var(--text);
-  --primary: var(--accent-btn-bg);
+  --primary: var(--accent-btn-solid);
   --primary-foreground: var(--accent-btn-text);
   --secondary: var(--raised);
   --secondary-foreground: var(--text);
   --muted-surface: var(--raised);
-  --accent: var(--lavfill);
-  --accent-foreground: var(--lav);
+  --accent: var(--gold-bg);
+  --accent-foreground: var(--gold);
   --destructive: var(--red);
-  --ring: var(--lav);
+  --ring: var(--gold);
 }
 
-/* Approved Light theme override */
+/* Aurum Light theme override */
 :root[data-theme="light"],
 :root:not(.dark)[data-theme="light"] {
   color-scheme: light;
-  --bg: #f3f5fa;
+  --bg: #f3f5f8;
   --header: #ffffff;
   --surface: #ffffff;
-  --raised: #eff1f7;
-  --hover: #f0f1f8;
-  --subtle: #fafbfe;
-  --border: #e1e4ee;
-  --grid: #edf0f6;
-  --text: #161a29;
-  --muted: #616a7e;
-  --hint: #8791a9;
-  --label: #424c60;
-  --lav: #7251d0;
-  --lavfill: #8162ed17;
-  --lavline: #9370ee52;
-  --green: #018365;
-  --red: #cc3d57;
-  --up: #18b892;
-  --down: #ed516b;
-  --gold: #9e6609;
-  --gold-bg: #e7ad501c;
-  --gold-border: #c58a1e40;
-  --green-bg: #01836514;
-  --green-border: #01836530;
-  --red-bg: #cc3d5714;
-  --red-border: #cc3d5730;
-  --avatar-bg: #c3b5ff;
-  --avatar-text: #302353;
-  --accent-btn-bg: #b4a2ff;
-  --accent-btn-hover: #a18cff;
-  --accent-btn-text: #21193b;
+  --raised: #edf0f5;
+  --hover: #edf0f5;
+  --subtle: #f6f7fa;
+  --field: #f6f7fa;
+  --border: #dee2eb;
+  --grid: #e9ebf0;
+  --text: #121927;
+  --muted: #616d81;
+  --hint: #758196;
+  --label: #414d61;
+  --gold: #995f03;
+  --gold-bg: #fdf0d8;
+  --gold-border: #995f0330;
+  --green: #008365;
+  --red: #d03650;
+  --up: #008365;
+  --down: #d03650;
+  --violet: #7858c7;
+  --on-green: #ffffff;
+  --green-bg: #00836514;
+  --green-border: #00836532;
+  --red-bg: #d0365014;
+  --red-border: #d0365032;
+  --shadow: rgba(24, 32, 54, 0.2);
   --backdrop: #0b10205c;
+  --lav: var(--gold);
+  --lavfill: var(--gold-bg);
+  --lavline: var(--gold-border);
+  --avatar-bg: linear-gradient(135deg, #ffe4b8, #dfad62);
+  --avatar-text: #3c2a0f;
+  --accent-btn-bg: linear-gradient(105deg, #ffda93, #f6c978 65%, #eebb68);
+  --accent-btn-solid: #f6c978;
+  --accent-btn-hover: #ffcf72;
+  --accent-btn-text: #281e0c;
 }
 
-@media (min-width: 1600px) {
+@media (min-width: 1450px) {
   :root {
-    --inset: 26px;
+    --inset: 25px;
     --space: 22px;
   }
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1200px) {
   :root {
-    --inset: 18px;
+    --inset: 17px;
     --space: 16px;
-    --rail: clamp(322px, 27.8%, 355px);
+    --rail: 316px;
   }
 }
 
-@media (max-width: 1150px) {
+@media (max-width: 959px) {
   :root {
+    --hdr: 60px;
+    --inset: 20px;
+    --space: 15px;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --hdr: 57px;
+    --radius: 15px;
     --inset: 16px;
-    --rail: 307px;
-  }
-}
-
-@media (max-width: 960px) {
-  :root {
-    --inset: 15px;
     --space: 14px;
-    --rail: 285px;
-  }
-}
-
-@media (max-width: 710px) {
-  :root {
-    --radius: 13px;
-    --space: 13px;
-  }
-}
-
-@media (max-width: 570px) {
-  :root {
-    --inset: 14px;
   }
 }
 
@@ -209,7 +213,7 @@
   }
 
   html {
-    font-family: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+    font-family: var(--font-geist), "Geist", system-ui, -apple-system, sans-serif;
     font-size: 16px;
     font-synthesis: none;
     font-optical-sizing: auto;
@@ -222,9 +226,11 @@
     min-height: 100dvh;
     background: var(--bg);
     color: var(--text);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.018em;
+    font-feature-settings: "tnum" 1;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
     overflow-x: clip;
   }
 
@@ -235,6 +241,7 @@
   select {
     font: inherit;
     letter-spacing: inherit;
+    font-feature-settings: inherit;
     color: inherit;
     -webkit-tap-highlight-color: transparent;
   }
@@ -243,7 +250,7 @@
   a {
     cursor: pointer;
     touch-action: manipulation;
-    transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+    transition: background-color 0.16s, color 0.16s, border-color 0.16s, filter 0.16s;
   }
 
   button:focus-visible,
@@ -251,17 +258,17 @@
   select:focus-visible,
   input:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--lav);
-    outline-offset: -2px;
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
   }
 
   button:disabled {
-    opacity: 0.4;
-    cursor: default;
+    opacity: 0.48;
+    cursor: not-allowed;
   }
 }
 
-/* Shared City Trader utility primitives */
+/* Shared Aurum UI utility primitives */
 .ct-skip {
   position: fixed;
   top: 8px;
@@ -270,7 +277,7 @@
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--surface);
-  border: 1px solid var(--lav);
+  border: 1px solid var(--gold);
   color: var(--text);
   transform: translateY(-200%);
 }
@@ -292,16 +299,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 62px;
+  min-height: 58px;
   padding: 0 var(--inset);
   border-bottom: 1px solid var(--border);
 }
 
 .ct-card-head h2 {
   margin: 0;
-  font-size: 1.06rem;
-  font-weight: 620;
-  letter-spacing: -0.025em;
+  font-size: 1.08rem;
+  font-weight: 610;
+  letter-spacing: -0.03em;
 }
 
 .ct-card-body {
@@ -319,41 +326,44 @@
   border: 1px solid var(--border);
   background: var(--raised);
   color: var(--text);
-  font-size: 0.87rem;
+  font-size: 0.875rem;
   font-weight: 550;
   white-space: nowrap;
   text-decoration: none;
 }
 
 .ct-btn:hover:not(:disabled) {
-  border-color: var(--lavline);
-  color: var(--lav);
+  border-color: var(--gold-border);
+  color: var(--gold);
 }
 
 .ct-btn-accent {
   background: var(--accent-btn-bg);
   color: var(--accent-btn-text);
   border-color: transparent;
-  font-weight: 630;
+  font-weight: 650;
 }
 
 .ct-btn-accent:hover:not(:disabled) {
-  background: var(--accent-btn-hover);
-  color: #191031;
+  filter: brightness(1.05);
+  color: var(--accent-btn-text);
 }
 
-:root[data-theme="light"] .ct-btn-accent:disabled,
-:root:not(.dark)[data-theme="light"] .ct-btn-accent:disabled {
-  opacity: 1;
-  background: #d8d2f0;
-  color: #3d335c;
-  border-color: #c2b8e4;
+.ct-btn-danger {
+  background: var(--red);
+  color: #281e0c;
+  border-color: transparent;
+  font-weight: 640;
+}
+
+:root[data-theme="light"] .ct-btn-danger {
+  color: #ffffff;
 }
 
 .ct-btn-plain {
   background: transparent;
   border-color: transparent;
-  color: var(--lav);
+  color: var(--gold);
   padding: 0 4px;
 }
 
@@ -366,19 +376,19 @@
   border-radius: 8px;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--label);
   flex: none;
 }
 
 .ct-icon-btn:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--lav);
+  background: var(--raised);
+  color: var(--text);
 }
 
 .ct-details {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 13px;
   margin: 0;
 }
 

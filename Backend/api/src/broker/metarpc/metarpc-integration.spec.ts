@@ -474,8 +474,8 @@ describe('Phase 6.1 MetaRPC provider-independent architecture', () => {
 
     await provider.disconnect();
     expect(unsubCalls.length).toBeGreaterThanOrEqual(1);
-    // Shared configured terminalId MUST NOT be deleted on disconnect.
-    expect(disconnectCalls).toEqual([false]);
+    // Shared configured terminalId must NEVER receive GET /Disconnect on shutdown/redeploy.
+    expect(disconnectCalls).toEqual([]);
 
     expect(resolveBrokerSymbol('XAUUSD', { XAUUSD: 'XAUUSDm' })).toBe('XAUUSDm');
     expect(resolveCanonicalSymbol('XAUUSDm', { XAUUSD: 'XAUUSDm' })).toBe('XAUUSD');

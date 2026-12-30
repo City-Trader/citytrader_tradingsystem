@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -76,6 +78,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -142,6 +146,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -207,8 +213,130 @@ jobs:
           NODE_ENV=development SEED_DEV_ACCOUNTS=true DEV_SEED_PASSWORD=CiOnlyStrongSeedPassword!2026 pnpm db:seed
           node -e "const { PrismaClient } = require('./database'); (async () => { const p = new PrismaClient(); const count = await p.user.count(); if (count !== 7) throw new Error('Expected 7 dev seed accounts, got ' + count); const u = await p.user.findUniqueOrThrow({ where: { email: 'dev.user@citytrader.local' }, include: { journalEntries: true } }); if (u.displayName !== 'Preserved Custom Name') throw new Error('Seed rerun overwrote existing user displayName!'); if (u.journalEntries.length !== 0) throw new Error('Expected empty journal history on dev.user'); const vip = await p.user.findUniqueOrThrow({ where: { email: 'dev.vip@citytrader.local' }, include: { journalEntries: true, membership: true } }); if (vip.journalEntries.length !== 4 || vip.membership?.status !== 'ACTIVE') throw new Error('Unexpected VIP fixture state'); const legacy = await p.user.findUniqueOrThrow({ where: { email: 'dev.legacy-ib@citytrader.local' }, include: { roles: { include: { role: true } } } }); if (legacy.roles.some((r) => r.role.name === 'VIP_MEMBER')) throw new Error('Legacy IB must NOT auto-promote to VIP_MEMBER!'); console.log('Opt-in dev seed + idempotency OK:', { accounts: count, devUserJournal: u.journalEntries.length, vipJournal: vip.journalEntries.length }); await p.\$disconnect(); })().catch((e) => { console.error(e); process.exit(1); });"
 
-      - name: Run E2E tests against live PostgreSQL & Redis
-        run: pnpm test:e2e
+      - name: Verify Phase 1 EA Bridge additive schema, enums, indexes, constraints & safe defaults (fresh DB)
+        run: |
+          node -e "
+          const { PrismaClient } = require('./database');
+          (async () => {
+            const p = new PrismaClient();
+            const expectedTables = [
+              'account_connections', 'ea_enrollment_tokens', 'ea_connector_tokens',
+              'ea_nonce_receipts', 'account_execution_locks', 'trading_risk_limits',
+              'ea_execution_requests', 'ea_execution_events', 'account_pending_orders',
+              'account_sync_cursors'
+            ];
+            const tblRows = await p.\$queryRawUnsafe(\"SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'\");
+            const tbls = new Set(tblRows.map((r) => r.table_name));
+            for (const t of expectedTables) if (!tbls.has(t)) throw new Error('Missing Phase 1 table: ' + t);
+
+            const checkEnum = async (typeName, vals) => {
+              const rows = await p.\$queryRawUnsafe(\"SELECT enumlabel FROM pg_enum JOIN pg_type ON pg_enum.enumtypid = pg_type.oid WHERE pg_type.typname = '\" + typeName + \"'\");
+              const set = new Set(rows.map((r) => r.enumlabel));
+              for (const v of vals) if (!set.has(v)) throw new Error('Missing enum ' + typeName + '.' + v);
+            };
+            await checkEnum('MarketDataProviderType', ['EA_BRIDGE']);
+            await checkEnum('AccountConnectionMethod', ['SINGLETON_PROVIDER', 'EA_BRIDGE', 'CLOUD_DEFERRED']);
+            await checkEnum('Mt5AccountMode', ['UNKNOWN', 'DEMO', 'CONTEST', 'REAL']);
+            await checkEnum('EaCommandType', ['OPEN_MARKET', 'PLACE_PENDING', 'CANCEL_PENDING', 'MODIFY_PENDING', 'MODIFY_POSITION', 'CLOSE_POSITION', 'PARTIAL_CLOSE_POSITION']);
+            await checkEnum('EaExecutionStatus', ['QUEUED', 'SENT', 'ACKNOWLEDGED', 'ACCEPTED', 'PARTIALLY_FILLED', 'FILLED', 'REJECTED', 'CANCELLED', 'UNKNOWN', 'FAILED']);
+
+            const checkDefault = async (tbl, col, expected) => {
+              const rows = await p.\$queryRawUnsafe(\"SELECT column_default FROM information_schema.columns WHERE table_name = '\" + tbl + \"' AND column_name = '\" + col + \"'\");
+              const def = String(rows[0]?.column_default ?? '');
+              if (!def.includes(expected)) throw new Error('Unsafe default on ' + tbl + '.' + col + ': ' + def);
+            };
+            await checkDefault('broker_accounts', 'connection_method', 'SINGLETON_PROVIDER');
+            await checkDefault('account_connections', 'demo_execution_authorized', 'false');
+            await checkDefault('account_connections', 'mt5_trade_mode', 'UNKNOWN');
+            await checkDefault('ea_execution_requests', 'is_demo', 'true');
+            await checkDefault('trading_risk_limits', 'require_stop_loss', 'true');
+            await checkDefault('trading_risk_limits', 'per_account_emergency_stop', 'false');
+
+            const idxRows = await p.\$queryRawUnsafe(\"SELECT indexname FROM pg_indexes WHERE schemaname = 'public'\");
+            const idxs = new Set(idxRows.map((r) => r.indexname));
+            for (const i of [
+              'account_connections_broker_account_id_key',
+              'account_connections_connection_method_connected_idx',
+              'ea_connector_tokens_token_hash_key',
+              'ea_nonce_receipts_pkey',
+              'account_execution_locks_broker_account_id_key',
+              'ea_execution_requests_ea_command_id_key',
+              'ea_execution_requests_user_id_broker_account_id_idempotency_key_key',
+              'account_pending_orders_broker_account_id_order_ticket_key'
+            ]) {
+              if (!idxs.has(i)) throw new Error('Missing Phase 1 index/constraint: ' + i);
+            }
+            console.log('Phase 1 fresh schema assertions OK:', { tables: expectedTables.length });
+            await p.\$disconnect();
+          })().catch((e) => { console.error(e); process.exit(1); });"
+
+      - name: Verify isolated upgrade migration from base commit 8bb2236 (disposable DB)
+        run: |
+          UPG_DB="buihelp_upgrade_ci"
+          UPG_URL="postgresql://buihelp_ci:buihelp_ci_ephemeral_password@localhost:5432/${UPG_DB}?schema=public"
+          node -e "
+          const { PrismaClient } = require('./database');
+          (async () => {
+            const p = new PrismaClient();
+            await p.\$executeRawUnsafe('DROP DATABASE IF EXISTS \"${UPG_DB}\"');
+            await p.\$executeRawUnsafe('CREATE DATABASE \"${UPG_DB}\"');
+            await p.\$disconnect();
+          })().catch((e) => { console.error(e); process.exit(1); });"
+
+          mkdir -p /tmp/ct-base-8bb2236
+          git archive 8bb2236c0bd53e3c3335de2bb00f2b8b275d4dac database | tar -x -C /tmp/ct-base-8bb2236
+          DATABASE_URL="${UPG_URL}" pnpm --filter @bui-help/database exec prisma migrate deploy --schema=/tmp/ct-base-8bb2236/database/prisma/schema.prisma
+
+          DATABASE_URL="${UPG_URL}" node -e "
+          const { PrismaClient } = require('./database');
+          const { randomUUID } = require('crypto');
+          (async () => {
+            const p = new PrismaClient();
+            const uid = randomUUID();
+            const sid = randomUUID();
+            const aid = randomUUID();
+            await p.\$executeRawUnsafe(\"INSERT INTO users (id, email, password_hash, display_name, status, updated_at) VALUES ('\" + uid + \"', 'upgrade-ci@citytrader.local', 'hash', 'Upgrade User', 'ACTIVE', NOW())\");
+            await p.\$executeRawUnsafe(\"INSERT INTO broker_servers (id, code, name, broker_name, provider, environment, session_config_json, capabilities_json, is_active, updated_at) VALUES ('\" + sid + \"', 'UPG-DEMO-01', 'Upgrade Mock Server', 'MockBroker', 'MOCK', 'MOCK', '{}'::jsonb, '{}'::jsonb, true, NOW())\");
+            await p.\$executeRawUnsafe(\"INSERT INTO broker_accounts (id, user_id, broker_server_id, provider, account_login, account_type, currency, is_cent_account, is_simulated, status, trading_enabled, demo_simulated_trading, updated_at) VALUES ('\" + aid + \"', '\" + uid + \"', '\" + sid + \"', 'MOCK', '500999001', 'DEMO', 'USD', false, true, 'CONNECTED', false, false, NOW())\");
+            await p.\$disconnect();
+          })().catch((e) => { console.error(e); process.exit(1); });"
+
+          # Upgrade from 8bb2236 schema to current Phase 1 migrations
+          DATABASE_URL="${UPG_URL}" pnpm db:migrate
+          # Verify idempotent rerun
+          DATABASE_URL="${UPG_URL}" pnpm db:migrate
+
+          DATABASE_URL="${UPG_URL}" node -e "
+          const { PrismaClient } = require('./database');
+          (async () => {
+            const p = new PrismaClient();
+            const rows = await p.\$queryRawUnsafe(\"SELECT account_login, trading_enabled, demo_simulated_trading, connection_method, last_margin_level, last_pending_order_count FROM broker_accounts WHERE account_login = '500999001'\");
+            if (rows.length !== 1) throw new Error('Existing broker_account row lost during upgrade!');
+            const r = rows[0];
+            if (r.trading_enabled !== false || r.demo_simulated_trading !== false) throw new Error('Upgrade granted execution permission!');
+            if (r.connection_method !== 'SINGLETON_PROVIDER') throw new Error('Unexpected default connection_method: ' + r.connection_method);
+            if (r.last_margin_level !== null || r.last_pending_order_count !== null) throw new Error('Expected NULL for new nullable metrics');
+            const authRows = await p.\$queryRawUnsafe(\"SELECT count(*)::int AS cnt FROM account_connections WHERE demo_execution_authorized = true\");
+            if (authRows[0].cnt !== 0) throw new Error('Unexpected authorized account_connections rows after upgrade!');
+            console.log('Upgrade migration from 8bb2236 OK + idempotent rerun OK:', r);
+            await p.\$disconnect();
+          })().catch((e) => { console.error(e); process.exit(1); });"
+          rm -rf /tmp/ct-base-8bb2236
+
+      - name: Run E2E tests against live PostgreSQL & Redis (verify Phase 1 EA spec runs unskipped)
+        run: |
+          pnpm --filter @bui-help/api exec jest --config test/jest-e2e.json --runInBand --json --outputFile=/tmp/e2e-results.json
+          node -e "
+          const fs = require('fs');
+          const res = JSON.parse(fs.readFileSync('/tmp/e2e-results.json', 'utf8'));
+          if (!res.success) throw new Error('E2E suite reported failure');
+          const ea = res.testResults.find((t) => t.name.includes('phase1-ea-bridge.integration-spec.ts'));
+          if (!ea) throw new Error('phase1-ea-bridge.integration-spec.ts was not executed in CI!');
+          const skipped = ea.assertionResults.filter((a) => a.status === 'pending' || a.status === 'skipped');
+          if (ea.status !== 'passed' || skipped.length > 0) {
+            throw new Error('Phase 1 EA integration spec failed or had skipped tests: ' + JSON.stringify({ status: ea.status, skipped: skipped.length }));
+          }
+          console.log('CI Phase 1 EA Bridge live PG16+Redis7 verification OK:', { assertions: ea.assertionResults.length, status: ea.status });"
 
   docker-build:
     name: Production Docker Image Build
@@ -217,6 +345,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -238,6 +368,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
         with:
           fetch-depth: 0
 

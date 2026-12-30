@@ -1,8 +1,9 @@
-import { PositionSide } from '@bui-help/shared-types';
+import { MarketDataProviderType, PositionSide, isAuthorizedGoldSymbol } from '@bui-help/shared-types';
 import { AuthenticatedPrincipal } from '../auth/decorators/auth.decorators';
 import { AccountsService } from '../accounts/accounts.service';
 import { BrokerAccountRepository } from '../accounts/broker-account-repository.interface';
 import { TradingAccountProvider } from '../broker/interfaces/trading-account-provider.interface';
+import { EaBridgeRepository } from '../ea-bridge/ea-bridge-repository.interface';
 import { SymbolsService } from '../symbols/symbols.service';
 import { PositionsService } from './positions.service';
 
@@ -128,5 +129,128 @@ describe('PositionsService.getExposure (independent hand-calculated fixtures)', 
     expect(exp.grossExposureNotional).toBeNull();
     expect(exp.bySymbol[0].contractSize).toBeNull();
     expect(exp.bySymbol[0].dataStatus).toBe('INCOMPLETE');
+  });
+
+  it('enforces exact per-account XAUUSD broker symbol mappings without loose substring matching', () => {
+    expect(isAuthorizedGoldSymbol('XAUUSD', null)).toBe(true);
+    expect(isAuthorizedGoldSymbol('xauusd', null)).toBe(true);
+    expect(isAuthorizedGoldSymbol('XAUUSDm', null)).toBe(false);
+    expect(isAuthorizedGoldSymbol('XAUUSDm', 'XAUUSDm')).toBe(true);
+    expect(isAuthorizedGoldSymbol('GOLD', null)).toBe(false);
+    expect(isAuthorizedGoldSymbol('GOLD', 'XAUUSDm')).toBe(false);
+    expect(isAuthorizedGoldSymbol('GOLD', 'GOLD')).toBe(true);
+    expect(isAuthorizedGoldSymbol('GOLD2', 'GOLD')).toBe(false);
+    expect(isAuthorizedGoldSymbol('XAUUSDm.pro', 'XAUUSDm')).toBe(false);
+    expect(isAuthorizedGoldSymbol('EURUSD', 'XAUUSDm')).toBe(false);
+    expect(isAuthorizedGoldSymbol('XAGUSD', 'XAUUSDm')).toBe(false);
+  });
+
+  it('aggregates verified EA_BRIDGE XAUUSDm positions, pending orders, and exposure canonically while preserving broker symbol', async () => {
+    const accounts = {
+      getOwnedRecordOrThrow: async () => ({
+        id: 'acc-ea-1',
+        accountLogin: '500888999',
+        brokerServerCode: 'METAQUOTES-DEMO',
+        provider: MarketDataProviderType.EA_BRIDGE,
+        currency: 'USD',
+        isSimulated: false,
+        lastSyncedAt: new Date(),
+        lastBalance: '10000.00',
+        lastEquity: '10050.00',
+        lastMargin: '26.50',
+        lastFreeMargin: '10023.50',
+        credentialRef: null,
+      }),
+    } as unknown as AccountsService;
+    const repo = {
+      getOpenPositions: async () => [
+        {
+          positionTicket: '1001',
+          symbol: 'XAUUSDm',
+          side: PositionSide.BUY,
+          volume: '0.01',
+          openPrice: '2650.00',
+          currentPrice: '2655.00',
+          stopLoss: '2640.00',
+          takeProfit: '2670.00',
+          swap: '0.00',
+          commission: '0.00',
+          profit: '5.00',
+          magicNumber: null,
+          comment: null,
+          isOpen: true,
+          openedAt: new Date(),
+          closedAt: null,
+          closePrice: null,
+          exitReason: null,
+          capturedAt: new Date(),
+        },
+        {
+          positionTicket: '1002',
+          symbol: 'EURUSD',
+          side: PositionSide.BUY,
+          volume: '0.10',
+          openPrice: '1.1000',
+          currentPrice: '1.1010',
+          stopLoss: null,
+          takeProfit: null,
+          swap: '0.00',
+          commission: '0.00',
+          profit: '10.00',
+          magicNumber: null,
+          comment: null,
+          isOpen: true,
+          openedAt: new Date(),
+          closedAt: null,
+          closePrice: null,
+          exitReason: null,
+          capturedAt: new Date(),
+        },
+      ],
+    } as unknown as BrokerAccountRepository;
+    const provider = { isSimulated: false, getPendingOrders: async () => [] } as unknown as TradingAccountProvider;
+    const symbols = {
+      getSymbolOrThrow: async (sym: string) => {
+        if (sym === 'XAUUSD') return { contractSize: '100', quoteCurrency: 'USD' };
+        throw new Error(`Missing spec ${sym}`);
+      },
+    } as unknown as SymbolsService;
+    const eaRepo = {
+      getConnection: async () => ({
+        brokerSymbol: 'XAUUSDm',
+        symbolSpec: { contractSize: '100' },
+      }),
+      getPendingOrders: async () => [
+        {
+          orderTicket: '2001',
+          symbol: 'XAUUSDm',
+          orderType: 'BUY_LIMIT',
+          volume: '0.01',
+          price: '2640.00',
+          stopLoss: '2630.00',
+          takeProfit: '2660.00',
+          comment: null,
+          placedAtUtc: new Date().toISOString(),
+          expiresAtUtc: null,
+          isSimulated: false,
+        },
+      ],
+    } as unknown as EaBridgeRepository;
+
+    const svc = new PositionsService(accounts, repo, provider, symbols, eaRepo);
+    const pos = await svc.getPositions(user, 'acc-ea-1', 'c-1', { symbol: 'XAUUSD' });
+    expect(pos.positions).toHaveLength(1);
+    expect(pos.positions[0].symbol).toBe('XAUUSDm'); // original broker symbol preserved!
+    expect(pos.pendingOrders).toHaveLength(1);
+    expect(pos.summary.totalFloatingProfit).toBe('5.00');
+    expect(pos.dataWarning).toContain('MT5 EA Bridge');
+
+    const exp = await svc.getExposure(user, 'acc-ea-1', 'c-2');
+    const goldExp = exp.bySymbol.find((b) => b.symbol === 'XAUUSD');
+    expect(goldExp).toBeDefined();
+    expect(goldExp?.contractSize).toBe('100');
+    expect(goldExp?.grossExposureNotional).toBe('2655.00');
+    expect(goldExp?.floatingProfit).toBe('5.00');
+    expect(goldExp?.dataStatus).toBe('COMPLETE');
   });
 });

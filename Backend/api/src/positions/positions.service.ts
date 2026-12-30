@@ -4,11 +4,13 @@ import {
   AccountHistoryItemDto,
   AccountPositionsResponseDto,
   BrokerPositionDto,
+  MarketDataProviderType,
   PendingOrderDto,
   PositionSide,
+  isAuthorizedGoldSymbol,
 } from '@bui-help/shared-types';
 import { calculateWeightedAverageEntry } from '@bui-help/trading-core';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { AccountsService } from '../accounts/accounts.service';
 import {
@@ -20,6 +22,10 @@ import {
   TRADING_ACCOUNT_PROVIDER,
   TradingAccountProvider,
 } from '../broker/interfaces/trading-account-provider.interface';
+import {
+  EA_BRIDGE_REPOSITORY,
+  EaBridgeRepository,
+} from '../ea-bridge/ea-bridge-repository.interface';
 import { SymbolsService } from '../symbols/symbols.service';
 
 @Injectable()
@@ -29,6 +35,7 @@ export class PositionsService {
     @Inject(BROKER_ACCOUNT_REPOSITORY) private readonly repo: BrokerAccountRepository,
     @Inject(TRADING_ACCOUNT_PROVIDER) private readonly provider: TradingAccountProvider,
     private readonly symbolsService: SymbolsService,
+    @Optional() @Inject(EA_BRIDGE_REPOSITORY) private readonly eaRepo?: EaBridgeRepository,
   ) {}
 
   public async getPositions(
@@ -42,6 +49,12 @@ export class PositionsService {
       await this.accounts.syncAccount(principal, accountId, correlationId);
       acc = await this.accounts.getOwnedRecordOrThrow(accountId, principal.userId);
     }
+
+    const eaConn =
+      acc.provider === MarketDataProviderType.EA_BRIDGE && this.eaRepo
+        ? await this.eaRepo.getConnection(acc.id)
+        : null;
+    const verifiedBrokerSymbol = eaConn?.brokerSymbol ?? null;
 
     const snapshots = await this.repo.getOpenPositions(acc.id, acc.userId);
     let positions: BrokerPositionDto[] = snapshots.map((s) => ({
@@ -65,7 +78,11 @@ export class PositionsService {
 
     if (options?.symbol) {
       const sym = options.symbol.trim().toUpperCase();
-      positions = positions.filter((p) => p.symbol.toUpperCase() === sym);
+      positions = positions.filter((p) =>
+        sym === 'XAUUSD'
+          ? isAuthorizedGoldSymbol(p.symbol, verifiedBrokerSymbol)
+          : p.symbol.trim().toUpperCase() === sym,
+      );
     }
     if (options?.side) {
       positions = positions.filter((p) => p.side === options.side);
@@ -74,13 +91,15 @@ export class PositionsService {
     let pendingOrders: PendingOrderDto[] = [];
     if (acc.isSimulated && acc.credentialRef && this.provider.isSimulated) {
       pendingOrders = await this.provider.getPendingOrders(acc.credentialRef);
+    } else if (acc.provider === MarketDataProviderType.EA_BRIDGE && this.eaRepo) {
+      pendingOrders = await this.eaRepo.getPendingOrders(acc.id, acc.userId);
     }
 
     const avgGroups =
       positions.length > 0
         ? calculateWeightedAverageEntry(
             positions.map((p) => ({
-              symbol: p.symbol,
+              symbol: isAuthorizedGoldSymbol(p.symbol, verifiedBrokerSymbol) ? 'XAUUSD' : p.symbol,
               direction: p.side,
               volume: p.volume,
               entryPrice: p.openPrice,
@@ -125,9 +144,11 @@ export class PositionsService {
       },
       dataWarning: acc.isSimulated
         ? 'SIMULATED MOCK demo positions — NOT live Lirunex MT5 account data.'
-        : acc.provider === 'METARPC' && acc.lastSyncedAt
-          ? 'Read-only DEMO data synchronized from MetaRPC (trading disabled; upstream terminal-level read-only status NOT_VERIFIED).'
-          : 'Real broker synchronization is not yet configured.',
+        : acc.provider === MarketDataProviderType.EA_BRIDGE
+          ? `DEMO data synchronized via user-owned MT5 EA Bridge${verifiedBrokerSymbol ? ` (canonical XAUUSD mapped to ${verifiedBrokerSymbol})` : ''}. Live trading remains strictly disabled.`
+          : acc.provider === 'METARPC' && acc.lastSyncedAt
+            ? 'Read-only DEMO data synchronized from MetaRPC (trading disabled; upstream terminal-level read-only status NOT_VERIFIED).'
+            : 'Real broker synchronization is not yet configured.',
     };
   }
 
@@ -169,12 +190,22 @@ export class PositionsService {
     correlationId: string,
     refresh?: boolean,
   ): Promise<AccountExposureDto> {
+    const acc = await this.accounts.getOwnedRecordOrThrow(accountId, principal.userId);
+    const eaConn =
+      acc.provider === MarketDataProviderType.EA_BRIDGE && this.eaRepo
+        ? await this.eaRepo.getConnection(acc.id)
+        : null;
+    const verifiedBrokerSymbol = eaConn?.brokerSymbol ?? null;
+
     const posData = await this.getPositions(principal, accountId, correlationId, { refresh });
     const bySym = new Map<string, BrokerPositionDto[]>();
     for (const p of posData.positions) {
-      const list = bySym.get(p.symbol) ?? [];
+      const canonicalKey = isAuthorizedGoldSymbol(p.symbol, verifiedBrokerSymbol)
+        ? 'XAUUSD'
+        : p.symbol;
+      const list = bySym.get(canonicalKey) ?? [];
       list.push(p);
-      bySym.set(p.symbol, list);
+      bySym.set(canonicalKey, list);
     }
 
     const bySymbol: AccountExposureSymbolDto[] = [];
@@ -190,15 +221,29 @@ export class PositionsService {
     for (const [symbol, list] of bySym.entries()) {
       let contractSize: Decimal | null = null;
       let profitCurrency: string | null = null;
-      try {
-        const spec = await this.symbolsService.getSymbolOrThrow(symbol);
-        if (spec.contractSize && new Decimal(spec.contractSize).gt(0)) {
-          contractSize = new Decimal(spec.contractSize);
-          profitCurrency = spec.quoteCurrency;
-          profitCurrencies.add(spec.quoteCurrency);
+      if (symbol === 'XAUUSD' && eaConn?.symbolSpec?.contractSize) {
+        try {
+          const eaCs = new Decimal(eaConn.symbolSpec.contractSize);
+          if (eaCs.gt(0)) {
+            contractSize = eaCs;
+            profitCurrency = 'USD';
+            profitCurrencies.add('USD');
+          }
+        } catch {
+          // Fall through to canonical symbol spec lookup
         }
-      } catch {
-        // Never invent universal contract sizes when specs are unavailable.
+      }
+      if (!contractSize) {
+        try {
+          const spec = await this.symbolsService.getSymbolOrThrow(symbol);
+          if (spec.contractSize && new Decimal(spec.contractSize).gt(0)) {
+            contractSize = new Decimal(spec.contractSize);
+            profitCurrency = spec.quoteCurrency;
+            profitCurrencies.add(spec.quoteCurrency);
+          }
+        } catch {
+          // Never invent universal contract sizes when specs are unavailable.
+        }
       }
 
       const buys = list.filter((p) => p.side === PositionSide.BUY);
@@ -226,7 +271,7 @@ export class PositionsService {
       const avg = contractSize
         ? calculateWeightedAverageEntry(
             list.map((p) => ({
-              symbol: p.symbol,
+              symbol,
               direction: p.side,
               volume: p.volume,
               entryPrice: p.openPrice,
@@ -285,6 +330,8 @@ export class PositionsService {
 
     if (posData.isSimulated) {
       warnings.push('SIMULATED exposure metrics derived from MOCK positions and symbol specs.');
+    } else if (verifiedBrokerSymbol && verifiedBrokerSymbol.toUpperCase() !== 'XAUUSD') {
+      warnings.push(`Canonical XAUUSD exposure includes verified broker symbol mapping '${verifiedBrokerSymbol}'.`);
     }
 
     return {
@@ -312,9 +359,11 @@ export class PositionsService {
       lastSyncedAt: posData.lastSyncedAt,
       note: posData.isSimulated
         ? 'SIMULATED exposure metrics derived from MOCK positions and symbol specs. Account margin/equity are in account currency (USD or USC).'
-        : posData.dataWarning?.includes('MetaRPC')
-          ? 'Read-only DEMO exposure synchronized from MetaRPC (trading disabled). Account margin/equity are in account currency (USD or USC).'
-          : 'Real broker exposure requires authorized provider connectivity.',
+        : acc.provider === MarketDataProviderType.EA_BRIDGE
+          ? 'DEMO exposure synchronized via user-owned MT5 EA Bridge. Account margin/equity are in account currency (USD or USC).'
+          : posData.dataWarning?.includes('MetaRPC')
+            ? 'Read-only DEMO exposure synchronized from MetaRPC (trading disabled). Account margin/equity are in account currency (USD or USC).'
+            : 'Real broker exposure requires authorized provider connectivity.',
     };
   }
 }

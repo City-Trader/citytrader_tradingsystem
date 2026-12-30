@@ -615,6 +615,8 @@ export class AccountsService {
       lastEquity: summary.equity,
       lastMargin: summary.margin,
       lastFreeMargin: summary.freeMargin,
+      lastMarginLevel: summary.marginLevel ?? null,
+      lastPendingOrderCount: pendingOrders.length,
       lastSyncedAt: new Date(),
       lastErrorCode: null,
     });
@@ -694,12 +696,16 @@ export class AccountsService {
       lastEquity: record.lastEquity,
       lastMargin: record.lastMargin,
       lastFreeMargin: record.lastFreeMargin,
-      ...(this.lastMarginLevels.has(record.id)
-        ? { lastMarginLevel: this.lastMarginLevels.get(record.id) ?? null }
-        : {}),
-      ...(this.lastPendingCounts.has(record.id)
-        ? { lastPendingOrderCount: this.lastPendingCounts.get(record.id) }
-        : {}),
+      ...(record.lastMarginLevel !== undefined
+        ? { lastMarginLevel: record.lastMarginLevel ?? null }
+        : this.lastMarginLevels.has(record.id)
+          ? { lastMarginLevel: this.lastMarginLevels.get(record.id) ?? null }
+          : {}),
+      ...(record.lastPendingOrderCount !== undefined && record.lastPendingOrderCount !== null
+        ? { lastPendingOrderCount: record.lastPendingOrderCount }
+        : this.lastPendingCounts.has(record.id)
+          ? { lastPendingOrderCount: this.lastPendingCounts.get(record.id) }
+          : {}),
       lastSyncedAt: record.lastSyncedAt?.toISOString() ?? null,
       lastErrorCode: record.lastErrorCode,
       createdAt: record.createdAt.toISOString(),
