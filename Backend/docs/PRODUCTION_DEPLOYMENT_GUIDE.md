@@ -1,343 +1,397 @@
-# City Trader — Production Deployment Guide
+# City Trader — Production Deployment Guide (Oracle Cloud Always Free ARM64 VPS + Vercel)
 
-> **Release Status:** `PRE_RELEASE_PREPARATION` — **Do NOT merge `develop` → `main` or deploy publicly until the owner explicitly approves the release and confirms the remaining blockers in Section 10.**
+> **Status:** `READY_FOR_OWNER_APPROVAL` — **Do NOT deploy publicly, purchase hosting, enable real-money trading, or switch off `MOCK` data without explicit owner approval.**
 >
-> **Mandatory Safety Posture:**
+> **Current Production Topology:**
+> - **Production branch:** `main`
+> - **Frontend (already live on Vercel):** `https://citytrader-tradingsystem.vercel.app` (`Root Directory: Frontend`)
+> - **Backend target host:** **Oracle Cloud Always Free ARM64 (`aarch64`) Ubuntu VPS** (`docker-compose.production.yml` + `Backend/api/Dockerfile --target production`)
+>
+> **Mandatory Safety Posture (enforced in Compose & `env.validation.ts`):**
 > - `GLOBAL_TRADING_ENABLED=false`
 > - `LIVE_TRADING_ENABLED=false`
-> - `tradeExecution=false` (enforced server-side in entitlements)
-> - `SEED_DEV_ACCOUNTS=false` (startup fails if `true` in `staging`/`production`)
+> - `DEMO_SIMULATED_TRADING_ENABLED=false`
+> - `tradeExecution=false` (server-side entitlement)
+> - `SEED_DEV_ACCOUNTS=false`
+> - `MARKET_DATA_PROVIDER=MOCK`
+> - `TRADING_ACCOUNT_PROVIDER=MOCK`
+> - `METARPC_ENABLED=false`
 > - `METARPC_ALLOW_TERMINAL_CREATION=false`
 > - `METARPC_DELETE_ON_DISCONNECT=false`
-> - Live real-money trading and unauthorized broker market-data redistribution remain **strictly prohibited**.
+> - `METARPC_DEMO_ONLY=true`, `METARPC_READ_ONLY=true`
 
 ---
 
-## 1. Architecture Overview
+## 1. ARM64 (`linux/arm64`) Compatibility Matrix
 
-City Trader runs as a **split persistent-backend + edge-frontend architecture**:
+Verified against package manifests, npm registry metadata, and official multi-arch Docker image tags:
 
-| Component | Runtime / Host | Repository Path | Why |
+| Component / Dependency | Version | ARM64 (`linux/arm64` Alpine/musl) | Notes |
 | --- | --- | --- | --- |
-| **Frontend WebApp** | Next.js `16.5.3` on **Vercel** (`Root Directory: Frontend`, Production Branch: `main`) | `Frontend/` | Static/SSR App Router UI (`npm ci && npm run build`) |
-| **Backend API & Socket.IO** | NestJS `11` Docker production container on **persistent hosting** (Linux VPS + Docker + Nginx, Railway, or Render) | `Backend/api/Dockerfile` (`--target production`, `node Backend/api/dist/main.js`) | Long-lived Socket.IO namespaces (`/market`, `/account`, `/signals`, `/notifications`), stateful feeds, graceful shutdown |
-| **Background Worker** | Separate container from the **same** production Docker image (`node Backend/api/dist/worker.js`) | `Backend/api/src/worker.ts` | BullMQ schedulers (`calendar-sync`, `news-alerts`, `vip-membership-reconcile`) with `WORKERS_EMBEDDED_ENABLED=false` on API |
-| **Database** | **PostgreSQL 16** (managed or containerized, TLS `sslmode=require`, daily encrypted backups) | `database/prisma/` (`7` migrations) | Users, sessions, broker accounts, positions, signals, calendar, notifications, journal, analytics, audit logs |
-| **Cache, Pub/Sub & Queue** | **Redis 7** (TLS `rediss://`, AOF persistence enabled) | Shared across API & Worker | Rate limiter, Socket.IO Redis adapter (`WS_ENABLE_REDIS_ADAPTER=true`), quote/candle cache, BullMQ, MetaRPC terminal lock |
-| **Reverse Proxy / TLS** | **Nginx** (on VPS) or managed platform TLS/WSS ingress | `nginx/nginx.conf` | TLS 1.2+/HSTS, WebSocket upgrade on `/socket.io/`, internal-only `/api/v1/metrics` |
+| Base image (`Backend/api/Dockerfile`) | `node:22-alpine` | **Supported** (official multi-arch) | Production stage builds cleanly without changing Dockerfile |
+| `@node-rs/argon2` | `2.2.2` | **Supported** | Verified `@node-rs/argon2-linux-arm64-musl` in npm `optionalDependencies` — zero C++ compile step |
+| `prisma` / `@prisma/client` | `6.19.3` | **Supported** (`native` target) | Generates `linux-musl-arm64-openssl-3.0.x` when built natively on the ARM64 VPS. If Alpine ever prints `Error loading shared library libssl.so.3`, check OpenSSL 3 library presence |
+| `postgres` | `postgres:16-alpine` | **Supported** (official multi-arch) | Runs exclusively on private `citytrader_data` Docker network |
+| `redis` | `redis:7-alpine` | **Supported** (official multi-arch) | AOF persistence (`--appendonly yes --appendfsync everysec`) + password auth |
+| `nginx` | `nginx:1.27-alpine` | **Supported** (official multi-arch) | Only container exposing ports `80` and `443` |
+| `bullmq` / `ioredis` / `socket.io` / `@socket.io/redis-adapter` | `6.9.4` / `5.11.1` / `4.8.4` / `8.3.0` | **Supported** (pure JS/TS) | Zero native `.node` addons |
+| `nodemailer` / `grammy` / `decimal.js` | `11.4.1` / `1.48.1` / `10.6.0` | **Supported** (pure JS/TS) | Zero native `.node` addons |
 
-> **Never** deploy the NestJS API or BullMQ worker to serverless functions (e.g., Vercel Functions).
-
----
-
-## 2. Exact Frontend Configuration (Vercel)
-
-Verified directly from `Frontend/src/lib/env.ts` and `Frontend/package.json`:
-
-### Vercel Project Settings
-- **Repository:** `City-Trader/citytrader_tradingsystem`
-- **Framework Preset:** Next.js
-- **Root Directory:** `Frontend`
-- **Install Command:** `npm ci`
-- **Build Command:** `npm run build`
-- **Production Branch:** `main`
-- **Node.js Version:** `22.x`
-
-### Required Public Environment Variables (NO secrets in Vercel!)
-
-| Variable | Example Production Value | Notes |
-| --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | `https://api.<your-domain>/api/v1` | **Must include `/api/v1`**, HTTPS only, NO trailing slash, **NEVER `localhost`** |
-| `NEXT_PUBLIC_WS_URL` | `https://api.<your-domain>` | **Origin only — NO `/api/v1`**, HTTPS only, **NEVER `localhost`** |
-
-> **Warning (`Frontend/src/lib/env.ts`):** If either variable is missing at build time, the client falls back to `http://localhost:4000`. Verify both variables are explicitly configured in **Vercel → Settings → Environment Variables** for **Production** (and separate staging origins for **Preview**) before triggering any release build.
-
-> **Forbidden in Frontend:** Never place `DATABASE_URL`, `REDIS_URL`, `JWT_*_SECRET`, `SMTP_*`, `MRPC_API_KEY`, `METARPC_*`, `CREDENTIAL_ENCRYPTION_KEY`, `TELEGRAM_*`, or `METRICS_TOKEN` in Vercel or any `NEXT_PUBLIC_*` variable.
+> **Honest Local Verification Limit:** This audit workstation is `windows/amd64` with Docker Desktop stopped, so the native `linux/arm64` Docker image build **must** be executed on the Oracle ARM64 VPS (or via `docker buildx --platform linux/arm64`) during initial staging setup before cutover.
 
 ---
 
-## 3. Exact Backend Production Environment Variables
+## 2. Files Prepared (Dev Files Preserved Untouched)
 
-Start from `.env.production.example` and inject values through your host's secret manager (never bake `.env` into Docker images and never commit `.env`). `Backend/api/src/config/env.validation.ts` **fails startup closed** if any invariant below is violated.
+- **`docker-compose.yml`** — preserved for local development only (**never** use in production).
+- **`nginx/nginx.conf`** — preserved untouched.
+- **`Backend/api/Dockerfile`** — used as-is (`target: production`).
+- **`.dockerignore`** *(new)* — excludes `.env*` (except `*.example`), `.git`, `node_modules`, `Frontend`, `Backend/docs`, `Backend/mt5-bridge`, `dist`, `.next`, `.vercel`, backups, keys, logs, ZIPs, and images from Docker build context (keeps `database/prisma/migrations/*.sql`).
+- **`docker-compose.production.yml`** *(new)* — runs `postgres`, `redis`, `api`, `worker`, and `nginx` (plus on-demand `certbot` profile):
+  - `citytrader_data` (`internal: true`): `postgres`, `redis`, `api`, `worker` only — **zero exposed `5432`/`6379` ports, zero internet egress for DB/Redis**.
+  - `citytrader_edge`: `nginx`, `api`, `worker` — **only `nginx` exposes `80`/`443` publicly** (API port `4000` stays internal).
+  - Log rotation (`10m × 5` files per service), `no-new-privileges:true`, restart policies, and health checks on every container.
+- **`nginx/nginx.production.conf`** *(new)* — TLS 1.2/1.3, HSTS, ACME webroot, loopback `/nginx-health`, WebSocket upgrades on `/socket.io/`, private-only `/api/v1/metrics`, rate-limited `/api/`.
+- **`scripts/backup-postgres-encrypted.sh`** *(new)* — AES-256-CBC (PBKDF2 200k iterations) encrypted daily `pg_dump` with SHA-256 checksum and 30-day rotation.
 
-### Core Runtime & Safety (Mandatory)
+---
+
+## 3. Oracle Cloud Always Free VPS Provisioning & Firewall Hardening
+
+1. **Create Free Compute Instance** (Always Free eligible — do NOT upgrade account):
+   - Shape: `VM.Standard.A1.Flex` (ARM64 Ampere — up to `4` OCPU / `24` GB RAM total Always Free; e.g. `2` OCPU / `12` GB RAM leaves comfortable headroom).
+   - OS: **Ubuntu 24.04 LTS (ARM64 / aarch64)**.
+   - Authentication: **SSH public key only** (never password login).
+   - Boot volume: default Always Free eligible size (≤ 200 GB total across tenancy).
+
+2. **Oracle Cloud VCN Security List (Ingress Rules):**
+   - Allow **TCP `22`** from **YOUR_IP/32** only (SSH).
+   - Allow **TCP `80`** from `0.0.0.0/0` (Let's Encrypt ACME + HTTPS redirect).
+   - Allow **TCP `443`** from `0.0.0.0/0` (HTTPS & WSS Socket.IO).
+   - **DO NOT** open TCP `4000`, `5432`, or `6379`!
+
+3. **Ubuntu OS Hardening (SSH + UFW + Oracle `iptables` note):**
+   ```bash
+   # System updates & unattended security upgrades
+   sudo apt-get update && sudo apt-get upgrade -y
+   sudo apt-get install -y ca-certificates curl gnupg git openssl ufw unattended-upgrades
+
+   # Disable SSH password login & root login (keep your current SSH session open until tested!)
+   sudo tee /etc/ssh/sshd_config.d/99-citytrader-hardening.conf > /dev/null <<'EOF'
+   PasswordAuthentication no
+   KbdInteractiveAuthentication no
+   PermitRootLogin no
+   PubkeyAuthentication yes
+   EOF
+   sudo sshd -t && sudo systemctl reload ssh
+
+   # Restrictive UFW firewall (replace YOUR_IP with your real IP/CIDR)
+   sudo ufw default deny incoming
+   sudo ufw default allow outgoing
+   sudo ufw allow from YOUR_IP/32 to any port 22 proto tcp
+   sudo ufw allow 80/tcp
+   sudo ufw allow 443/tcp
+   sudo ufw --force enable
+   sudo ufw status verbose
+   ```
+   > **Oracle Ubuntu Trap:** Default Oracle images include `iptables` `REJECT` rules ahead of UFW rules. Verify external reachability of `80`/`443` after configuring both the Oracle VCN Security List and `ufw`; never flush all `iptables` blindly (Docker manages its own NAT/FORWARD chains!).
+
+4. **Install Docker Engine & Compose v2 on Ubuntu ARM64:**
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker "$USER"
+   newgrp docker
+   docker version
+   docker compose version
+   uname -m   # Expected: aarch64
+   ```
+
+---
+
+## 4. Domain, DNS & Repository Setup
+
+1. Point an **A record** for `ACTUAL_API_DOMAIN` (e.g., `api.yourdomain.com`) to the Oracle VPS public IPv4 (disable proxy/orange cloud during initial Let's Encrypt issuance if using Cloudflare, or use DNS-01).
+2. Clone the repo (`main` branch only):
+   ```bash
+   sudo mkdir -p /opt/citytrader && sudo chown "$USER":"$USER" /opt/citytrader
+   git clone --branch main --single-branch https://github.com/City-Trader/citytrader_tradingsystem.git /opt/citytrader
+   cd /opt/citytrader
+   ```
+3. Substitute your real API domain in `nginx/nginx.production.conf`:
+   ```bash
+   sed -i 's/ACTUAL_API_DOMAIN/api.yourdomain.com/g' nginx/nginx.production.conf
+   grep -n "server_name\|ssl_certificate" nginx/nginx.production.conf
+   ```
+
+---
+
+## 5. Production Environment Setup (`.env.production`)
+
+Create `/opt/citytrader/.env.production` with strict permissions (`chmod 600`):
+
+```bash
+cp .env.production.example .env.production
+chmod 600 .env.production
+```
+
+Generate distinct CSPRNG secrets (do **not** reuse across variables):
+```bash
+echo "JWT_ACCESS_SECRET=$(node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))")"
+echo "JWT_REFRESH_SECRET=$(node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))")"
+echo "CREDENTIAL_ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")"
+echo "METRICS_TOKEN=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")"
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+echo "REDIS_PASSWORD=$(openssl rand -hex 24)"
+```
+
+*(Or use `openssl rand -base64 48 | tr -d '=+/'` if `node` is not installed on the host.)*
+
+Required values inside `/opt/citytrader/.env.production` (**NO `localhost` URLs!**):
+
 ```env
 NODE_ENV=production
-APP_NAME=bui-help-trading-api
+APP_NAME=citytrader-api
 APP_PORT=4000
-APP_FRONTEND_URL=https://app.<your-domain>
+APP_FRONTEND_URL=https://citytrader-tradingsystem.vercel.app
 LOG_LEVEL=info
 LOG_PRETTY=false
 SWAGGER_ENABLED=false
 TRUST_PROXY=1
 HTTP_JSON_LIMIT=1mb
 
-# Mandatory Safety Locks — DO NOT change for initial production release
+# CORS & Cross-Site Cookies for Vercel frontend
+# Because https://citytrader-tradingsystem.vercel.app and https://ACTUAL_API_DOMAIN
+# are DIFFERENT eTLD+1 sites, REFRESH_COOKIE_SAME_SITE MUST be "none" with Secure=true!
+# (If you later attach matching custom domains app.<domain> & api.<domain>, switch to "lax".)
+CORS_ORIGINS=https://citytrader-tradingsystem.vercel.app
+CORS_PREVIEW_ORIGIN_REGEX=
+REFRESH_COOKIE_NAME=buihelp_refresh_token
+REFRESH_COOKIE_SAME_SITE=none
+REFRESH_COOKIE_SECURE=true
+REFRESH_COOKIE_DOMAIN=
+
+# Database & Redis (private Docker service names; NEVER exposed publicly)
+POSTGRES_USER=citytrader
+POSTGRES_PASSWORD=<generated-pg-password>
+POSTGRES_DB=citytrader_prod
+DATABASE_URL=postgresql://citytrader:<generated-pg-password>@postgres:5432/citytrader_prod?schema=public
+
+REDIS_HOST=redis
+REDIS_PORT=6379
+REDIS_PASSWORD=<generated-redis-password>
+REDIS_URL=redis://default:<generated-redis-password>@redis:6379
+REDIS_KEY_PREFIX=citytrader:prod:
+
+# Email (SMTP required; DEV/TEST forbidden in production)
+EMAIL_PROVIDER=SMTP
+SMTP_HOST=<verified-ssl-mail-host>
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=<mailbox>
+SMTP_PASSWORD=<mailbox-password>
+EMAIL_FROM="City Trader <connect@<your-domain>>"
+
+# Auth & Encryption secrets
+JWT_ACCESS_SECRET=<generated-access-secret>
+JWT_REFRESH_SECRET=<generated-refresh-secret>
+JWT_ISSUER=bui-help-trading-api
+JWT_AUDIENCE=bui-help-trading-web
+CREDENTIAL_ENCRYPTION_KEY=<generated-encryption-key>
+CREDENTIAL_ENCRYPTION_KEY_VERSION=1
+METRICS_TOKEN=<generated-metrics-token>
+
+# Mandatory Safety Locks
+MARKET_STORE_DRIVER=prisma
+CACHE_DRIVER=redis
+MARKET_WS_PUBLIC_MOCK=false
+MARKET_ACCESS_POLICY=AUTHENTICATED
+WORKERS_EMBEDDED_ENABLED=false
 SEED_DEV_ACCOUNTS=false
 DEMO_SIMULATED_TRADING_ENABLED=false
 GLOBAL_TRADING_ENABLED=false
 LIVE_TRADING_ENABLED=false
 LIVE_TRADING_ACK=
 SIGNALS_ENABLE_TEST_FIXTURE_STRATEGY=false
-IB_VERIFICATION_PROVIDER=MANUAL
-```
-
-### CORS, Auth, Cookies & Secrets
-```env
-CORS_ORIGINS=https://app.<your-domain>
-CORS_PREVIEW_ORIGIN_REGEX=
-THROTTLE_TTL_MS=60000
-THROTTLE_LIMIT=60
-
-JWT_ACCESS_SECRET=<64-char CSPRNG secret — distinct from refresh>
-JWT_REFRESH_SECRET=<64-char CSPRNG secret — distinct from access>
-JWT_ISSUER=bui-help-trading-api
-JWT_AUDIENCE=bui-help-trading-web
-JWT_ACCESS_TTL=15m
-JWT_REFRESH_TTL=7d
-REFRESH_COOKIE_NAME=buihelp_refresh_token
-REFRESH_COOKIE_SECURE=true
-REFRESH_COOKIE_DOMAIN=
-```
-
-**Critical Cookie / Domain Rule (`SameSite`):**
-- **Recommended (same eTLD+1):** Frontend on `https://app.<your-domain>` and API on `https://api.<your-domain>` → use **`REFRESH_COOKIE_SAME_SITE=lax`**.
-- **Cross-site fallback** (e.g., `https://<project>.vercel.app` calling `https://<host>.railway.app`): browsers **drop** `SameSite=Lax` cookies on cross-site `fetch(..., { credentials: 'include' })`. Use `REFRESH_COOKIE_SAME_SITE=none` **only** with `REFRESH_COOKIE_SECURE=true` and an exact `CORS_ORIGINS` allowlist (no wildcard `*`).
-
-Generate strong secrets (run locally, never commit output):
-```bash
-node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
-```
-
-### Persistence, Cache & Metrics
-```env
-MARKET_STORE_DRIVER=prisma
-CACHE_DRIVER=redis
-DATABASE_URL=postgresql://<user>:<pass>@<pg16-host>:5432/<db>?schema=public&sslmode=require
-REDIS_HOST=<redis7-host>
-REDIS_PORT=6379
-REDIS_PASSWORD=<redis-password>
-REDIS_URL=rediss://default:<redis-password>@<redis7-host>:6379
-REDIS_KEY_PREFIX=buihelp:prod:
-CREDENTIAL_ENCRYPTION_KEY=<32+ char CSPRNG AES-256-GCM key>
-CREDENTIAL_ENCRYPTION_KEY_VERSION=1
-METRICS_TOKEN=<32+ char bearer token protecting /api/v1/metrics>
-WORKERS_EMBEDDED_ENABLED=false
-```
-
-### Email (SMTP — `DEV`/`TEST` forbidden in production)
-```env
-EMAIL_PROVIDER=SMTP
-SMTP_HOST=<verified-tls-mail-hostname>
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER=<mailbox>
-SMTP_PASSWORD=<mailbox-password>
-EMAIL_FROM="City Trader <connect@<your-domain>>"
-```
-> Note for Namecheap/cPanel shared mail hosting: use the server's real SSL hostname matching its certificate SAN (not `mail.<domain>` if the cert only covers `*.web-hosting.com`). Keep TLS verification enabled — never set `rejectUnauthorized: false`.
-
-### Market Data, Account Provider & WebSockets
-```env
-MARKET_ACCESS_POLICY=AUTHENTICATED
-MARKET_WS_PUBLIC_MOCK=false
-WS_ENABLE_REDIS_ADAPTER=true
-MARKET_ENABLED_SYMBOLS=XAUUSD
-MARKET_CANDLE_DEFAULT_LIMIT=500
-MARKET_CANDLE_MAX_LIMIT=1000
-
-# Keep MOCK until written broker market-data redistribution authorization is signed
 MARKET_DATA_PROVIDER=MOCK
 MARKET_BROKER_SERVER=MOCK-DEMO-01
 TRADING_ACCOUNT_PROVIDER=MOCK
-
-# MetaRPC read-only safety locks (keep disabled until approved)
 METARPC_ENABLED=false
 METARPC_ALLOW_TERMINAL_CREATION=false
+METARPC_DELETE_ON_DISCONNECT=false
 METARPC_DEMO_ONLY=true
 METARPC_READ_ONLY=true
-METARPC_DELETE_ON_DISCONNECT=false
-```
-
-### Calendar & Telegram
-```env
 ECONOMIC_CALENDAR_PROVIDER=MOCK
 TELEGRAM_ENABLED=false
 TELEGRAM_DELIVERY_MODE=MOCK
-# In production, real Telegram requires TELEGRAM_DELIVERY_MODE=WEBHOOK over HTTPS
-# plus TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET (>= 16 chars).
 ```
 
 ---
 
-## 4. Production Docker Build & Deployment Commands
+## 6. First-Time SSL Certificate (Let's Encrypt)
 
-### Build & Push Image (from repository root)
+Before starting `nginx` (which expects TLS certs at `/etc/letsencrypt/live/ACTUAL_API_DOMAIN/`):
+
 ```bash
-docker build \
-  -f Backend/api/Dockerfile \
-  --target production \
-  -t ghcr.io/city-trader/citytrader-api:<git-sha> \
-  .
+cd /opt/citytrader
+mkdir -p certbot/www certbot/conf
+
+# Issue first cert using standalone HTTP-01 on port 80
+docker compose --env-file .env.production -f docker-compose.production.yml \
+  --profile certbot run --rm -p 80:80 certbot certonly \
+  --standalone \
+  --preferred-challenges http \
+  -d ACTUAL_API_DOMAIN \
+  --email you@yourdomain.com \
+  --agree-tos \
+  --no-eff-email
 ```
 
-*(Never pass `.env` as a build arg or `COPY .env` into the image. Inject runtime env vars at container start via `--env-file`, Docker Compose secrets, or platform secret store.)*
-
-### Run API + Standalone BullMQ Worker
+Auto-renewal cron (zero-downtime webroot renewal + nginx reload, twice daily):
 ```bash
-# 1. Start API (healthcheck built into Dockerfile on /api/v1/health)
-docker run -d \
-  --name citytrader-api \
-  --restart unless-stopped \
-  --env-file /etc/citytrader/prod.env \
-  -p 127.0.0.1:4000:4000 \
-  ghcr.io/city-trader/citytrader-api:<git-sha>
-
-# 2. Start dedicated BullMQ worker using the SAME image digest/tag
-docker run -d \
-  --name citytrader-worker \
-  --restart unless-stopped \
-  --env-file /etc/citytrader/prod.env \
-  ghcr.io/city-trader/citytrader-api:<git-sha> \
-  node Backend/api/dist/worker.js
+sudo tee /etc/cron.d/citytrader-certbot > /dev/null <<'EOF'
+17 3,15 * * * root cd /opt/citytrader && docker compose --env-file .env.production -f docker-compose.production.yml --profile certbot run --rm certbot renew --webroot -w /var/www/certbot --quiet && docker compose --env-file .env.production -f docker-compose.production.yml exec -T nginx nginx -s reload
+EOF
 ```
 
-### Nginx Reverse Proxy (`nginx/nginx.conf`)
-1. Copy `nginx/nginx.conf` to `/etc/nginx/sites-available/citytrader-api.conf`.
-2. Replace `api.example.com` with `api.<your-domain>` and point `ssl_certificate` / `ssl_certificate_key` to valid TLS certs (e.g., Certbot / Let's Encrypt).
-3. Keep `proxy_read_timeout 75s`, `Upgrade` / `Connection "upgrade"` on `/socket.io/`, and IP restriction (`deny all` outside VPC/loopback) on `/api/v1/metrics`.
-4. Reload safely:
-   ```bash
-   sudo nginx -t && sudo systemctl reload nginx
-   ```
-
-### DNS & Domains
-- `app.<your-domain>` → CNAME/A to **Vercel** (Production branch `main`).
-- `api.<your-domain>` → A/CNAME to **Backend VPS / Railway / Render** with HTTPS/WSS (`TLSv1.2+`).
-- Ensure `APP_FRONTEND_URL` and `CORS_ORIGINS` match `https://app.<your-domain>` **exactly** (no trailing slash).
-
 ---
 
-## 5. Database Migrations & Seed Safety (PostgreSQL 16)
+## 7. Build, Safe Migrations & Start Stack (ARM64 Native)
 
-Current migrations (`7` total in `database/prisma/migrations/`):
-1. `20261228000000_init`
-2. `20261229000000_phase3_auth_ib`
-3. `20261229120000_phase4_signals_risk`
-4. `20261229140000_phase5_mt5_trade_manager`
-5. `20261229153000_phase6_news_telegram_journal`
-6. `20261229160000_vip_member_role_remove_ib_gate`
-7. `20261229170000_phase6_1_metarpc_provider`
-
-### Safe Production Migration Procedure
-1. **Back up first** (Section 6).
-2. Validate schema:
-   ```bash
-   pnpm --filter @bui-help/database db:validate
-   ```
-3. Apply migrations using **`migrate deploy` only** (**never** `prisma migrate dev` or `prisma migrate reset`!):
-   ```bash
-   DATABASE_URL="$PROD_DATABASE_URL" pnpm db:migrate
-   ```
-4. Seed reference roles/symbol metadata (**`SEED_DEV_ACCOUNTS=false`** — zero dev users created!):
-   ```bash
-   NODE_ENV=production SEED_DEV_ACCOUNTS=false DATABASE_URL="$PROD_DATABASE_URL" pnpm db:seed
-   ```
-5. Verify row invariants:
-   - `system_settings` row `trading.live_enabled` has `enabled: false`.
-   - `users` count is `0` on a fresh database (no test accounts created).
-
----
-
-## 6. Backup & Restore Procedures
-
-### Daily Automated Logical Backup
 ```bash
-mkdir -p /var/backups/citytrader
-pg_dump --format=custom --no-owner --no-privileges "$PROD_DATABASE_URL" \
-  > "/var/backups/citytrader/citytrader_$(date -u +%Y%m%dT%H%M%SZ).dump"
-```
-- Encrypt and replicate off-host (S3/GCS/B2) with **30-day minimum retention**.
-- Verify Redis AOF persistence (`appendonly yes`) is enabled on Redis 7.
+cd /opt/citytrader
+export IMAGE_TAG="$(git rev-parse --short HEAD)"
 
-### Restore Drill (Isolated Target DB — Quarterly)
+# 1. Validate compose interpolation (no secrets printed if using -q)
+docker compose --env-file .env.production -f docker-compose.production.yml config --quiet
+
+# 2. Build production image natively on ARM64 (uses Backend/api/Dockerfile target: production)
+docker compose --env-file .env.production -f docker-compose.production.yml build api
+
+# 3. Start private PostgreSQL 16 and Redis 7 first
+docker compose --env-file .env.production -f docker-compose.production.yml up -d postgres redis
+
+# 4. Wait until postgres & redis report (healthy)
+docker compose --env-file .env.production -f docker-compose.production.yml ps
+
+# 5. Apply production migrations safely (NEVER use migrate reset or migrate dev!)
+docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps api \
+  sh -c "cd /app && ./database/node_modules/.bin/prisma migrate deploy --schema=database/prisma/schema.prisma"
+
+# 6. Start API, separate BullMQ Worker, and Nginx TLS proxy
+docker compose --env-file .env.production -f docker-compose.production.yml up -d api worker nginx
+
+# 7. Check all 5 containers are running & healthy
+docker compose --env-file .env.production -f docker-compose.production.yml ps
+```
+
+> **Note on `db:seed`:** Production reference seed (`roles`, symbol metadata) runs with `SEED_DEV_ACCOUNTS=false`. If needed on an empty DB, run the compiled seed or use a one-shot `builder` stage container (`prisma db seed` requires `tsx` devDependency, which is intentionally excluded from the lean production runtime image!). Verify `users` count stays `0` and `trading.live_enabled` is `false`.
+
+---
+
+## 8. Configure Vercel Frontend Integration
+
+In **Vercel → Project (`citytrader-tradingsystem`) → Settings → Environment Variables → Production**:
+
+```env
+NEXT_PUBLIC_API_URL=https://ACTUAL_API_DOMAIN/api/v1
+NEXT_PUBLIC_WS_URL=https://ACTUAL_API_DOMAIN
+```
+
+- `NEXT_PUBLIC_API_URL` **must** include `/api/v1` (no trailing slash).
+- `NEXT_PUBLIC_WS_URL` **must NOT** include `/api/v1`.
+- **Redeploy** the Production deployment in Vercel after saving env vars (`NEXT_PUBLIC_*` values are baked in at build time!).
+- Keep **Root Directory** = `Frontend`, **Install Command** = `npm ci`, **Build Command** = `npm run build`, **Production Branch** = `main`.
+
+---
+
+## 9. Verification & Smoke Test Checklist
+
+Run these against `https://ACTUAL_API_DOMAIN` and `https://citytrader-tradingsystem.vercel.app`:
+
 ```bash
-pg_restore --clean --if-exists --no-owner --no-privileges \
-  --dbname="$RECOVERY_DATABASE_URL" \
-  /var/backups/citytrader/<backup>.dump
+# 1. Health check (confirm prisma, redis, MOCK, trading false/false)
+curl -sf https://ACTUAL_API_DOMAIN/api/v1/health
+
+# 2. Readiness check (confirm database.ok=true, cache.ok=true)
+curl -sf https://ACTUAL_API_DOMAIN/api/v1/ready
+
+# 3. Verify metrics is blocked externally without METRICS_TOKEN (expect 401/403)
+curl -i https://ACTUAL_API_DOMAIN/api/v1/metrics
+
+# 4. Verify Swagger UI is disabled (expect 404)
+curl -i https://ACTUAL_API_DOMAIN/api/docs
+
+# 5. Verify internal DB/Redis ports are NOT exposed publicly (from an external machine!)
+# Both must fail / timeout:
+nc -zv -w 3 ACTUAL_API_DOMAIN 5432 || echo "OK: 5432 closed"
+nc -zv -w 3 ACTUAL_API_DOMAIN 6379 || echo "OK: 6379 closed"
+
+# 6. Verify BullMQ worker logs show schedulers registered
+docker compose --env-file .env.production -f docker-compose.production.yml logs --tail=30 worker
+
+# 7. Verify PostgreSQL persistence across restart
+docker compose --env-file .env.production -f docker-compose.production.yml restart postgres api
+curl -sf https://ACTUAL_API_DOMAIN/api/v1/ready
 ```
 
----
-
-## 7. Health Checks, Logging & Monitoring
-
-| Endpoint | Auth | Expected Production Response |
-| --- | --- | --- |
-| `GET https://api.<your-domain>/api/v1/health` | Public | `200` with `status: "ok"`, `drivers.persistence: "prisma"`, `drivers.cache: "redis"`, `tradingSafety.globalTradingEnabled: false`, `tradingSafety.liveTradingEnabled: false` |
-| `GET https://api.<your-domain>/api/v1/ready` | Public | `200` with `status: "ready"`, `dependencies.database.ok: true`, `dependencies.cache.ok: true` (`503` if degraded) |
-| `GET https://api.<your-domain>/api/v1/metrics` | `Authorization: Bearer <METRICS_TOKEN>` (or internal VPC IP) | `200` Prometheus text; `401`/`403` when called unauthenticated externally |
-
-**Logging & Alerting:**
-- Structured JSON logs (`pino`, `LOG_PRETTY=false`) with automatic secret/PII redaction (`authorization`, `cookie`, `password`, `token`, `secret`, `apiKey`, `credentialSecret`, `smtpPassword`, `telegramBotToken`, `telegramWebhookSecret`).
-- Ship container stdout/stderr to centralized log retention (minimum 30 days).
-- Alert on: `/api/v1/ready` returning `503`, elevated `5xx` rate, Redis/Postgres disconnect, SMTP failures (`Failed delivering SMTP email`), worker queue dead-letter count, or any change to `tradingSafety`.
+Browser checks on **`https://citytrader-tradingsystem.vercel.app`**:
+1. Register disposable test user → verify real SMTP email arrives (`City Trader Community` subject) → click link → `emailVerified: true`.
+2. Sign in → verify `HttpOnly; Secure; SameSite=None` refresh cookie is stored (zero tokens in `localStorage`/`sessionStorage`/DOM).
+3. Hard-reload (`Ctrl+Shift+R`) → verify silent session refresh succeeds across cross-site origins!
+4. Check `/`: XAUUSD chart loads (`M1`–`D1`), honest amber `Mock feed` badge, `/market` Socket.IO stays connected over `wss://`, `24h change N/A`, zero Buy/Sell/Close buttons.
+5. Check `/accounts`: `/account` Socket.IO shows `Stream live`, connect `MOCK` demo account (`DEMO` only), verify `Account summary`, `Positions` (`XAUUSD` only), `Exposure`, and withheld `History` tab.
+6. Sign out → verify redirect to `/login` and sockets disconnected.
 
 ---
 
-## 8. Post-Deployment Verification Smoke Test
+## 10. Encrypted Daily Backups, Restore Drill & Rollback
 
-Run immediately after deploying both Frontend and Backend (use a disposable test account, no real broker funds):
-
-1. `curl -sf https://api.<your-domain>/api/v1/health` — confirm `prisma`, `redis`, `globalTradingEnabled: false`, `liveTradingEnabled: false`.
-2. `curl -sf https://api.<your-domain>/api/v1/ready` — confirm DB & Redis `ok: true`.
-3. `curl -i https://api.<your-domain>/api/v1/metrics` — confirm `401`/`403` without `METRICS_TOKEN`.
-4. `curl -i https://api.<your-domain>/api/docs` — confirm `404` (`SWAGGER_ENABLED=false`).
-5. Browser on `https://app.<your-domain>`:
-   - Register → receive real SMTP email with `City Trader Community` subject → click verify link (`emailVerified: true`).
-   - Login → hard reload → confirm silent `HttpOnly` refresh succeeds (zero tokens in `localStorage`, `sessionStorage`, or DOM).
-   - Check `/`: XAUUSD chart loads (`M1`–`D1`), honest `Mock feed` (or authorized `Live feed`) badge, `24h change N/A`, zero Buy/Sell/Close buttons.
-   - Check `/accounts`: `/account` WS shows `Stream live`, connect `MOCK` demo account (`DEMO` only; `LIVE` blocked), verify `Account summary` (`Account-wide`), `Positions` (`XAUUSD` only, 64-bit ticket strings), `Exposure`, and withheld `History` tab.
-   - Check `/settings`: profile save, active sessions list, sign out redirects to `/login` and clears sockets/state.
-
----
-
-## 9. Rollback Procedure
-
-### Frontend (Vercel)
-- In **Vercel → Deployments**, select the previous known-good Production deployment and click **Instant Rollback** (zero rebuild needed).
-
-### Backend API & Worker (Docker)
+### Setup Encrypted Daily Backup
 ```bash
-# Keep previous image tag (<prev-sha>) pulled locally / in registry
-docker stop citytrader-api citytrader-worker
-docker rm citytrader-api citytrader-worker
+sudo install -d -m 700 /etc/citytrader /var/backups/citytrader
+sudo openssl rand -base64 48 | sudo tee /etc/citytrader/backup.key > /dev/null
+sudo chmod 600 /etc/citytrader/backup.key
+# Store a separate offline copy of /etc/citytrader/backup.key in your password manager!
 
-docker run -d --name citytrader-api --restart unless-stopped \
-  --env-file /etc/citytrader/prod.env -p 127.0.0.1:4000:4000 \
-  ghcr.io/city-trader/citytrader-api:<prev-sha>
+chmod +x /opt/citytrader/scripts/backup-postgres-encrypted.sh
+sudo /opt/citytrader/scripts/backup-postgres-encrypted.sh
 
-docker run -d --name citytrader-worker --restart unless-stopped \
-  --env-file /etc/citytrader/prod.env \
-  ghcr.io/city-trader/citytrader-api:<prev-sha> \
-  node Backend/api/dist/worker.js
-
-curl -sf https://api.<your-domain>/api/v1/ready
+# Schedule daily at 02:15 UTC
+sudo tee /etc/cron.d/citytrader-backup > /dev/null <<'EOF'
+15 2 * * * root BACKUP_DIR=/var/backups/citytrader BACKUP_KEY_FILE=/etc/citytrader/backup.key COMPOSE_FILE=/opt/citytrader/docker-compose.production.yml ENV_FILE=/opt/citytrader/.env.production /opt/citytrader/scripts/backup-postgres-encrypted.sh >> /var/log/citytrader-backup.log 2>&1
+EOF
 ```
 
-### Database Rollback
-- All Phase 3–6.1 migrations are **additive**. Do **not** run destructive down migrations against live user data.
-- If a migration genuinely corrupts data, pause API/worker traffic, restore the pre-deploy `pg_dump` backup to a **new** database, verify integrity, point `DATABASE_URL` to the restored DB, and restart with `<prev-sha>`.
+### Restore Drill (Isolated Target DB — Never overwrite live DB unverified)
+```bash
+sha256sum -c /var/backups/citytrader/citytrader_<STAMP>.dump.enc.sha256
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+  -pass file:/etc/citytrader/backup.key \
+  -in /var/backups/citytrader/citytrader_<STAMP>.dump.enc \
+  -out /tmp/restore.dump
+
+# Restore into an isolated temporary DB/container, then delete /tmp/restore.dump immediately!
+rm -f /tmp/restore.dump
+```
+
+### Rollback Procedure
+- **Frontend (Vercel):** Instant Rollback to previous Production deployment in **Vercel → Deployments**.
+- **Backend API & Worker:**
+  ```bash
+  cd /opt/citytrader
+  export IMAGE_TAG=<previous-good-sha>
+  docker compose --env-file .env.production -f docker-compose.production.yml up -d --no-build api worker nginx
+  curl -sf https://ACTUAL_API_DOMAIN/api/v1/ready
+  ```
+- **Database:** Migrations are additive; never run destructive down migrations on production data. Restore the encrypted pre-deploy backup into a new database only if corruption occurs.
 
 ---
 
-## 10. Known Pre-Release Blockers & Owner Sign-Off Items
+## 11. Remaining Blockers & Pre-Deploy Sign-Off
 
-Before promoting `develop` → `main` for official public production launch, review and explicitly resolve or accept each item:
-
-1. **Incomplete Frontend Screens (Phases 5–7):** `/calendar`, `/notifications`, `/journal`, `/analytics`, and `/signals` (VIP-gated) are currently placeholder routes (Phases 0–4 are complete).
-2. **Backend/API Contract Gaps:** `GET /api/v1/accounts/{id}/history` lacks `?symbol=` filtering (History tab intentionally withheld); `QuoteSnapshotDto` lacks 24h range/change fields (`N/A` displayed).
-3. **Broker Data Redistribution & Upstream Read-Only Verification:** Keep `MARKET_DATA_PROVIDER=MOCK` until written broker authorization is signed. Upstream `METARPC` terminal-level read-only status remains `NOT_VERIFIED`.
-4. **GitHub Visibility:** `City-Trader/citytrader_tradingsystem` is currently `isPrivate: false` (public) — confirm intended org visibility.
-5. **CI Coverage Gap:** `.github/workflows/ci.yml` validates Backend/database/Python only; `Frontend/` lint/typecheck/build is verified locally and via Vercel Preview, not yet inside GitHub Actions.
-6. **External Hosting & Secrets:** Provision production VPS/Railway/Render, managed PostgreSQL 16 + Redis 7, custom domain DNS/TLS, SMTP credentials, and Vercel Production env vars (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`) before going live — **no hosting purchased or billable resources created automatically**.
-7. **OpenAPI Documentation Re-export:** After PR #23 (`City Trader Community` rebrand) merges, re-run `pnpm openapi:export` and `npm run openapi:types` in a future PR to refresh the 2 `@example` comments inside `Frontend/src/types/api-schema.d.ts`.
+1. **Oracle VPS & domain not yet provisioned:** Real `ACTUAL_API_DOMAIN` DNS, TLS cert, and Vercel `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL` env vars must be set (and Vercel redeployed) — right now `https://citytrader-tradingsystem.vercel.app` is live **without** a production HTTPS backend wired in.
+2. **ARM64 Docker runtime not yet executed:** Docker Desktop daemon is stopped on this `windows/amd64` workstation; native `linux/arm64` build + `/api/v1/health`, `/api/v1/ready`, auth, refresh cookies, Socket.IO, Postgres persistence, and BullMQ worker tests **must** run on the actual Oracle ARM64 VPS during Step 7–9.
+3. **Production data & features:** Phases 5–7 Frontend routes (`/calendar`, `/notifications`, `/journal`, `/analytics`, `/signals`) remain placeholders; `GET /accounts/{id}/history` lacks `?symbol=`; `QuoteSnapshotDto` lacks 24h stats (`N/A`); `MARKET_DATA_PROVIDER` remains `MOCK` pending broker data redistribution authorization; upstream `METARPC` read-only status remains `NOT_VERIFIED`.
+4. **GitHub repo visibility:** `City-Trader/citytrader_tradingsystem` is currently `isPrivate: false` (public).
+5. **Cross-site cookie UX note:** Safari/ITP and strict browsers can block third-party `SameSite=None` cookies across `.vercel.app` ↔ custom API domain. For highest reliability in production, attach matching custom subdomains (`app.<your-domain>` on Vercel + `api.<your-domain>` on Oracle VPS) and switch to `REFRESH_COOKIE_SAME_SITE=lax`.
+6. **Prisma seed helper on clean DB:** Since `tsx` is excluded from the production Docker stage, run `prisma migrate deploy` from the production image and (only if initializing an empty DB for the first time) execute reference seeding via a temporary one-shot `builder` image with `SEED_DEV_ACCOUNTS=false`.

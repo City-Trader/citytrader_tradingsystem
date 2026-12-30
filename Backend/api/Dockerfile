@@ -23,7 +23,8 @@ CMD ["pnpm", "--filter", "@bui-help/api", "dev"]
 # --- Build stage ---
 FROM deps AS builder
 COPY . .
-RUN pnpm build
+RUN pnpm build \
+  && mkdir -p Backend/shared-types/node_modules Backend/trading-core/node_modules
 
 # --- Production runtime stage ---
 FROM node:22-alpine AS production
@@ -36,8 +37,10 @@ COPY --from=builder --chown=nestjs:nodejs /app/Backend/api/dist ./Backend/api/di
 COPY --from=builder --chown=nestjs:nodejs /app/Backend/api/node_modules ./Backend/api/node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/Backend/api/package.json ./Backend/api/package.json
 COPY --from=builder --chown=nestjs:nodejs /app/Backend/shared-types/dist ./Backend/shared-types/dist
+COPY --from=builder --chown=nestjs:nodejs /app/Backend/shared-types/node_modules ./Backend/shared-types/node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/Backend/shared-types/package.json ./Backend/shared-types/package.json
 COPY --from=builder --chown=nestjs:nodejs /app/Backend/trading-core/dist ./Backend/trading-core/dist
+COPY --from=builder --chown=nestjs:nodejs /app/Backend/trading-core/node_modules ./Backend/trading-core/node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/Backend/trading-core/package.json ./Backend/trading-core/package.json
 COPY --from=builder --chown=nestjs:nodejs /app/database/dist ./database/dist
 COPY --from=builder --chown=nestjs:nodejs /app/database/prisma ./database/prisma
