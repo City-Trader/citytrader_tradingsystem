@@ -261,7 +261,8 @@ jobs:
               'ea_nonce_receipts_pkey',
               'account_execution_locks_broker_account_id_key',
               'ea_execution_requests_ea_command_id_key',
-              'ea_execution_requests_user_id_broker_account_id_idempotency_key_key',
+              // PostgreSQL truncates identifiers to 63 bytes (NAMEDATALEN - 1).
+              'ea_execution_requests_user_id_broker_account_id_idempotency_key',
               'account_pending_orders_broker_account_id_order_ticket_key'
             ]) {
               if (!idxs.has(i)) throw new Error('Missing Phase 1 index/constraint: ' + i);
