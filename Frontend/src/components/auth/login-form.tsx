@@ -7,12 +7,14 @@ import { LoaderCircle } from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
 import { AuthCardLayout } from '@/components/auth/auth-card-layout';
 import { PasswordInput } from '@/components/auth/password-input';
+import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { HintBanner, LoadingState } from '@/components/ui/state-views';
 import {
   getAuthErrorMessage,
   sanitizeNextPath,
   validateEmail,
 } from '@/lib/auth-validation';
+import { getTurnstileSiteKey } from '@/lib/env';
 
 export function LoginForm() {
   const router = useRouter();
@@ -24,9 +26,12 @@ export function LoginForm() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const turnstileRequired = Boolean(getTurnstileSiteKey());
 
   // Redirect already-authenticated users cleanly to the safe destination.
   useEffect(() => {
@@ -52,14 +57,22 @@ export function LoginForm() {
       return;
     }
 
+    if (turnstileRequired && !turnstileToken) {
+      setFormError('Please complete the security verification check before signing in.');
+      return;
+    }
+
     setFieldErrors({});
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, turnstileToken);
       setPassword('');
       router.replace(nextPath);
     } catch (err) {
       setFormError(getAuthErrorMessage(err, 'Unable to sign in.'));
+      if (turnstileRequired) {
+        setTurnstileReset((n) => n + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -182,9 +195,16 @@ export function LoginForm() {
           </Link>
         </div>
 
+        <TurnstileWidget
+          action="login"
+          resetSignal={turnstileReset}
+          onToken={setTurnstileToken}
+          onError={(msg) => setFormError(msg)}
+        />
+
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || (turnstileRequired && !turnstileToken)}
           className="ct-btn ct-btn-accent mt-1 h-[44px] w-full"
         >
           {submitting ? (

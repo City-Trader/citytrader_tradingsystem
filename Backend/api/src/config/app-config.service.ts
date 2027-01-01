@@ -545,6 +545,37 @@ export class AppConfigService {
     return this.config.get<number>('THROTTLE_LIMIT', 120);
   }
 
+  // Cloudflare Edge Proxy & Turnstile Bot Protection
+  get cloudflareProxyEnabled(): boolean {
+    return this.config.get<boolean>('CLOUDFLARE_PROXY_ENABLED', false);
+  }
+
+  get turnstileEnabled(): boolean {
+    return this.config.get<boolean>('TURNSTILE_ENABLED', false);
+  }
+
+  get turnstileSecretKey(): string {
+    return this.config.get<string>('CLOUDFLARE_TURNSTILE_SECRET_KEY', '').trim();
+  }
+
+  get turnstileVerifyUrl(): string {
+    return this.config
+      .get<string>('TURNSTILE_VERIFY_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify')
+      .trim();
+  }
+
+  get turnstileTimeoutMs(): number {
+    return this.config.get<number>('TURNSTILE_TIMEOUT_MS', 5000);
+  }
+
+  get turnstileAllowedHostnames(): string[] {
+    return this.config
+      .get<string>('TURNSTILE_ALLOWED_HOSTNAMES', '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+  }
+
   // Phase 6 configuration getters
   get economicCalendarProvider(): 'MOCK' | 'MANUAL_IMPORT' | 'TRADING_ECONOMICS' {
     return this.config.get<'MOCK' | 'MANUAL_IMPORT' | 'TRADING_ECONOMICS'>(

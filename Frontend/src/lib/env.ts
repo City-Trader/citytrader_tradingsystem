@@ -18,3 +18,11 @@ export function getWsBaseUrl(): string {
   const url = raw && raw.length > 0 ? raw : DEFAULT_WS_URL;
   return url.replace(/\/+$/, '');
 }
+
+/**
+ * Optional public Cloudflare Turnstile site key.
+ * When empty, the Turnstile widget is hidden (backend remains gated by TURNSTILE_ENABLED).
+ */
+export function getTurnstileSiteKey(): string {
+  return process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? '';
+}

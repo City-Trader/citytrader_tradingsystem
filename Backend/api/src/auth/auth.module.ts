@@ -7,6 +7,7 @@ import {
   PermissionsGuard,
   RolesGuard,
 } from './guards/auth.guards';
+import { TurnstileGuard } from './guards/turnstile.guard';
 import { AuthService } from './services/auth.service';
 import { CsrfOriginService } from './services/csrf-origin.service';
 import { PasswordService } from './services/password.service';
@@ -25,6 +26,7 @@ import { TokenService } from './services/token.service';
     PermissionsGuard,
     EmailVerifiedGuard,
     IBVerifiedGuard,
+    TurnstileGuard,
   ],
   exports: [
     PasswordService,
@@ -36,6 +38,7 @@ import { TokenService } from './services/token.service';
     PermissionsGuard,
     EmailVerifiedGuard,
     IBVerifiedGuard,
+    TurnstileGuard,
   ],
 })
 export class AuthModule {}

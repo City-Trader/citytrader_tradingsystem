@@ -36,11 +36,12 @@ interface AuthContextValue {
   loading: boolean;
   sessionNotice: string | null;
   clearSessionNotice: () => void;
-  login: (email: string, password: string) => Promise<UserProfile>;
+  login: (email: string, password: string, turnstileToken?: string | null) => Promise<UserProfile>;
   register: (payload: {
     fullName: string;
     email: string;
     password: string;
+    turnstileToken?: string | null;
   }) => Promise<RegisterResponse>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<number>;
@@ -137,10 +138,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchMe]);
 
   const login = useCallback(
-    async (email: string, password: string): Promise<UserProfile> => {
+    async (
+      email: string,
+      password: string,
+      turnstileToken?: string | null,
+    ): Promise<UserProfile> => {
       authGenRef.current += 1;
       const loginGen = authGenRef.current;
-      const data = await loginAccount({ email, password });
+      const data = await loginAccount({ email, password, turnstileToken });
 
       if (loginGen !== authGenRef.current) {
         throw new Error('Authentication was superseded by another action.');
@@ -159,7 +164,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const register = useCallback(
-    async (payload: { fullName: string; email: string; password: string }) => {
+    async (payload: {
+      fullName: string;
+      email: string;
+      password: string;
+      turnstileToken?: string | null;
+    }) => {
       return registerAccount(payload);
     },
     [],

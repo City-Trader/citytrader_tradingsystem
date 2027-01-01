@@ -7,6 +7,7 @@ import { useAuth } from '@/components/auth-provider';
 import { AuthCardLayout } from '@/components/auth/auth-card-layout';
 import { PasswordInput } from '@/components/auth/password-input';
 import { PasswordRequirements } from '@/components/auth/password-requirements';
+import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { HintBanner } from '@/components/ui/state-views';
 import {
   getAuthErrorMessage,
@@ -14,6 +15,7 @@ import {
   validateFullName,
   validateStrongPassword,
 } from '@/lib/auth-validation';
+import { getTurnstileSiteKey } from '@/lib/env';
 
 interface FieldErrors {
   fullName?: string;
@@ -28,10 +30,13 @@ export function RegisterForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
+  const turnstileRequired = Boolean(getTurnstileSiteKey());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,15 +56,23 @@ export function RegisterForm() {
       return;
     }
 
+    if (turnstileRequired && !turnstileToken) {
+      setFormError('Please complete the security verification check before creating your account.');
+      return;
+    }
+
     setFieldErrors({});
     setSubmitting(true);
     try {
-      const res = await register({ fullName, email, password });
+      const res = await register({ fullName, email, password, turnstileToken });
       setPassword('');
       setConfirmPassword('');
       setRegisteredEmail(res.user.email);
     } catch (err) {
       setFormError(getAuthErrorMessage(err, 'Unable to create account.'));
+      if (turnstileRequired) {
+        setTurnstileReset((n) => n + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -238,9 +251,16 @@ export function RegisterForm() {
           error={fieldErrors.confirmPassword}
         />
 
+        <TurnstileWidget
+          action="register"
+          resetSignal={turnstileReset}
+          onToken={setTurnstileToken}
+          onError={(msg) => setFormError(msg)}
+        />
+
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || (turnstileRequired && !turnstileToken)}
           className="ct-btn ct-btn-accent mt-1 h-[44px] w-full"
         >
           {submitting ? (

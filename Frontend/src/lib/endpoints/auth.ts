@@ -13,11 +13,12 @@ import type {
 } from '@/types/domain';
 
 export async function registerAccount(
-  payload: { fullName: string; email: string; password: string },
+  payload: { fullName: string; email: string; password: string; turnstileToken?: string | null },
   signal?: AbortSignal,
 ): Promise<RegisterResponse> {
   const res = await apiFetch<ApiEnvelope<RegisterResponse>>('/auth/register', {
     method: 'POST',
+    headers: payload.turnstileToken ? { 'X-Turnstile-Token': payload.turnstileToken } : undefined,
     body: JSON.stringify({
       fullName: payload.fullName.trim(),
       email: payload.email.trim(),
@@ -30,11 +31,12 @@ export async function registerAccount(
 }
 
 export async function loginAccount(
-  payload: { email: string; password: string },
+  payload: { email: string; password: string; turnstileToken?: string | null },
   signal?: AbortSignal,
 ): Promise<AuthTokenResponse> {
   const res = await apiFetch<ApiEnvelope<AuthTokenResponse>>('/auth/login', {
     method: 'POST',
+    headers: payload.turnstileToken ? { 'X-Turnstile-Token': payload.turnstileToken } : undefined,
     body: JSON.stringify({
       email: payload.email.trim(),
       password: payload.password,
@@ -105,9 +107,11 @@ export async function resendVerificationEmail(
 export async function requestPasswordReset(
   email: string,
   signal?: AbortSignal,
+  turnstileToken?: string | null,
 ): Promise<MessageResponse> {
   const res = await apiFetch<ApiEnvelope<MessageResponse>>('/auth/forgot-password', {
     method: 'POST',
+    headers: turnstileToken ? { 'X-Turnstile-Token': turnstileToken } : undefined,
     body: JSON.stringify({ email: email.trim() }),
     retryOn401: false,
     signal,
