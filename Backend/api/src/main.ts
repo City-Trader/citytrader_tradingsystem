@@ -55,7 +55,13 @@ async function bootstrap(): Promise<void> {
     origin: corsMatcher.expressOrigin,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Idempotency-Key'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-Id',
+      'X-Idempotency-Key',
+      'X-Turnstile-Token',
+    ],
     exposedHeaders: ['X-Request-Id'],
   });
 

@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swa
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { RequestWithId } from '../../common/middleware/request-id.middleware';
+import { extractTrustedClientIp } from '../../common/throttler/cloudflare-throttler.guard';
 import { AppConfigService } from '../../config/app-config.service';
 import { UsersService } from '../../users/users.service';
 import { AuthenticatedPrincipal, CurrentUser, Public } from '../decorators/auth.decorators';
@@ -16,6 +17,7 @@ import {
   VerifyEmailDto,
 } from '../dto/auth.dto';
 import { JwtAuthGuard } from '../guards/auth.guards';
+import { TurnstileGuard } from '../guards/turnstile.guard';
 import { AuthService } from '../services/auth.service';
 import { CsrfOriginService } from '../services/csrf-origin.service';
 import { TokenService } from '../services/token.service';
@@ -33,6 +35,7 @@ export class AuthController {
 
   @Public()
   @Post('register')
+  @UseGuards(TurnstileGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Register a new user account (USER role, email unverified)' })
   public async register(@Body() dto: RegisterDto, @Req() req: RequestWithId) {
@@ -73,6 +76,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(TurnstileGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Authenticate with email/password; sets HttpOnly refresh cookie' })
   public async login(
@@ -137,6 +141,7 @@ export class AuthController {
   @Public()
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(TurnstileGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Request password reset email (always returns generic success)' })
   public async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: RequestWithId) {
@@ -184,7 +189,7 @@ export class AuthController {
   private extractMeta(req: RequestWithId) {
     return {
       requestId: req.requestId ?? 'unknown',
-      ipAddress: req.ip ?? null,
+      ipAddress: extractTrustedClientIp(req, this.config.cloudflareProxyEnabled),
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
     };
   }

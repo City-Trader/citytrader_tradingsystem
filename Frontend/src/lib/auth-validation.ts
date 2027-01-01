@@ -159,6 +159,11 @@ export function getAuthErrorMessage(err: unknown, fallback = 'Something went wro
       return 'Origin rejected by server CSRF policy. Check frontend/API origin configuration.';
     case 'RATE_LIMITED':
       return 'Too many requests. Please wait a moment and try again.';
+    case 'FORBIDDEN':
+      if (/turnstile/i.test(err.message)) {
+        return 'Security verification failed or expired. Please complete the check and try again.';
+      }
+      return err.message.replace(/^[A-Z0-9_]+:\s*/, '') || fallback;
     case 'NETWORK_ERROR':
       return 'Cannot reach the City Trader API. Check that the backend is running.';
     case 'REQUEST_TIMEOUT':

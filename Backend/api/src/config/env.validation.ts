@@ -29,6 +29,16 @@ export const envValidationSchema = Joi.object({
   THROTTLE_TTL_MS: Joi.number().integer().min(1000).default(60000),
   THROTTLE_LIMIT: Joi.number().integer().min(1).default(120),
 
+  // Cloudflare Edge Proxy & Turnstile Bot Protection
+  CLOUDFLARE_PROXY_ENABLED: Joi.boolean().default(false),
+  TURNSTILE_ENABLED: Joi.boolean().default(false),
+  CLOUDFLARE_TURNSTILE_SECRET_KEY: Joi.string().allow('').default(''),
+  TURNSTILE_VERIFY_URL: Joi.string()
+    .uri({ scheme: ['https'] })
+    .default('https://challenges.cloudflare.com/turnstile/v0/siteverify'),
+  TURNSTILE_TIMEOUT_MS: Joi.number().integer().min(1000).max(15000).default(5000),
+  TURNSTILE_ALLOWED_HOSTNAMES: Joi.string().allow('').default(''),
+
   // JWT & Refresh Session Security (Phase 3)
   JWT_ACCESS_SECRET: Joi.string()
     .min(16)
@@ -401,6 +411,28 @@ export const envValidationSchema = Joi.object({
           message: `DATABASE_URL is required in ${envLabel}.`,
         });
       }
+      if (env.TURNSTILE_ENABLED === true) {
+        const tsSecret = String(env.CLOUDFLARE_TURNSTILE_SECRET_KEY ?? '').trim();
+        if (
+          tsSecret.length < 16 ||
+          tsSecret.includes('replace-with') ||
+          tsSecret.includes('dev-only')
+        ) {
+          return helpers.error('any.invalid', {
+            message: `CLOUDFLARE_TURNSTILE_SECRET_KEY must be a valid secret (>= 16 chars) when TURNSTILE_ENABLED=true in ${envLabel}.`,
+          });
+        }
+      }
+    }
+
+    if (
+      !isDeployed &&
+      env.TURNSTILE_ENABLED === true &&
+      String(env.CLOUDFLARE_TURNSTILE_SECRET_KEY ?? '').trim().length < 16
+    ) {
+      return helpers.error('any.invalid', {
+        message: 'CLOUDFLARE_TURNSTILE_SECRET_KEY (>= 16 chars) is required when TURNSTILE_ENABLED=true.',
+      });
     }
 
     if (env.LIVE_TRADING_ENABLED === true && env.LIVE_TRADING_ACK !== LIVE_TRADING_ACK_PHRASE) {

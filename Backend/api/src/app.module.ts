@@ -1,6 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AccountsModule } from './accounts/accounts.module';
 import { AdminModule } from './admin/admin.module';
@@ -12,6 +12,7 @@ import { CandlesModule } from './candles/candles.module';
 import { CommonModule } from './common/common.module';
 import { PINO_REDACT_PATHS } from './common/logging/log-redaction';
 import { RequestIdMiddleware, RequestWithId } from './common/middleware/request-id.middleware';
+import { CloudflareAwareThrottlerGuard } from './common/throttler/cloudflare-throttler.guard';
 import { SharedThrottlerStorage } from './common/throttler/redis-throttler.storage';
 import { AppConfigModule } from './config/app-config.module';
 import { AppConfigService } from './config/app-config.service';
@@ -110,7 +111,7 @@ import { WebsocketModule } from './websocket/websocket.module';
   providers: [
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: CloudflareAwareThrottlerGuard,
     },
   ],
 })

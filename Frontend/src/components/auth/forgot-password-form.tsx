@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LoaderCircle, MailCheck } from 'lucide-react';
 import { AuthCardLayout } from '@/components/auth/auth-card-layout';
+import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { HintBanner } from '@/components/ui/state-views';
 import {
   DEFAULT_RESEND_COOLDOWN_SEC,
@@ -11,14 +12,18 @@ import {
   validateEmail,
 } from '@/lib/auth-validation';
 import { requestPasswordReset } from '@/lib/endpoints/auth';
+import { getTurnstileSiteKey } from '@/lib/env';
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const turnstileRequired = Boolean(getTurnstileSiteKey());
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -39,18 +44,29 @@ export function ForgotPasswordForm() {
       return;
     }
 
+    if (turnstileRequired && !turnstileToken) {
+      setFormError('Please complete the security verification check before continuing.');
+      return;
+    }
+
     setEmailError(null);
     setSubmitting(true);
     try {
-      const res = await requestPasswordReset(email);
+      const res = await requestPasswordReset(email, undefined, turnstileToken);
       // Always display a generic message so account existence is never revealed.
       setSubmittedMessage(
         res.message ||
           'If an account exists for that email address, a password reset link has been sent.',
       );
       setCooldownSec(DEFAULT_RESEND_COOLDOWN_SEC);
+      if (turnstileRequired) {
+        setTurnstileReset((n) => n + 1);
+      }
     } catch (err2) {
       setFormError(getAuthErrorMessage(err2, 'Unable to process password reset request.'));
+      if (turnstileRequired) {
+        setTurnstileReset((n) => n + 1);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -122,9 +138,16 @@ export function ForgotPasswordForm() {
           ) : null}
         </div>
 
+        <TurnstileWidget
+          action="forgot_password"
+          resetSignal={turnstileReset}
+          onToken={setTurnstileToken}
+          onError={(msg) => setFormError(msg)}
+        />
+
         <button
           type="submit"
-          disabled={submitting || cooldownSec > 0}
+          disabled={submitting || cooldownSec > 0 || (turnstileRequired && !turnstileToken)}
           className="ct-btn ct-btn-accent mt-1 h-[44px] w-full"
         >
           {submitting ? (
