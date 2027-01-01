@@ -26,13 +26,20 @@ bool CT_SendHttp(const string baseUrl,
       cleanBase = StringSubstr(cleanBase, 0, StringLen(cleanBase) - 1);
 
    string url = cleanBase + apiPath;
-   string headers = "Content-Type: application/json\r\nAccept: application/json\r\n";
+   string headers = "Accept: application/json\r\n";
+   if(method != "GET" && method != "HEAD")
+      headers += "Content-Type: application/json\r\n";
 
    if(StringLen(eaToken) > 0 && StringLen(signingSecret) > 0)
    {
       string ts = StringFormat("%I64d", (long)TimeGMT());
       string nonce = CT_GenerateNonce();
       string canonical = CT_BuildCanonical(ts, nonce, method, apiPath, bodyJson);
+      if(canonical == "")
+      {
+         errOut = "Failed to compute SHA-256 hash of request body.";
+         return false;
+      }
       string sig = CT_HmacSha256Hex(signingSecret, canonical);
       if(sig == "")
       {

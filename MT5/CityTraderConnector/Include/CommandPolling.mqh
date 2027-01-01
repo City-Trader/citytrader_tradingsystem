@@ -11,6 +11,9 @@
 #include "Reconciliation.mqh"
 #include "TradeEventReporter.mqh"
 
+int g_lastPollErrCode = 0;
+datetime g_lastPollErrLogAt = 0;
+
 void CT_PollAndProcessCommands(const string baseUrl,
                                const string eaToken,
                                const string signingSecret,
@@ -21,7 +24,18 @@ void CT_PollAndProcessCommands(const string baseUrl,
    string resp = "";
    string err = "";
    if(!CT_SendHttp(baseUrl, "GET", "/api/v1/ea-bridge/commands/poll?limit=1", "", eaToken, signingSecret, timeoutMs, httpCode, resp, err))
+   {
+      datetime now = TimeGMT();
+      if(httpCode != g_lastPollErrCode || (now - g_lastPollErrLogAt) >= 30)
+      {
+         string safeResp = (StringLen(resp) > 200) ? StringSubstr(resp, 0, 200) : resp;
+         Print("CityTraderConnector poll warning: http=", httpCode, " err=", err, " body=", safeResp);
+         g_lastPollErrCode = httpCode;
+         g_lastPollErrLogAt = now;
+      }
       return;
+   }
+   g_lastPollErrCode = 0;
 
    string commandId = CT_JsonGetString(resp, "commandId");
    if(commandId == "") return;
@@ -46,7 +60,9 @@ void CT_PollAndProcessCommands(const string baseUrl,
       Print("CityTraderConnector BLOCKED: Could not persist command dedup marker; aborting before OrderSend().");
       return;
    }
-   CT_ReportAck(baseUrl, eaToken, signingSecret, commandId, timeoutMs, err);
+   string ackErr = "";
+   if(!CT_ReportAck(baseUrl, eaToken, signingSecret, commandId, timeoutMs, ackErr))
+      Print("CityTraderConnector ack warning: commandId=", commandId, " err=", ackErr);
 
    string commandType = CT_JsonGetString(resp, "commandType");
    string brokerSymbol = CT_JsonGetString(resp, "brokerSymbol");
@@ -69,8 +85,16 @@ void CT_PollAndProcessCommands(const string baseUrl,
    CT_ExecResult execRes;
    CT_ExecuteCommand(commandId, commandType, brokerSymbol, side, orderTypeStr,
                      vol, reqPrice, sl, tp, deviation, posTicket, ordTicket, execRes);
+   Print("CityTraderConnector executed commandId=", commandId,
+         " type=", commandType,
+         " status=", execRes.status,
+         " retcode=", execRes.retcode,
+         " order=", execRes.orderTicket,
+         " deal=", execRes.dealTicket);
 
-   CT_ReportResult(baseUrl, eaToken, signingSecret, commandId, brokerSymbol, execRes, timeoutMs, err);
+   string resErr = "";
+   if(!CT_ReportResult(baseUrl, eaToken, signingSecret, commandId, brokerSymbol, execRes, timeoutMs, resErr))
+      Print("CityTraderConnector result report warning: commandId=", commandId, " err=", resErr);
    CT_SendFullSync(baseUrl, eaToken, signingSecret, configuredBrokerSymbol, timeoutMs, err);
 }
 

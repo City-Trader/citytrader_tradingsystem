@@ -334,6 +334,52 @@ describe('Phase 1 XAUUSD DEMO-only MT5 EA Bridge', () => {
       ),
     ).rejects.toThrow(/signature/i);
 
+    // GET /api/v1/ea-bridge/commands/poll?limit=1 requires FIPS 180-4 empty-body SHA-256
+    // (e3b0c442...) in the canonical string; missing body hash must fail with 401.
+    const pollUrl = '/api/v1/ea-bridge/commands/poll?limit=1';
+    const pollNonceValid = 'nonce-poll-empty-sha256-ok';
+    const emptySha256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+    const pollSigValid = computeEaSignature(
+      issued.signingSecret,
+      `${ts}:${pollNonceValid}:GET:${pollUrl}:${emptySha256}`,
+    );
+    await expect(
+      h.guard.canActivate(
+        mockHttpContext({
+          method: 'GET',
+          url: pollUrl,
+          rawBody: undefined as unknown as string,
+          headers: {
+            'x-ea-token': issued.eaToken,
+            'x-ea-timestamp': ts,
+            'x-ea-nonce': pollNonceValid,
+            'x-ea-signature': pollSigValid,
+          },
+        }),
+      ),
+    ).resolves.toBe(true);
+
+    const pollNonceBad = 'nonce-poll-missing-bodyhash';
+    const pollSigBad = computeEaSignature(
+      issued.signingSecret,
+      `${ts}:${pollNonceBad}:GET:${pollUrl}:`,
+    );
+    await expect(
+      h.guard.canActivate(
+        mockHttpContext({
+          method: 'GET',
+          url: pollUrl,
+          rawBody: undefined as unknown as string,
+          headers: {
+            'x-ea-token': issued.eaToken,
+            'x-ea-timestamp': ts,
+            'x-ea-nonce': pollNonceBad,
+            'x-ea-signature': pollSigBad,
+          },
+        }),
+      ),
+    ).rejects.toThrow(/Invalid EA HMAC-SHA256 signature/i);
+
     // Revoke token -> rejected
     await h.service.revokeEaCredentials(h.adminUser, issued.accountId, 'c3');
     const nonce2 = 'nonce-after-revoke-1';

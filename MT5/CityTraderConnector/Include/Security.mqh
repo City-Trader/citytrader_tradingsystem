@@ -25,10 +25,18 @@ bool CT_Sha256Raw(const uchar &src[], uchar &output[])
 
 string CT_Sha256Hex(const string text)
 {
+   // Explicit FIPS 180-4 SHA-256 digest of empty input ("").
+   // Prevents CryptEncode() from failing on a 0-byte array in MT5 builds
+   // (which caused empty-body GET /commands/poll HMAC signatures to return 401).
+   if(StringLen(text) == 0)
+      return "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
    uchar raw[];
    int len = StringToCharArray(text, raw, 0, WHOLE_ARRAY, CP_UTF8);
    if(len > 0 && raw[len - 1] == 0)
       ArrayResize(raw, len - 1);
+   if(ArraySize(raw) == 0)
+      return "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
    uchar digest[];
    if(!CT_Sha256Raw(raw, digest))
       return "";
@@ -102,7 +110,7 @@ string CT_GenerateNonce()
    MathSrand((int)(tick ^ TimeLocal() ^ CT_NonceCounter));
    int r1 = MathRand();
    int r2 = MathRand();
-   return StringFormat("%I64u-%I64u-%d-%d", (ulong)TimeGMT(), tick, r1, r2);
+   return StringFormat("%I64u-%I64u-%I64u-%d-%d", (ulong)TimeGMT(), tick, CT_NonceCounter, r1, r2);
 }
 
 string CT_BuildCanonical(const string timestamp,
@@ -112,6 +120,8 @@ string CT_BuildCanonical(const string timestamp,
                          const string rawBody)
 {
    string bodyHash = CT_Sha256Hex(rawBody);
+   if(bodyHash == "")
+      return "";
    return timestamp + ":" + nonce + ":" + method + ":" + path + ":" + bodyHash;
 }
 
