@@ -8,7 +8,7 @@
 //+------------------------------------------------------------------+
 #property strict
 #property copyright "City Trader"
-#property version   "1.00"
+#property version   "1.01"
 #property description "XAUUSD DEMO-only Expert Advisor bridge connecting user-owned MT5 Demo terminal to City Trader."
 
 input string InpApiBaseUrl         = "https://citytrader-api.duckdns.org"; // HTTPS API origin (no trailing slash)
@@ -89,10 +89,17 @@ int OnInit()
    {
       Alert("CityTraderConnector WARNING: Dedup storage is corrupted or unwritable — order execution is paused.");
    }
+   // Self-check empty-body SHA-256 (required for signed GET /commands/poll?limit=1).
+   if(CT_Sha256Hex("") != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+   {
+      Alert("CityTraderConnector ERROR: Empty-body SHA-256 self-check failed.");
+      return INIT_FAILED;
+   }
+
    int safePoll = MathMax(1, MathMin(InpPollIntervalSec, 30));
    EventSetTimer(safePoll);
    g_syncPending = true;
-   Print("CityTraderConnector initialized (DEMO verified, symbol=", InpBrokerSymbol, ", poll=", safePoll, "s).");
+   Print("CityTraderConnector v1.01 initialized (DEMO verified, symbol=", InpBrokerSymbol, ", poll=", safePoll, "s).");
    return INIT_SUCCEEDED;
 }
 
